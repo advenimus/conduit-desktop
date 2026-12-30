@@ -3,11 +3,11 @@
  *
  * Shows a styled context menu via a child BrowserWindow (separate OS window)
  * that renders above native WebContentsViews without needing to hide them.
- * The main process renders it (electron/ipc/menu.ts, spec 7.1).
+ * The main process renders it (electron/ipc/menu.ts).
  */
 
 import { invoke } from "../lib/electron";
-import { iconToSvg, SEMANTIC_ICON_NAMES, type SemanticIconName } from "../lib/icons";
+import { iconToSvg, SEMANTIC_ICON_NAMES, type SemanticIconName } from "@conduit/design-system/icons";
 import { resolveCssColor, type ColorToken } from "../lib/appearance/resolveCssColor";
 
 export interface PopupMenuItem {
@@ -30,31 +30,32 @@ interface PopupMenuPayloadItem {
 }
 
 const MENU_ICON_SIZE = 16;
+const CHEVRON_SIZE = 12;
 const OVERLAY_TOKEN: ColorToken = "--c-overlay";
 
 const MENU_COLOR_TOKENS = {
   overlay: OVERLAY_TOKEN,
-  overlayBorder: "--c-overlay-border",
+  overlayBorder: "--c-overlay-line",
+  ink: "--c-ink",
   inkSecondary: "--c-ink-secondary",
   inkMuted: "--c-ink-muted",
-  selectionBg: "--c-menu-selection-bg",
-  selectionBorder: "--c-menu-selection-border",
+  hoverBg: "--c-menu-hover-bg",
   danger: "--c-danger",
   dangerHover: "--c-menu-danger-hover-bg",
-  divider: "--c-divider",
+  divider: "--c-hairline",
 } as const satisfies Readonly<Record<string, ColorToken>>;
 
 type MenuColorKey = keyof typeof MENU_COLOR_TOKENS;
 
 const SEMANTIC_NAMES: ReadonlySet<string> = new Set(SEMANTIC_ICON_NAMES);
 
-function menuIconSvg(name: string): string | undefined {
+function menuIconSvg(name: string, size = MENU_ICON_SIZE): string | undefined {
   if (!SEMANTIC_NAMES.has(name)) {
     console.warn(`[contextMenu] Unknown menu icon "${name}"; the item is shown without one`);
     return undefined;
   }
   try {
-    return iconToSvg(name as SemanticIconName, MENU_ICON_SIZE);
+    return iconToSvg(name as SemanticIconName, size);
   } catch (err) {
     console.warn(`[contextMenu] Could not render the "${name}" icon; the item is shown without one`, err);
     return undefined;
@@ -75,7 +76,7 @@ function toPayloadItem(item: PopupMenuItem): PopupMenuPayloadItem {
 
 /**
  * The menu colors as #rrggbb, alpha flattened over the overlay. A token that does not resolve is left out
- * and the main process uses its built-in Modern value for it.
+ * and the main process uses its built-in value for it.
  */
 function resolveMenuColors(): Partial<Record<MenuColorKey, string>> {
   const keys = Object.keys(MENU_COLOR_TOKENS) as MenuColorKey[];
@@ -117,7 +118,7 @@ export async function showContextMenu(
       y,
       theme,
       colors: resolveMenuColors(),
-      ...(hasSubmenus ? { submenuIconSvg: menuIconSvg("chevronRight") } : {}),
+      ...(hasSubmenus ? { submenuIconSvg: menuIconSvg("chevronRight", CHEVRON_SIZE) } : {}),
       anchorRight: options?.anchorRight,
     });
   } catch (err) {

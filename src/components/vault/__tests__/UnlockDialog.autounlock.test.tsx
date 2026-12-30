@@ -7,6 +7,7 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import { useStartupVaultStore, type StartupStatus } from "../../../stores/startupVaultStore";
 
 const VAULT = "/cloud/Work.conduit";
+const LINEAGE = "W1";
 const calls: { channel: string; args?: unknown }[] = [];
 let status: StartupStatus;
 let replies: Record<string, (args?: unknown) => unknown>;
@@ -22,7 +23,7 @@ const panel = () => document.querySelector("[data-dialog-content]") as HTMLEleme
 const channels = () => calls.map((c) => c.channel);
 
 function makeStatus(over: Partial<StartupStatus> = {}): StartupStatus {
-  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVault: null, savedPath: null, currentOn: false, ...over };
+  return { platform: "darwin", store: { usable: true, reason: "ok", storeName: "system keychain" }, startupVaults: null, savedPaths: [], onVaultIds: [], ...over };
 }
 
 beforeEach(() => {
@@ -35,7 +36,13 @@ beforeEach(() => {
     biometric_available: () => false,
   };
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on: vi.fn(() => () => {}), removeListener: vi.fn() };
-  useVaultStore.setState({ vaultExists: true, currentVaultPath: VAULT, vaultType: "personal", error: null, isLoading: false, biometricAvailable: false, biometricEnabled: false, biometricUnlockInProgress: false });
+  useVaultStore.setState({
+    openVaults: [{ id: LINEAGE, kind: "personal", name: null, teamId: null, path: VAULT, unlocked: false, lockedReason: null }],
+    activeVaultId: LINEAGE,
+    vaultExists: true,
+    currentVaultPath: VAULT,
+    vaultType: "personal",
+    error: null, isLoading: false, biometricAvailable: false, biometricEnabled: false, biometricUnlockInProgress: false });
   useSyncStore.setState({ openError: null, takeoverMode: false });
   useStartupVaultStore.setState({ status: null, fallback: null, confirm: null });
 });
@@ -72,7 +79,7 @@ describe("the automatic unlock checkbox (docs/AUTO_UNLOCK.md 2.1)", () => {
       () => (status = makeStatus({ store: { usable: false, reason: "weak", storeName: "system keyring" } })),
       () => useSyncStore.setState({ takeoverMode: true }),
       () => useVaultStore.setState({ vaultType: "team" }),
-      () => (status = makeStatus({ savedPath: VAULT })),
+      () => (status = makeStatus({ savedPaths: [VAULT] })),
     ]) {
       setup();
       render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
@@ -99,16 +106,16 @@ describe("the automatic unlock checkbox (docs/AUTO_UNLOCK.md 2.1)", () => {
     expect(channels()).not.toContain("auto_unlock_enable");
   });
 
-  it("Turn On in the warning seals with the recent-unlock proof", async () => {
-    replies.auto_unlock_enable = () => makeStatus({ savedPath: VAULT, currentOn: true });
+  it("Turn on in the warning seals with the recent-unlock proof", async () => {
+    replies.auto_unlock_enable = () => makeStatus({ savedPaths: [VAULT], onVaultIds: [LINEAGE] });
     const onSuccess = vi.fn();
     render(<UnlockDialog onSuccess={onSuccess} onCancel={vi.fn()} />);
     await nextTask();
     fireEvent.click(checkbox() as HTMLElement);
     await submitPassword();
-    fireEvent.click(screen.getByRole("button", { name: "Turn On" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
     await nextTask();
-    expect(calls.find((c) => c.channel === "auto_unlock_enable")?.args).toEqual({ proof: { kind: "recent-unlock" } });
+    expect(calls.find((c) => c.channel === "auto_unlock_enable")?.args).toEqual({ vaultId: LINEAGE, proof: { kind: "recent-unlock" } });
     expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 
@@ -126,7 +133,7 @@ describe("the automatic unlock checkbox (docs/AUTO_UNLOCK.md 2.1)", () => {
   });
 
   it("after a lock of a vault with a saved unlock, says why the password is asked", async () => {
-    status = makeStatus({ savedPath: VAULT });
+    status = makeStatus({ savedPaths: [VAULT] });
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
     await nextTask();
     expect(screen.getByText("Automatic unlock runs when Conduit starts. Enter your master password.")).toBeInTheDocument();
@@ -147,7 +154,7 @@ describe("fallbacks of an automatic attempt (spec 2.1, 4.4)", () => {
   it("stale: the warning note, a checked keep box, and success re-seals", async () => {
     useStartupVaultStore.setState({ fallback: { kind: "stale", name: "Work" } });
     replies.vault_auto_unlock = () => ({ ok: true });
-    replies.auto_unlock_enable = () => makeStatus({ savedPath: VAULT, currentOn: true });
+    replies.auto_unlock_enable = () => makeStatus({ savedPaths: [VAULT], onVaultIds: [LINEAGE] });
     const onSuccess = vi.fn();
     render(<UnlockDialog onSuccess={onSuccess} onCancel={vi.fn()} />);
     await nextTask();
@@ -155,17 +162,17 @@ describe("fallbacks of an automatic attempt (spec 2.1, 4.4)", () => {
     expect(screen.getByRole("checkbox", { name: /Keep unlocking automatically at startup/ })).toBeChecked();
     await submitPassword("new-pw");
     expect(calls.find((c) => c.channel === "vault_auto_unlock")?.args).toEqual({ password: "new-pw" });
-    expect(calls.find((c) => c.channel === "auto_unlock_enable")?.args).toEqual({ proof: { kind: "recent-unlock" } });
+    expect(calls.find((c) => c.channel === "auto_unlock_enable")?.args).toEqual({ vaultId: LINEAGE, proof: { kind: "recent-unlock" } });
     expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 
-  it("unreadable: names the store and offers Turn Off Automatic Unlock", async () => {
+  it("unreadable: names the store and offers Turn off automatic unlock", async () => {
     useStartupVaultStore.setState({ fallback: { kind: "unreadable", name: "Work" } });
     replies.auto_unlock_disable = () => makeStatus();
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
     await nextTask();
     expect(screen.getByText(/couldn't read the saved unlock from the system keychain/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Turn Off Automatic Unlock" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn off automatic unlock" }));
     await nextTask();
     expect(channels()).toContain("auto_unlock_disable");
   });

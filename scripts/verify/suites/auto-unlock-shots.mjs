@@ -61,8 +61,8 @@ async function run(ctx, scheme) {
   await ctx.flows.lockVault(d);
 
   await ctx.ui.stubFileDialogs(d, vault);
-  await ctx.ui.clickText(d, 'Open Vault File', { exact: true, selector: 'button' });
-  await ctx.ui.waitForText(d, 'Unlock Vault');
+  await ctx.ui.clickText(d, 'Open vault file', { exact: true, selector: 'button' });
+  await ctx.ui.waitForText(d, 'Unlock vault');
   await ctx.ui.typeInto(d, 'input[placeholder="Enter master password"]', PW);
   await setCheckbox(d, CHECKBOX_TEXT, true, { scope: `${DIALOG} form` });
   await shot(ctx, d, scheme, '01-unlock-dialog-checkbox');
@@ -70,8 +70,8 @@ async function run(ctx, scheme) {
   await submitWithAutoUnlockShot(ctx, d, scheme);
 
   await inPage(d, async () => {
-    const { useSidebarStore } = await import('/src/stores/sidebarStore.ts');
-    useSidebarStore.getState().expand();
+    const { useShellStore } = await import('/src/stores/shellStore.ts');
+    useShellStore.getState().showVaults();
   });
   await ctx.ui.waitFor(() => ctx.ui.exists(d, '[data-cv-auto-unlock-indicator]'), { timeoutMs: 10_000, label: 'sidebar indicator' });
   await shot(ctx, d, scheme, '03-sidebar-indicator');
@@ -90,7 +90,7 @@ async function run(ctx, scheme) {
   await shot(ctx, d, scheme, '06-confirm-change-startup');
   await closeDialogByCancel(ctx, d);
   await switchSettingsTab(d, 'Security');
-  await ctx.ui.waitForText(d, 'Automatic Unlock');
+  await ctx.ui.waitForText(d, 'Unlock automatically at startup');
   await shot(ctx, d, scheme, '07-settings-security-on');
   await ctx.ui.clickSelector(d, 'button[role=switch][aria-label="Unlock automatically at startup"]');
   await ctx.ui.waitFor(async () => (await ctx.ui.bodyText(d)).includes('Open Work without the master password'), { timeoutMs: 10_000, label: 'switched off' });
@@ -99,7 +99,7 @@ async function run(ctx, scheme) {
   await ctx.ui.waitForText(d, 'Enter your master password to turn this on.');
   await shot(ctx, d, scheme, '09-warning-from-settings');
   await ctx.ui.typeInto(d, '[data-cv-auto-unlock-warning] input[placeholder="Enter master password"]', PW);
-  await ctx.ui.clickText(d, 'Turn On', { exact: true, selector: '[data-cv-auto-unlock-warning] button' });
+  await ctx.ui.clickText(d, 'Turn on', { exact: true, selector: '[data-cv-auto-unlock-warning] button' });
   await ctx.ui.waitFor(async () => !(await ctx.ui.exists(d, '[data-cv-auto-unlock-warning]')), { timeoutMs: 15_000, label: 'warning closed' });
   await cancelSettings(d);
 
@@ -150,7 +150,7 @@ async function submitWithAutoUnlockShot(ctx, d, scheme) {
   await ctx.ui.clickSelector(d, `${DIALOG} form button[type=submit]`);
   await ctx.ui.waitForText(d, 'Unlock Work automatically?', { timeoutMs: 60_000 });
   await shot(ctx, d, scheme, '02-warning-after-unlock');
-  await ctx.ui.clickText(d, 'Turn On', { exact: true, selector: `${DIALOG} button` });
+  await ctx.ui.clickText(d, 'Turn on', { exact: true, selector: `${DIALOG} button` });
   await ctx.flows.waitForUnlockOutcome(d);
 }
 

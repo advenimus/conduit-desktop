@@ -1,10 +1,15 @@
 import { useState, useCallback, type JSX } from "react";
 import { invoke } from "../../lib/electron";
-import {
-  DesktopIcon, FileImportIcon, FolderIcon, GlobeWwwIcon, KeyIcon, LockIcon, ServerIcon, TerminalIcon
-} from "../../lib/icons";
-import { Button, Callout, Dialog, FormField, IconButton, TextInput } from "../ui";
+import { FolderIcon } from "@conduit/design-system/icons";
+import { Button, Callout, Card, cx, Dialog, Fact, FactList, FIELD_LABEL_CLASS, FormField, Hint, IconButton, ListRow, PickerField, TextInput, TREE_INDENT_PX } from "@conduit/design-system";
 import { ResultSummary, WorkingState } from "./TransferStates";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import ImportTargetField from "../import/ImportTargetField";
+import { useImportTarget } from "../import/importTarget";
+import { formatDate } from "../../lib/format";
+import { getEntryIcon } from "../entries/entryIcons";
+import { titleWhenCut } from "../../lib/cutTitle";
+import type { EntryType } from "../../types/entry";
 
 interface FolderTreeItem {
   id: string;
@@ -45,6 +50,8 @@ export default function VaultImportDialog({ onClose }: Props) {
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const target = useImportTarget();
+  const targetChosen = target.vaultId !== null;
 
   const canClose = step !== "importing";
 
@@ -87,10 +94,7 @@ export default function VaultImportDialog({ onClose }: Props) {
     setError(null);
 
     try {
-      const importResult = await invoke<ImportResult>("import_execute_export", {
-        filePath,
-        passphrase,
-      });
+      const importResult = await vaultInvoke<ImportResult>("import_execute_export", { filePath, passphrase }, target.vaultId);
       setResult(importResult);
       setPassphrase("");
       setStep("results");
@@ -98,20 +102,20 @@ export default function VaultImportDialog({ onClose }: Props) {
       setError(err instanceof Error ? err.message : String(err));
       setStep("preview");
     }
-  }, [filePath, passphrase]);
+  }, [filePath, passphrase, target.vaultId]);
 
   // Determine import placement description
   const placementNote = preview
     ? preview.scope === "full"
-      ? "All folders and entries will be imported into the vault root."
-      : "Folders will be matched by name to existing root-level folders, or created if no match exists."
+      ? "Folders and entries go in at the top level of the vault."
+      : "Folders join the top-level folder with the same name, or are created."
     : null;
 
   const footer =
     step === "file" ? (
       <>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={handleDecrypt} disabled={!filePath || !passphrase} loading={loading} loadingLabel="Decrypting...">
+        <Button variant="primary" onClick={handleDecrypt} disabled={!filePath || !passphrase || !targetChosen} loading={loading} loadingLabel="Decrypting...">
           Continue
         </Button>
       </>
@@ -127,7 +131,7 @@ export default function VaultImportDialog({ onClose }: Props) {
           Back
         </Button>
         <Button variant="primary" onClick={handleImport}>
-          Import {preview ? preview.entry_count : 0} Entries
+          Import {preview ? preview.entry_count : 0} entries
         </Button>
       </>
     ) : step === "results" ? (
@@ -139,8 +143,7 @@ export default function VaultImportDialog({ onClose }: Props) {
   return (
     <Dialog
       open
-      title="Import from Export"
-      icon="upload"
+      title="Import from a Conduit export"
       width={512}
       onClose={onClose}
       closeOnEscape={canClose}
@@ -150,35 +153,22 @@ export default function VaultImportDialog({ onClose }: Props) {
     >
       {step === "file" && (
         <div className="space-y-4">
+          <ImportTargetField target={target} />
           <div>
-            <label className="block text-label font-semibold text-ink-secondary mb-1">Export File</label>
-            <button
-              type="button"
-              onClick={handlePickFile}
-              className="w-full flex items-center gap-2 h-control px-2 rounded border border-input-border bg-input hover:bg-hover text-left"
-            >
-              <FileImportIcon size={16} className="text-ink-muted flex-shrink-0" />
-              <span className={filePath ? "truncate text-ink" : "truncate text-ink-muted"}>
-                {filePath ? filePath.split(/[/\\]/).pop() : "Choose .conduit-export file..."}
-              </span>
-            </button>
+            <p className={cx("mb-1", FIELD_LABEL_CLASS)}>Export file</p>
+            <PickerField opens="files" onClick={handlePickFile} placeholder="Choose .conduit-export file...">
+              {filePath ? <span className="block truncate" onPointerEnter={titleWhenCut}>{filePath.split(/[/\\]/).pop()}</span> : null}
+            </PickerField>
           </div>
 
-          <FormField
-            label={
-              <span className="inline-flex items-center gap-1">
-                <LockIcon size={16} />
-                Export Passphrase
-              </span>
-            }
-          >
+          <FormField label="Export passphrase">
             <TextInput
               type={showPassphrase ? "text" : "password"}
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
               placeholder="Enter the passphrase used during export"
               onKeyDown={(e) => {
-                if (e.key === "Enter" && filePath && passphrase) handleDecrypt();
+                if (e.key === "Enter" && filePath && passphrase && targetChosen) handleDecrypt();
               }}
               trailing={
                 <IconButton
@@ -192,38 +182,25 @@ export default function VaultImportDialog({ onClose }: Props) {
             />
           </FormField>
 
-          {error && (
-            <Callout tone="danger" icon="alertTriangle">
-              {error}
-            </Callout>
-          )}
+          {error && <Callout tone="danger">{error}</Callout>}
         </div>
       )}
 
       {step === "preview" && preview && (
         <div className="space-y-4">
-          <div className="p-3 rounded-md bg-well space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-ink-muted">Source Vault</span>
-              <span className="font-medium text-ink">{preview.source_vault_name}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-ink-muted">Exported</span>
-              <span>{new Date(preview.exported_at).toLocaleDateString()}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-ink-muted">Scope</span>
-              <span>{preview.scope === "full" ? "Full vault" : preview.scope_path ?? "Folder"}</span>
-            </div>
-          </div>
+          <FactList>
+            <Fact label="From vault">{preview.source_vault_name}</Fact>
+            <Fact label="Exported">{formatDate(preview.exported_at)}</Fact>
+            <Fact label="Scope">{preview.scope === "full" ? "Whole vault" : preview.scope_path ?? "Folder"}</Fact>
+          </FactList>
 
-          <div className="flex flex-wrap gap-3">
-            <span className="flex items-center gap-1">
+          <div className="grid grid-cols-3 gap-x-4 gap-y-2 tabular-nums">
+            <span className="flex items-center gap-1.5">
               <FolderIcon size={16} className="text-ink-muted" />
               {preview.folder_count} folders
             </span>
             {Object.entries(preview.entry_type_counts).map(([type, count]) => (
-              <span key={type} className="flex items-center gap-1">
+              <span key={type} className="flex items-center gap-1.5">
                 <EntryTypeIcon type={type} />
                 {count} {type}
               </span>
@@ -232,24 +209,16 @@ export default function VaultImportDialog({ onClose }: Props) {
 
           {preview.folder_tree.length > 0 && (
             <div>
-              <label className="block text-label font-semibold text-ink-secondary mb-1">Folder Structure</label>
-              <div className="p-2 rounded-md bg-well text-label space-y-0.5 max-h-32 overflow-y-auto">
+              <p className={cx("mb-1", FIELD_LABEL_CLASS)}>Folders</p>
+              <Card inset="rows" className="max-h-50 overflow-y-auto">
                 {renderFolderTree(preview.folder_tree)}
-              </div>
+              </Card>
             </div>
           )}
 
-          {placementNote && (
-            <p className="text-meta text-ink-faint">
-              {placementNote}
-            </p>
-          )}
+          {placementNote && <Hint>{placementNote}</Hint>}
 
-          {error && (
-            <Callout tone="danger" icon="alertTriangle">
-              {error}
-            </Callout>
-          )}
+          {error && <Callout tone="danger">{error}</Callout>}
         </div>
       )}
 
@@ -258,21 +227,17 @@ export default function VaultImportDialog({ onClose }: Props) {
       {step === "results" && result && (
         <div className="space-y-4">
           <ResultSummary
-            title="Import Complete"
+            title="Import complete"
             counts={[
-              { value: result.foldersCreated, label: "Folders Created" },
-              { value: result.entriesCreated, label: "Entries Created" },
+              { value: result.foldersCreated, label: "Folders created" },
+              { value: result.entriesCreated, label: "Entries created" },
             ]}
           />
 
           {(result.credentialRefsRemapped > 0 || result.credentialRefsCleared > 0) && (
-            <div className="text-meta text-ink-muted space-y-0.5">
-              {result.credentialRefsRemapped > 0 && (
-                <p>{result.credentialRefsRemapped} credential reference(s) remapped successfully</p>
-              )}
-              {result.credentialRefsCleared > 0 && (
-                <p>{result.credentialRefsCleared} credential reference(s) cleared (referenced credentials not in export)</p>
-              )}
+            <div className="space-y-0.5 text-meta text-ink-muted">
+              {result.credentialRefsRemapped > 0 && <p>{result.credentialRefsRemapped} linked credential(s) kept</p>}
+              {result.credentialRefsCleared > 0 && <p>{result.credentialRefsCleared} linked credential(s) removed because the export did not include them</p>}
             </div>
           )}
         </div>
@@ -284,16 +249,12 @@ export default function VaultImportDialog({ onClose }: Props) {
 // ── Helpers ──────────────────────────────────────────────────────
 
 function EntryTypeIcon({ type }: { type: string }) {
-  const props = { size: 16, stroke: 1.5, className: "text-ink-muted" };
-  switch (type) {
-    case "ssh": return <TerminalIcon {...props} />;
-    case "rdp": return <DesktopIcon {...props} />;
-    case "vnc": return <ServerIcon {...props} />;
-    case "web": return <GlobeWwwIcon {...props} />;
-    case "credential": return <KeyIcon {...props} />;
-    default: return <ServerIcon {...props} />;
-  }
+  const Icon = getEntryIcon(type as EntryType);
+  return <Icon size={16} stroke={1.5} className="text-ink-muted" />;
 }
+
+/** A row's own space on the left. */
+const ROW_INSET_PX = 8;
 
 function renderFolderTree(folders: FolderTreeItem[]) {
   const rootFolders = folders.filter(f => !f.parent_id || !folders.some(p => p.id === f.parent_id));
@@ -308,10 +269,11 @@ function renderFolderTree(folders: FolderTreeItem[]) {
 
   const renderFolder = (folder: FolderTreeItem, depth: number): JSX.Element => (
     <div key={folder.id}>
-      <div className="flex items-center gap-1" style={{ paddingLeft: `${depth * 12}px` }}>
-        <FolderIcon size={12} className="text-ink-muted flex-shrink-0" />
-        <span>{folder.name}</span>
-      </div>
+      <ListRow leading={<FolderIcon size={16} className="text-ink-muted" />} style={{ paddingLeft: ROW_INSET_PX + depth * TREE_INDENT_PX }}>
+        <span className="block truncate" onPointerEnter={titleWhenCut}>
+          {folder.name}
+        </span>
+      </ListRow>
       {(childMap.get(folder.id) ?? []).map(child => renderFolder(child, depth + 1))}
     </div>
   );

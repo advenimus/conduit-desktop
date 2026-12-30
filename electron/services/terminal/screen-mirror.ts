@@ -29,6 +29,11 @@ export class ScreenMirror {
     if (!this.disposed) this.term.write(text);
   }
 
+  /** The terminal's replies to questions the program asks it (cursor position, device attributes). */
+  onReply(listener: (reply: string) => void): void {
+    this.term.onData(listener);
+  }
+
   resize(cols: number, rows: number): void {
     if (this.disposed) return;
     if (cols > 0 && rows > 0 && (cols !== this.term.cols || rows !== this.term.rows)) {

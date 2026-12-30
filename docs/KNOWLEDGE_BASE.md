@@ -58,6 +58,12 @@ The article title (`name`) and `kb.summary` are stored as plain text. Before sav
 every `!!value!!` span in it with `••••` (four U+2022 bullets). A summary derived from the body is
 derived from the text before conversion, so it needs the same treatment.
 
+Rendering `config.content`: GitHub-flavored Markdown, with one rule by kind. A `facts` or `contact`
+article is written one item per line, so every single line break (`\n` or `\r\n`) inside a
+paragraph renders as a line break, as `remark-breaks` does. Every other kind follows plain
+Markdown, where a single line break inside a paragraph is a space. Code blocks and tables are the
+same for every kind.
+
 ### 1.2 Embedded secret
 
 An embedded secret is an `entries` row with `entry_type = 'credential'` and a `config.embedded`
@@ -76,7 +82,9 @@ object. Its value is stored, encrypted, in `password_encrypted`, like every othe
 ### 1.3 Hidden entries [vectors: `hidden.json`]
 
 An entry is **hidden** when its `config` is a JSON object whose `kb` key or `embedded` key holds a
-JSON object. Hidden entries are left out of the sidebar tree, folder lists, counts, favorites,
+JSON object. Apps with memory (spec Part 3) also hide an entry whose `memory` key holds a JSON object;
+a memory always carries `embedded: {}` too, so older apps hide it, and an embedded secret is a
+credential only (vectors: `electron/services/memory/__vectors__/hidden.json`; the full memory contract is `docs/MEMORY_CONTRACT.md`). Hidden entries are left out of the sidebar tree, folder lists, counts, favorites,
 recents, quick search, credential pickers and credential lists, and the MCP `entry_list` and
 `entry_search` tools. They never act as an inherited credential for a connection nested under the
 same parent. Lookups by id still find them, because chips and article links resolve by id.
@@ -119,10 +127,101 @@ work on UTF-16 code units, `\s` is the JavaScript whitespace set, `^` with the `
 ### 2.2 Where refs are resolved
 
 - **Apps:** a secret ref renders as a chip showing the label (or the secret's current name, which
-  wins when they differ). The chip can reveal, copy and, on desktop, auto-type the value.
-- **Agents (desktop only):** typing tools swap refs for values inside the main process. Agents
-  never receive the value. See `docs/FEATURES.md` for the tool list.
+  wins when they differ). The chip can reveal, copy and, on desktop, auto-type the value. On desktop
+  the chip copies and types through the main process and does not reveal: the window never receives
+  the value. A plain-text span (section 10) reaches the desktop window as a `[SECRET_n]` token, as it
+  does for agents, and a save from the window gets the stored value back before the conversion.
+- **Agents (desktop only):** typing tools swap refs for values inside the main process. The promise:
+  agents use your secrets without seeing them, a secret is typed with no question only into the
+  asset it belongs to and only where the agent can't read it back, and anything else needs your OK.
+  This typing rule is what keeps secrets from agents; scrubbing what agents read only stops accidents.
+  - A secret belongs to an asset when it is the asset's own login, a secret in the asset's notes, or
+    the credential the asset signs in with (linked, or inherited from its folder or parent).
+  - It is typed with no question only into a session opened from that asset, in the vault the
+    secret comes from. For a web asset, the document the text goes into must also be on the site
+    saved on the entry: the same host name and port; a site saved with `https` matches only `https`
+    pages. Typing goes into the focused frame, so a frame from another origin (an embedded widget)
+    asks, as does a page where nothing has focus; filling a field runs in the top page.
+  - On its own asset it must also go where it does not show back to the agent. The one such place
+    is a password field (`<input type="password">`) filled with `website_fill_input`, checked by the
+    script that fills it, on a page no agent script has run in since it loaded (a WebView2 page
+    always asks: Conduit can't check it), and on no page of a site that may hold what an agent's
+    script left there: a service worker or Cache Storage outlives the page, and code it serves runs
+    in the site's later pages. A site an agent ran a script on is held while any page that may run
+    such code is open (the scripted page, the site's pages open then, and those a service worker
+    loaded meanwhile); while held its service worker scripts are refused, and once no such page is
+    left the desktop app removes the site's service workers and Cache Storage. Every page that holds
+    the site counts as a page an agent ran a script in. Everywhere else on its own asset asks, and the question
+    says how the agent could read it: a ref in a `terminal_execute` command line (the command's
+    output can show it, encoded or not), `terminal_send_keys` (Conduit can't tell whether a remote
+    terminal hides what is typed), `rdp_type` or `vnc_type` (a screenshot can show it),
+    `website_type` or a field that is not a password field, or a page the agent ran a script in.
+  - A username (`{{cred:<id>.username}}`) is not a secret: agents read it with the credential. It
+    needs only the asset. Every other part, a short secret, a PIN or a one-time code included,
+    follows the whole rule; scrubbing does not cover values under 6 characters, so the rule does.
+  - After a secret is typed into a page, by an agent or by the desktop app's own autofill, a page
+    script, a screenshot or a read of the page's text always asks, saying a secret was typed there,
+    until the tab loads another page. A page script keeps asking until then whatever a check finds:
+    it reaches what the page keeps in memory (a login field it removed but still holds, a copy of the
+    value), which no check can see. For what only sees what the page shows, only one kind of page may stop asking sooner, so a single-page
+    app that signs in without a new page stops asking once its login form is gone: one whose every
+    secret went in by a fill into a password field (the unasked fill, or the app's autofill into a
+    password field of a page no agent ran a script in), done and noted with its field in a world of
+    the app's own, with no agent input since that could change text in the page (typing, another
+    fill, a drag, a page script, any click but one plain left click, any key but Enter), and where a
+    check in that world, right before an agent request decides whether to ask and when the app
+    changes its route, finds every filled field gone from the page with no real edit and the value
+    in no form field, attribute, page text, open shadow root, same-origin frame, address or title.
+    Any other secret (typed as keys, filled into another field, or edited afterwards) can end up
+    where no check sees it or in a form no exact match finds (a terminal drawn on a canvas, a frame
+    from another origin, the value with one character added), so the page holds it until the tab
+    loads another page. A page that does not answer a check in time keeps holding it. The browser
+    puts text field values back into a page the tab returns to as a new document, so a value a tab
+    typed anywhere but a password field marks every page that may be such a return until the app's
+    world says it loaded as a new page. So does agent input that could copy the page's text out of it:
+    any key with Ctrl, Cmd or Alt (copy, cut, select all on every platform), Shift with a named key
+    (Shift+Delete cuts, Shift+arrows select), Tab and any other named key but Enter, Backspace,
+    Delete, Escape, Space, the arrows, Home, End, Page Up and Page Down, a click that is not a single
+    left click (a double click selects, a right click opens the context menu), and every drag. A
+    selection is the clipboard on Linux, so input that selects counts as copying. A single left
+    click, typed characters, caret keys, scrolling and moving the pointer do not ask. Once an agent
+    request reaches such a page (before that request runs), the page itself can't put the secret on
+    the clipboard either: a copy or cut whose text holds a value typed there is cancelled, looked at
+    before any of the page's handlers and again after each, and the page may not use the clipboard
+    write API; and before every agent request, anywhere in the app, a typed value of such a page is
+    taken off the clipboard. A page only the user uses is never limited, so its copy buttons work.
+    While any page of any web session holds a secret, or the page after it (which carries the typed
+    values for one page), agent input on every web page that could paste the clipboard asks too,
+    with the same reason: Ctrl+V and Cmd+V (with any other modifiers),
+    Shift+Insert, the context-menu key and Shift+F10, a right click, a middle click (the primary
+    selection on Linux), and every drag (a drop). On the next page those reads, and reads of its address, title,
+    tabs and elements, also ask when its address or title holds a value typed into the page before
+    it, as typed or percent- or form-encoded. Autofill on page load skips a page an agent ran a
+    script in; the user's Autofill button asks the user first and fills it only on Fill.
+  - The asset must also match its destination pin on this device. A pin is an HMAC-SHA256, under a
+    key derived (HKDF) from the vault key, over the entry's type, address, port, the credential it
+    resolves to and that credential's address, and for an embedded secret the entry that owns it.
+    Pins are kept only on the device (`destination-pins.json` in the data folder), never in the vault
+    file or on the server, because entry rows that come from there carry no proof of who wrote
+    them. The desktop app writes a pin when the user creates an entry, saves a change to one of
+    those fields (or to notes, for the secrets the notes name), or answers Allow once to a typing question
+    for that asset. No pin, or one that no longer matches (the address changed on another device,
+    the vault key rotated), asks. Other apps keep no pins and ask.
+  - Anywhere else counts as revealing it and asks the user, Allow once or Deny, in every approval mode:
+    a local shell, a server the agent named in `connection_open` (also with a stored
+    `credential_id`), another asset, a page off the saved site. A session Conduit has no record of
+    is refused.
+  - After Allow once, nothing is typed or read if the destination, the page, the open vault or the
+    asking agent's connection changed while the question was open.
+  - The rule decides where a secret may be typed. A secret typed into an asset is given to that
+    asset. Scrubbing covers text an agent reads, not screenshots.
+  - See `docs/FEATURES.md` for the tool list.
 - Refs are never resolved inside notes or article bodies. Text keeps the ref.
+- **Agents and other programs, plaintext spans:** a `!!value!!` that is still stored as plaintext
+  (section 10) never leaves the desktop app's main process. Notes, document and article bodies
+  sent to an agent show each span as `[SECRET_n]`, numbered in order of appearance; a write that
+  keeps a token gets the stored value back before the save converts it (section 3). Knowledge
+  search matches and quotes the body with the spans already replaced. The stored text is unchanged.
 
 ## 3. Converting `!!value!!`
 

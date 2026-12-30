@@ -2,8 +2,8 @@ import type { TabProps } from "../SettingsHelpers";
 import type { WebGlobalDefaults, WebEngineType } from "../../../types/entry";
 import { HARDCODED_WEB_DEFAULTS } from "../../../types/entry";
 import { WEB_ENGINE_OPTIONS } from "../../../lib/sessionOptions";
-import { Checkbox, FormField, Select } from "../../ui";
-import { HINT } from "../settings-styles";
+import { Select, SettingsRow, Switch } from "@conduit/design-system";
+import { SettingsSheet } from "../SettingsSection";
 
 export default function SessionWebTab({ settings, setSettings }: TabProps) {
   const isWindows = navigator.userAgent.includes("Windows");
@@ -20,42 +20,31 @@ export default function SessionWebTab({ settings, setSettings }: TabProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <p className={HINT}>
-        Default settings for all web sessions. Individual entries can override these.
-      </p>
-
-      <div>
-        <Checkbox checked={defaults.autofillEnabled} onChange={(autofillEnabled) => update({ autofillEnabled })}>
-          Enable Autofill
-        </Checkbox>
-        <p className={`ml-[26px] mt-0.5 ${HINT}`}>
-          Show an autofill button in web sessions to fill login forms with entry credentials.
-        </p>
-      </div>
-
-      <div>
-        <Checkbox checked={defaults.ignoreCertErrors} onChange={(ignoreCertErrors) => update({ ignoreCertErrors })}>
-          Ignore Certificate Errors
-        </Checkbox>
-        <p className={`ml-[26px] mt-0.5 ${HINT}`}>
-          Trust self-signed or expired SSL certificates for all web sessions by default.
-        </p>
-      </div>
-
-      {/* Browser Engine: Windows only */}
+    <SettingsSheet>
+      <SettingsRow
+        title="Autofill"
+        description="Shows a button in web sessions that fills login forms from the entry."
+        toggle={<Switch checked={defaults.autofillEnabled} onChange={(autofillEnabled) => update({ autofillEnabled })} />}
+      />
+      <SettingsRow
+        title="Ignore certificate errors"
+        description={<span className="text-warning">Only for sites you trust, like a lab router: anyone on your network could read what you type.</span>}
+        toggle={<Switch checked={defaults.ignoreCertErrors} onChange={(ignoreCertErrors) => update({ ignoreCertErrors })} />}
+      />
       {isWindows && (
-        <FormField
-          label="Browser Engine"
-          description="Edge engine enables Windows integrated authentication for Microsoft 365 and domain SSO. Individual connections can override this in their Security settings."
-        >
-          <Select value={defaults.engine} onChange={(e) => update({ engine: e.target.value as WebEngineType })}>
-            {WEB_ENGINE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
-            ))}
-          </Select>
-        </FormField>
+        <SettingsRow
+          title="Browser engine"
+          description="Edge signs in with your Windows account for Microsoft 365 and domain sites."
+          htmlFor="web-browser-engine"
+          control={
+            <Select id="web-browser-engine" width="md" value={defaults.engine} onChange={(e) => update({ engine: e.target.value as WebEngineType })}>
+              {WEB_ENGINE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </Select>
+          }
+        />
       )}
-    </div>
+    </SettingsSheet>
   );
 }

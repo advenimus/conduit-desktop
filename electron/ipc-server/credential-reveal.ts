@@ -1,15 +1,16 @@
 /**
  * credential_read and secret_reveal: agents get metadata plus refs they can type with. The plain
- * value comes back only after the user clicks Allow in the reveal dialog.
+ * value comes back only after the user answers Once to an always-ask question.
  */
 
 import { readEmbedded } from '../services/knowledge/kb-model.js';
-import type { ApprovalManager } from '../services/reveal-approvals.js';
+import type { ApprovalQueue } from '../services/approval-queue.js';
 import { formatSecretRef } from '../services/secrets/secret-refs.js';
 import { agentDisplayName } from './agent-names.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
 import type { AgentIdentity } from './session-claims.js';
-import { hasConflict, vaultFailure, type VaultGuardState } from './vault-guard.js';
+import type { RequestVault } from './request-vault.js';
+import { vaultFailure } from './vault-guard.js';
 
 interface RevealCredential {
   id: string;
@@ -37,9 +38,11 @@ interface RevealVault {
   getEntryMeta(id: string): { name: string; config: Record<string, unknown> };
 }
 
-export interface RevealState extends VaultGuardState {
-  approvalManager: ApprovalManager;
-  getActiveVault(): object;
+export type RevealState = { approvalQueue: ApprovalQueue };
+
+function labelOf(reached: RequestVault): { vault?: { id: string; name: string } } {
+  const label = reached.reached()[0]?.label ?? null;
+  return label === null ? {} : { vault: label };
 }
 
 export function passwordRefFor(id: string, name: string, embedded: boolean): string {
@@ -50,9 +53,13 @@ export async function credentialGetResponse(
   payload: Record<string, unknown>,
   state: RevealState,
   agent: AgentIdentity | null,
+  reached: RequestVault,
+  /** Fires when the agent stops waiting: the question is taken down and nothing is shown. */
+  stopped?: AbortSignal,
 ): Promise<IpcResponse> {
   const id = typeof payload.id === 'string' ? payload.id : '';
-  const vault = state.getActiveVault() as RevealVault;
+  const vault = reached.unlocked() as RevealVault | null;
+  if (vault === null) return reached.locked('Vault is locked');
   let cred: RevealCredential;
   let config: Record<string, unknown>;
   try {
@@ -84,7 +91,8 @@ export async function credentialGetResponse(
     totp_period: cred.totp_period ?? null,
     created_at: cred.created_at,
     updated_at: cred.updated_at,
-    has_conflict: hasConflict(state, cred.id),
+    has_conflict: reached.hasConflict(cred.id),
+    ...labelOf(reached),
   };
 
   if (payload.reveal !== true) return successResponse({ ...meta, password: null, private_key: null, revealed: false });
@@ -101,21 +109,31 @@ export async function credentialGetResponse(
     }
   }
 
-  const approved = await state.approvalManager.request({
+  const questionVault = reached.question();
+  if (!questionVault) return errorResponse('VAULT_LOCKED', 'The vault is locked. Ask the user to unlock Conduit.');
+
+  const answer = await state.approvalQueue.ask({
+    kind: 'always_ask',
+    vault: questionVault,
     agent_name: agentDisplayName(agent),
-    kind: embedded ? 'secret' : 'credential',
-    target_id: cred.id,
-    target_name: cred.name,
-    owner_name: ownerName,
-    purpose: purpose.slice(0, 500),
-  });
-  if (!approved) {
+    detail: {
+      type: 'reveal',
+      secret_kind: embedded ? 'secret' : 'credential',
+      target_id: cred.id,
+      target_name: cred.name,
+      owner_name: ownerName,
+      purpose: purpose.slice(0, 500),
+    },
+  }, stopped);
+  if (answer.choice === 'deny') {
+    const note = answer.note ? ` Their note: ${answer.note}` : '';
     return errorResponse(
       'APPROVAL_DENIED',
-      `The user did not allow showing this value. To type it without seeing it, use ${meta.password_ref ?? 'the ref'} in a typing tool.`,
+      `The user did not allow showing this value.${note} To type it without seeing it, use ${meta.password_ref ?? 'the ref'} in a typing tool.`,
     );
   }
   // Read again: the vault may have locked while the dialog was open.
+  if (reached.unlocked() !== vault) return reached.locked('The vault locked or changed while waiting for the user. Nothing was shown.');
   try {
     const fresh = vault.getCredential(id);
     return successResponse({ ...meta, password: fresh.password, private_key: fresh.private_key, revealed: true });

@@ -1,0 +1,205 @@
+{
+  "format": 1,
+  "module": "events",
+  "notes": [
+    "Spec M4.3, M4.5 and the memory contract section 8. Chat events as the host saves and sends them. `desktop` is the transcript message the desktop adds for the event; `phone` is 'shown': the host sends every memory event over the remote link and the phone folds it as the desktop does, the same message, mark or flag (remote link contract, What events carry). An app that does not know a type adds nothing and raises no error.",
+    "`note` on a saved memory change is the id of the event that carries it, as the memory_undone event names it.",
+    "`undoes` names the earlier memory_changed note the event marks as undone; it adds no message.",
+    "`keeps` names the earlier memory_changed note the event marks as kept, `answers` the memory_home_offered card the event answers; neither adds a message. `memoryOff` marks the whole chat as started with memory off."
+  ],
+  "cases": [
+    {
+      "name": "a chat that loaded memories",
+      "event": {
+        "type": "memories_loaded",
+        "count": 12,
+        "locked": 1,
+        "unreadable": 0,
+        "leftOut": 3
+      },
+      "desktop": {
+        "role": "memories"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "a chat that could not read its memories",
+      "event": {
+        "type": "memories_loaded",
+        "count": 0,
+        "locked": 0,
+        "unreadable": 0,
+        "failed": true
+      },
+      "desktop": {
+        "role": "memories"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "an agent saved a memory",
+      "event": {
+        "type": "memory_changed",
+        "id": "n1",
+        "change": {
+          "action": "saved",
+          "vault": {
+            "id": "vault-1",
+            "name": "Home lab"
+          },
+          "memory_id": "mem-1",
+          "text": "Prefers short answers.",
+          "at": "2026-12-12T10:00:00.000Z"
+        }
+      },
+      "desktop": {
+        "role": "memory"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "an agent edited a memory",
+      "event": {
+        "type": "memory_changed",
+        "id": "n2",
+        "change": {
+          "action": "edited",
+          "vault": {
+            "id": "vault-1",
+            "name": "Home lab"
+          },
+          "memory_id": "mem-1",
+          "text": "Prefers short answers, no emoji.",
+          "at": "2026-12-12T10:00:00.000Z",
+          "before": "Prefers short answers."
+        }
+      },
+      "desktop": {
+        "role": "memory"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "an agent forgot a memory",
+      "event": {
+        "type": "memory_changed",
+        "id": "n3",
+        "change": {
+          "action": "forgotten",
+          "vault": {
+            "id": "vault-1",
+            "name": "Home lab"
+          },
+          "memory_id": "mem-1",
+          "text": "Prefers short answers.",
+          "about": "you",
+          "author": {
+            "kind": "agent",
+            "name": "Claude"
+          }
+        }
+      },
+      "desktop": {
+        "role": "memory"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "an agent tidied several memories",
+      "event": {
+        "type": "memory_changed",
+        "id": "n4",
+        "change": {
+          "action": "tidied",
+          "merged": [
+            {
+              "vault": {
+                "id": "vault-1",
+                "name": "Home lab"
+              },
+              "memory_id": "mem-1",
+              "text": "Prefers short answers, no emoji.",
+              "edit": null,
+              "absorbed": [
+                {
+                  "action": "forgotten",
+                  "vault": {
+                    "id": "vault-1",
+                    "name": "Home lab"
+                  },
+                  "memory_id": "mem-2",
+                  "text": "No emoji.",
+                  "about": "you",
+                  "author": {
+                    "kind": "agent",
+                    "name": "Claude"
+                  }
+                }
+              ]
+            }
+          ],
+          "dropped": []
+        }
+      },
+      "desktop": {
+        "role": "memory"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "the user undid a note",
+      "event": {
+        "type": "memory_undone",
+        "id": "n1"
+      },
+      "desktop": {
+        "undoes": "n1"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "a person kept a team memory from its note",
+      "event": {
+        "type": "memory_kept",
+        "id": "n1"
+      },
+      "desktop": {
+        "keeps": "n1"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "a chat started with memory off",
+      "event": {
+        "type": "memory_off"
+      },
+      "desktop": {
+        "memoryOff": true
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "the chat offered a personal vault for memories about the user",
+      "event": {
+        "type": "memory_home_offered",
+        "id": "o1"
+      },
+      "desktop": {
+        "role": "memory_offer"
+      },
+      "phone": "shown"
+    },
+    {
+      "name": "the user answered the offer",
+      "event": {
+        "type": "memory_home_answered",
+        "id": "o1",
+        "answer": "declined"
+      },
+      "desktop": {
+        "answers": "o1"
+      },
+      "phone": "shown"
+    }
+  ]
+}

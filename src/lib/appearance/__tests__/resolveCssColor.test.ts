@@ -52,8 +52,8 @@ describe("resolveCssColor", () => {
   });
 
   it("flattens alpha on the surface it is given", () => {
-    stubComputedColors({ "--c-menu-selection-bg": "color(srgb 0 0 1 / 0.25)", "--c-overlay": "rgb(255, 255, 255)", "--c-shell": "rgb(0, 0, 0)" });
-    expect(resolveCssColor("--c-menu-selection-bg", "--c-overlay")).toBe("#bfbfff");
+    stubComputedColors({ "--c-menu-hover-bg": "color(srgb 0 0 1 / 0.25)", "--c-overlay": "rgb(255, 255, 255)", "--c-shell": "rgb(0, 0, 0)" });
+    expect(resolveCssColor("--c-menu-hover-bg", "--c-overlay")).toBe("#bfbfff");
   });
 
   it("removes its probe element", () => {

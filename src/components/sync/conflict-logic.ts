@@ -9,6 +9,7 @@ import type {
   FieldChoiceDto,
   FieldConflict,
   ResolveGroupRequest,
+  SyncRegKey,
   SyncValueDto,
 } from "../../types/sync";
 import { deviceNameOr, formatDateTime, formatShortDate, versionSourceLabel } from "./sync-copy";
@@ -32,6 +33,32 @@ type EditDeleteItem = Extract<ConflictItem, { kind: "edit-delete" }>;
 type FolderDeleteItem = Extract<ConflictItem, { kind: "folder-delete" }>;
 type CycleItem = Extract<ConflictItem, { kind: "cycle" }>;
 
+function regKeyString(key: FieldConflict["key"]): string {
+  return `${key.tbl}:${key.rowId}:${key.reg}`;
+}
+
+/** The field a conflict row decides: what it types and picks belong to this field only. */
+export function conflictFieldKey(field: FieldConflict): string {
+  return regKeyString(field.key);
+}
+
+/** Which conflict an item is, so its view and what was typed in it stay with it when other items come and go. */
+export function conflictItemKey(item: ConflictItem): string {
+  switch (item.kind) {
+    case "field":
+    case "undecryptable":
+      return `${item.kind}:${regKeyString(item.field.key)}`;
+    case "appearance":
+    case "edit-delete":
+    case "folder-delete":
+      return `${item.kind}:${item.snoozeKey}`;
+    case "cycle":
+      return `cycle:${item.tbl}:${item.rowIds.join(",")}`;
+    case "epoch":
+      return "epoch";
+  }
+}
+
 /** A version the user can pick: not undecryptable and not erased. */
 export function canUseVersion(v: ConflictVersion): boolean {
   return !v.undecryptable && !v.redacted;
@@ -52,8 +79,11 @@ export function formatValue(value: SyncValueDto, full = false): string {
 }
 
 function fieldKind(field: FieldConflict): FieldKind {
-  const reg = field.key.reg;
-  if (field.key.tbl === ENTRY_TBL && reg.startsWith(CONFIG_PREFIX)) return "json";
+  return regKind(field.key);
+}
+
+function regKind({ tbl, reg }: SyncRegKey): FieldKind {
+  if (tbl === ENTRY_TBL && reg.startsWith(CONFIG_PREFIX)) return "json";
   if (reg === "container") return "container";
   if (REF_REGS.has(reg)) return "ref";
   if (reg.startsWith(TAG_PREFIX)) return "flag";
@@ -107,6 +137,26 @@ function valueText(field: FieldConflict, value: SyncValueDto, names?: NameLookup
 export function versionText(field: FieldConflict, v: ConflictVersion, revealed?: string | null, names?: NameLookup): string {
   if (v.redacted || v.undecryptable || v.masked) return displayValue(v, revealed);
   return valueText(field, v.value, names);
+}
+
+/** Plain fields that hold words: a name, prose, the name of a drawing. */
+const WORD_REGS: ReadonlySet<string> = new Set(["name", "icon", ...LONG_TEXT_REGS]);
+
+/** A value a person would type as it stands (a host, a port, a color), as opposed to words such as a folder or a note. */
+export function isCodeValue(field: FieldConflict): boolean {
+  return isCodeReg(field.key);
+}
+
+export function isCodeReg(key: SyncRegKey): boolean {
+  const kind = regKind(key);
+  return (kind === "json" || kind === "plain") && !WORD_REGS.has(key.reg);
+}
+
+/** Our words stand where the value would: "(empty)", "Erased", "Needs your old password". */
+export function isWordsOnly(field: FieldConflict, v: ConflictVersion): boolean {
+  if (v.redacted || v.undecryptable) return true;
+  const kind = fieldKind(field);
+  return !v.masked && (v.value === null || v.value === "") && (kind === "plain" || kind === "json" || kind === "ref");
 }
 
 /** [Enter a different value...] only where free text makes sense (not places, links or flags). */

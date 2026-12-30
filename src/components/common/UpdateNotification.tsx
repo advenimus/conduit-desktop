@@ -22,7 +22,7 @@ export function setPushUpdateState(fn: (state: UpdateState | null) => void): voi
  * serialized state to the overlay window. Renders nothing to DOM.
  *
  * With autoDownload enabled, updates download silently in the background.
- * Shows progress during download, then "Restart Now" when ready.
+ * Shows progress during download, then "Restart now" when ready.
  */
 export default function UpdateNotificationBridge() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -110,7 +110,7 @@ export default function UpdateNotificationBridge() {
       setProgress(0);
     });
 
-    // Listen for manual "Check for Updates" from Help menu
+    // Listen for manual "Check for updates" from Help menu
     const handleCheckForUpdates = async () => {
       setDismissed(false);
       dismissedVersionRef.current = null;
@@ -124,7 +124,7 @@ export default function UpdateNotificationBridge() {
           toast.info(`Checking for update v${result.version}...`);
         } else {
           setUpdate(null);
-          toast.info("Conduit is up to date.");
+          toast.info("Conduit is up to date");
         }
       } catch {
         // Check failed — silently ignore

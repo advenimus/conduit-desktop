@@ -31,6 +31,20 @@ describe('tier capabilities', () => {
     expect(caps).toMatchObject({ cloud_sync_enabled: true, mcp_enabled: true, cli_agents_enabled: false, tier_name: 'pro' });
   });
 
+  it('says whether scheduled chats run, true only when the tier says so', () => {
+    expect(buildTierCapabilities(profile({ scheduled_chats_enabled: true })).scheduled_chats_enabled).toBe(true);
+    expect(buildTierCapabilities(profile({ scheduled_chats_enabled: false })).scheduled_chats_enabled).toBe(false);
+    expect(buildTierCapabilities(profile({})).scheduled_chats_enabled).toBe(false);
+    expect(NO_PROFILE_CAPABILITIES.scheduled_chats_enabled).toBe(false);
+  });
+
+  it('says whether pairing a phone is in the plan, true only when the tier says so, so the cached copy can answer offline', () => {
+    expect(buildTierCapabilities(profile({ pairing_enabled: true })).pairing_enabled).toBe(true);
+    expect(buildTierCapabilities(profile({ pairing_enabled: 'yes' })).pairing_enabled).toBe(false);
+    expect(buildTierCapabilities(profile({})).pairing_enabled).toBe(false);
+    expect(NO_PROFILE_CAPABILITIES.pairing_enabled).toBe(false);
+  });
+
   it('adds no sync keys without a profile', () => {
     expect('vault_max_open_devices' in NO_PROFILE_CAPABILITIES).toBe(false);
     expect('personal_sync' in NO_PROFILE_CAPABILITIES).toBe(false);

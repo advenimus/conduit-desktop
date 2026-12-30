@@ -12,29 +12,38 @@ import type { DisplacedEvent, SessionConflictEvent, SyncStateResponse } from "..
 import type { CloudSyncState, LocalBackupState, TeamSyncState } from "../../../stores/vaultStore";
 import { activeStatus } from "../../../stores/sync-reducers";
 import { DEFAULT_DEVICE_CAP, statusLabel } from "../../sync/sync-copy";
-import { formatRelativeTime } from "../relativeTime";
 
 const DAY_MS = 86_400_000;
 
-export interface AttentionInput {
-  readonly now: number;
+/** What Home knows of one open vault. */
+export interface VaultAttentionInput {
+  readonly vault: { readonly id: string; readonly name: string };
+  /** The sync status, when the sync screens follow this vault. */
   readonly syncState: SyncStateResponse | null;
-  readonly displaced: DisplacedEvent | null;
-  readonly sessionConflict: SessionConflictEvent | null;
+  /** A team vault's sync state, when known. */
   readonly teamSyncState: TeamSyncState | null;
   readonly localBackupState: LocalBackupState | null;
   readonly cloudSyncState: CloudSyncState | null;
-  readonly authMode: string | null;
   /** null while not loaded or turned off. */
   readonly passwordAges: readonly PasswordAgeItem[] | null;
-  /** Ids of the entries that still exist. */
+  /** Ids of the vault's entries that still exist. */
   readonly entryIds: ReadonlySet<string>;
+  readonly connectionCount: number;
+}
+
+/** What Home knows of the account. */
+export interface AccountAttentionInput {
+  readonly now: number;
+  readonly displaced: DisplacedEvent | null;
+  readonly sessionConflict: SessionConflictEvent | null;
+  readonly authMode: string | null;
   readonly settings: Pick<HomeSettings, "passwordAgeDays" | "backupStaleDays">;
   readonly maxConnections: number;
-  readonly connectionCount: number;
   readonly isTrialing: boolean;
   readonly trialDaysRemaining: number;
 }
+
+export type AttentionInput = AccountAttentionInput & Omit<VaultAttentionInput, "vault">;
 
 const ACTION_LABELS: Readonly<Record<AttentionAction, string>> = {
   "review-sync": "Review",
@@ -97,6 +106,13 @@ function staleDays(lastIso: string | null, input: AttentionInput): number | null
   return Math.floor(age / DAY_MS);
 }
 
+/** The day, because the title counts the days: "Last backup on March 4." It says the year when that is another one. */
+function lastBackupText(lastIso: string, now: number): string {
+  const last = new Date(lastIso);
+  const year = last.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
+  return `Last backup on ${last.toLocaleDateString(undefined, { month: "long", day: "numeric", year })}.`;
+}
+
 function backupItems(input: AttentionInput): AttentionItem[] {
   const out: AttentionItem[] = [];
   const local = input.localBackupState;
@@ -106,7 +122,7 @@ function backupItems(input: AttentionInput): AttentionItem[] {
     } else {
       const days = staleDays(local.lastBackedUpAt, input);
       if (days !== null) {
-        out.push(item("local-backup-stale", "warning", `No local backup in ${days} days`, `Last backup ${formatRelativeTime(local.lastBackedUpAt!, input.now)}.`, "open-backup-settings"));
+        out.push(item("local-backup-stale", "warning", `No local backup in ${days} days`, lastBackupText(local.lastBackedUpAt!, input.now), "open-backup-settings"));
       }
     }
   }
@@ -117,7 +133,7 @@ function backupItems(input: AttentionInput): AttentionItem[] {
     } else {
       const days = staleDays(cloud.lastSyncedAt, input);
       if (days !== null) {
-        out.push(item("cloud-backup-stale", "warning", `No cloud backup in ${days} days`, `Last backup ${formatRelativeTime(cloud.lastSyncedAt!, input.now)}.`, "open-backup-settings"));
+        out.push(item("cloud-backup-stale", "warning", `No cloud backup in ${days} days`, lastBackupText(cloud.lastSyncedAt!, input.now), "open-backup-settings"));
       }
     }
   }
@@ -143,11 +159,13 @@ function passwordItem(input: AttentionInput): AttentionItem | null {
   );
 }
 
-function planItems(input: AttentionInput): AttentionItem[] {
+function connectionItem(input: Pick<AttentionInput, "maxConnections" | "connectionCount">): AttentionItem | null {
+  if (input.maxConnections <= 0 || input.connectionCount < input.maxConnections) return null;
+  return item("connection-limit", "warning", `All ${input.maxConnections} connections on your plan are in use`, "Upgrade to add more.", "see-plans");
+}
+
+function accountItems(input: AccountAttentionInput): AttentionItem[] {
   const out: AttentionItem[] = [];
-  if (input.maxConnections > 0 && input.connectionCount >= input.maxConnections) {
-    out.push(item("connection-limit", "warning", `All ${input.maxConnections} connections on your plan are in use`, "Upgrade to add more.", "see-plans"));
-  }
   const capEvent =
     input.displaced?.reason === "device_cap" ? input.displaced : input.sessionConflict?.cause === "device_cap" ? input.sessionConflict : null;
   if (capEvent) {
@@ -161,13 +179,28 @@ function planItems(input: AttentionInput): AttentionItem[] {
   return out;
 }
 
-/** Needs attention (docs/DASHBOARD.md 4.6): danger items first, then warnings, each in table order. */
-export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
+/** One vault's items, before the account's. */
+function vaultItems(input: AttentionInput): AttentionItem[] {
   const team: AttentionItem[] =
     input.teamSyncState?.status === "error"
       ? [item("team-sync-error", "danger", "Team sync has a problem", input.teamSyncState.error, null)]
       : [];
   const password = passwordItem(input);
-  const all = [...syncItems(input), ...team, ...backupItems(input), ...(password ? [password] : []), ...planItems(input)];
+  const connections = connectionItem(input);
+  return [...syncItems(input), ...team, ...backupItems(input), ...(password ? [password] : []), ...(connections ? [connections] : [])];
+}
+
+function dangerFirst(all: readonly AttentionItem[]): AttentionItem[] {
   return [...all.filter((i) => i.tone === "danger"), ...all.filter((i) => i.tone === "warning")];
+}
+
+/** Needs attention for one vault and the account (docs/DASHBOARD.md 4.6): danger items first, then warnings, each in table order. */
+export function buildAttentionItems(input: AttentionInput): AttentionItem[] {
+  return dangerFirst([...vaultItems(input), ...accountItems(input)]);
+}
+
+/** Needs attention over every open vault: each vault's items name it; the account's name none. */
+export function buildHomeAttention(vaults: readonly VaultAttentionInput[], account: AccountAttentionInput): AttentionItem[] {
+  const perVault = vaults.flatMap(({ vault, ...rest }) => vaultItems({ ...account, ...rest }).map((i) => ({ ...i, vault })));
+  return dangerFirst([...perVault, ...accountItems(account)]);
 }

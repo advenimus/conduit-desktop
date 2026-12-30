@@ -6,7 +6,7 @@ import { toast } from "../common/Toast";
 import type { PasswordFlowResult, SyncPrompt } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { InlineError, PasswordField } from "./PasswordFields";
-import { Radio, RadioGroup } from "../ui";
+import { FIELD_LABEL_CLASS, Radio, RadioGroup } from "@conduit/design-system";
 import { passwordChangedText } from "./PasswordChangedElsewhereDialog";
 
 export type EpochPrompt = Extract<SyncPrompt, { kind: "epoch-newer" | "epoch-legacy" | "epoch-concurrent" }>;
@@ -56,7 +56,7 @@ export default function EpochPromptDialog({ prompt }: { prompt: EpochPrompt }) {
     try {
       const result = await runFlow(prompt, password, askPrevious ? previous : null, keep);
       if (result.ok) {
-        toast.success("Password updated. Syncing again.");
+        toast.success("Password updated", "Syncing again.");
         await useSyncStore.getState().refresh();
         return;
       }
@@ -89,12 +89,14 @@ export default function EpochPromptDialog({ prompt }: { prompt: EpochPrompt }) {
     >
       <p className="text-ink">{introFor(prompt)}</p>
       <p>Your changes are saved on this device. {concurrent ? "Enter the password set on the other device." : "Enter the new password to keep syncing."}</p>
-      <PasswordField label={concurrent ? "Other device's password" : "New master password"} value={password} onChange={setPassword} autoFocus />
-      {askPrevious && <PasswordField label="Previous master password" value={previous} onChange={setPrevious} />}
+      <div className="space-y-4">
+        <PasswordField label={concurrent ? "Other device's password" : "New master password"} value={password} onChange={setPassword} autoFocus />
+        {askPrevious && <PasswordField label="Previous master password" value={previous} onChange={setPrevious} />}
+      </div>
       {concurrent && (
         <fieldset>
-          <legend className="mb-1.5 text-body font-semibold text-ink">Which password do you want to keep?</legend>
-          <RadioGroup value={keep} onChange={setKeep} name="keep" className="gap-1.5">
+          <legend className={`mb-1.5 ${FIELD_LABEL_CLASS}`}>Which password do you want to keep?</legend>
+          <RadioGroup value={keep} onChange={setKeep} name="keep">
             <Radio value="this-device">The one I use on this device</Radio>
             <Radio value="other">The other device's password</Radio>
           </RadioGroup>

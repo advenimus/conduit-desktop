@@ -17,7 +17,10 @@ const MARKER_LINE_RE = /__CONDUIT_(START_[a-f0-9]{6,}__|END_[a-f0-9]{6,}_EXIT_\d
 const PRESERVED_SEQUENCE_RE = /\x1b\[\?[\d;]*[hl]|\x1b[=>]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 // Queries a line editor may block on (cursor position, device attributes, mode reports).
 const QUERY_SEQUENCE_RE = /\x1b\[[?>=]?[\d;]*[nc]|\x1b\[\?[\d;]*\$p|\x1b\[>[\d;]*q/g;
-const TRAILING_CSI_RE = /\r?\n((?:\x1b\[[0-?]*[ -/]*[@-~])*)$/;
+const LAST_LINE_FEED_RE = /\n((?:\x1b\[[0-?]*[ -/]*[@-~])*)$/;
+
+// Longest run of carriage returns taken for part of a line end, so little is held back and read again.
+const MAX_RETURNS = 256;
 
 const TAIL_FLUSH_MS = 80;
 const ECHO_IDLE_MS = 3_000;
@@ -31,13 +34,31 @@ type Mode =
   | { kind: 'echo'; id: string; command: string; since: number }
   | { kind: 'output'; id: string; endPattern: RegExp; endPrefix: string };
 
+/** Where the carriage returns right before `end` start. */
+function returnsStart(text: string, end: number): number {
+  const first = Math.max(0, end - MAX_RETURNS);
+  let start = end;
+  while (start > first && text[start - 1] === '\r') start--;
+  return start;
+}
+
+/** What the line shows now. Carriage returns at its end may be part of its line end, so they start nothing over yet. */
 function lastLineSegment(text: string): string {
-  return text.slice(text.lastIndexOf('\r') + 1);
+  const line = text.slice(0, returnsStart(text, text.length));
+  return line.slice(line.lastIndexOf('\r') + 1);
 }
 
 function couldBeMarkerLine(text: string): boolean {
   const s = lastLineSegment(stripAnsi(text));
   return s.startsWith(MARKER_PREFIX) || (s.length > 0 && MARKER_PREFIX.startsWith(s));
+}
+
+/** Takes out the last line end, keeping the color codes after it. One whose carriage return is already shown stays whole. */
+function withoutLastLineEnd(text: string, returnShown: boolean): string {
+  const match = LAST_LINE_FEED_RE.exec(text);
+  if (!match) return text;
+  const start = returnsStart(text, match.index);
+  return start === 0 && returnShown ? text : text.slice(0, start) + match[1];
 }
 
 function isEndMarkerPrefix(text: string, prefix: string): boolean {
@@ -47,10 +68,12 @@ function isEndMarkerPrefix(text: string, prefix: string): boolean {
 
 /** Where to start holding output back because it may be the beginning of the end marker. */
 function endHoldStart(text: string, prefix: string): number {
+  // The start of the line end the marker is printed on, when the rest has not come yet.
+  if (text.endsWith('\r')) return returnsStart(text, text.length);
   const nl = text.lastIndexOf('\n');
   if (!isEndMarkerPrefix(text.slice(nl + 1), prefix)) return text.length;
   if (nl === -1) return 0;
-  return nl > 0 && text[nl - 1] === '\r' ? nl - 1 : nl;
+  return returnsStart(text, nl);
 }
 
 export function formatCommandEcho(command: string): string {
@@ -66,6 +89,8 @@ export class DisplayFilter {
   private mode: Mode = { kind: 'pass' };
   private held = '';
   private skipLineBreak = false;
+  /** The output shown so far ends in a carriage return that was held too long: its line feed must be shown too. */
+  private returnShown = false;
   private tailTimer: ReturnType<typeof setTimeout> | null = null;
   private echoTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -121,8 +146,13 @@ export class DisplayFilter {
     this.held = '';
     this.clearTailTimer();
     if (this.skipLineBreak) {
+      if (returnsStart(all, all.length) === 0) {
+        this.held = all;
+        this.armTailTimer();
+        return;
+      }
       this.skipLineBreak = false;
-      all = all.replace(/^\r?\n/, '');
+      all = all.replace(/^\r*\n/, '');
     }
 
     const lines = all.split('\n');
@@ -162,6 +192,7 @@ export class DisplayFilter {
     this.clearEchoTimer();
     this.mode = { kind: 'output', id, endPattern: endMarkerPattern(id), endPrefix: endMarkerPrefix(id) };
     this.emit(preserved + formatCommandEcho(command));
+    this.returnShown = false;
     this.pushOutput(after.replace(/^\r*\n?/, ''));
   }
 
@@ -176,29 +207,36 @@ export class DisplayFilter {
 
     const match = this.mode.endPattern.exec(all);
     if (match) {
-      const before = all.slice(0, match.index).replace(TRAILING_CSI_RE, '$1');
+      const before = withoutLastLineEnd(all.slice(0, match.index), this.returnShown);
       const after = all.slice(match.index + match[0].length);
       this.mode = { kind: 'pass' };
       if (before) this.emit(before);
-      if (/^\r?$/.test(after)) {
+      if (/^\r*$/.test(after)) {
         this.skipLineBreak = true;
         return;
       }
-      this.pushPass(after.replace(/^\r?\n/, ''));
+      this.pushPass(after.replace(/^\r*\n/, ''));
       return;
     }
 
     const holdFrom = endHoldStart(all, this.mode.endPrefix);
-    if (holdFrom > 0) this.emit(all.slice(0, holdFrom));
+    if (holdFrom > 0) {
+      this.emit(all.slice(0, holdFrom));
+      this.returnShown = false;
+    }
     this.held = all.slice(holdFrom);
     if (this.held) this.armTailTimer();
   }
 
+  /** Shows what was held; no line feed after it belongs to a hidden line any more. */
   private releaseHeld(): void {
     this.clearTailTimer();
     const held = this.held;
     this.held = '';
-    if (held) this.emit(held);
+    this.skipLineBreak = false;
+    if (!held) return;
+    this.returnShown = held.endsWith('\r');
+    this.emit(held);
   }
 
   private armTailTimer(): void {

@@ -15,7 +15,7 @@ import { startTestSite } from './lib/restyle-data.mjs';
 import { launchInMode, referenceMain } from './lib/restyle-flows.mjs';
 import { setSidebar, withStores } from './lib/restyle-data.mjs';
 import { captureWindow } from './lib/window-capture.mjs';
-import { clickSelector, mainEval, sleep } from './lib/ui.mjs';
+import { mainEval, sleep } from './lib/ui.mjs';
 
 const SETS = Object.freeze(['before', 'after']);
 const MODES = Object.freeze(['dark', 'light']);
@@ -74,14 +74,6 @@ function recorder(d, mode, outDir) {
   };
 }
 
-function setAiPanel(d, open) {
-  return d.page.evaluate((want) => {
-    const btn = document.querySelector('[data-cv-ai-toggle]');
-    if (btn && (btn.getAttribute('aria-pressed') === 'true') !== want) btn.click();
-    return true;
-  }, open);
-}
-
 async function captureMode(ctx, { mode, outDir, siteUrl }) {
   const d = await launchInMode(ctx, 'tb', mode);
   const rec = recorder(d, mode, outDir);
@@ -102,11 +94,7 @@ async function captureMode(ctx, { mode, outDir, siteUrl }) {
       await setSidebar(d, 'floating');
       await rec.shot('floating', 'Side bar floating open');
       await setSidebar(d, 'hidden');
-      await setAiPanel(d, true);
-      await rec.shot('hidden-ai', 'Side bar hidden, AI panel open');
       await setSidebar(d, 'docked');
-      await rec.shot('docked-ai', 'Side bar docked, AI panel open');
-      await setAiPanel(d, false);
       await withStores(d, (_, s) => {
         const layout = s.layout.getState();
         const walk = (n) => (n.type === 'leaf' ? [n] : n.children.flatMap(walk));

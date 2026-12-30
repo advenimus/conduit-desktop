@@ -1,34 +1,23 @@
-import { useRef, useState } from "react";
-import type { IconComponent } from "../../lib/icons";
-import { PaletteIcon } from "../../lib/icons";
-import { Button } from "../ui";
+import { useRef, useState, type ReactNode } from "react";
+import { PaletteIcon } from "@conduit/design-system/icons";
+import { Button } from "@conduit/design-system";
 import ColorPicker from "./ColorPicker";
 import IconPicker from "./IconPicker";
-import type { EntryColorResult } from "./entryIcons";
 
 interface AppearancePickersProps {
-  Icon: IconComponent;
-  colorResult: EntryColorResult;
+  /** The entry's chip or the folder's drawing, as it will look. */
+  preview: ReactNode;
   customIcon: string | null;
   setCustomIcon: (v: string | null) => void;
   customColor: string | null;
   setCustomColor: (v: string | null) => void;
-  /** Button texts: [default, custom]. */
-  iconLabels: readonly [string, string];
-  colorLabels: readonly [string, string];
 }
 
-/** The Appearance row of the entry and folder forms: a preview tile, then the icon and color pickers. */
-export default function AppearancePickers({
-  Icon,
-  colorResult,
-  customIcon,
-  setCustomIcon,
-  customColor,
-  setCustomColor,
-  iconLabels,
-  colorLabels,
-}: AppearancePickersProps) {
+const ICON_LABELS = ["Default icon", "Custom icon"] as const;
+const COLOR_LABELS = ["Default color", "Custom color"] as const;
+
+/** The Appearance row of the entry and folder forms: a preview, then the icon and color pickers. */
+export default function AppearancePickers({ preview, customIcon, setCustomIcon, customColor, setCustomColor }: AppearancePickersProps) {
   const [open, setOpen] = useState<"icon" | "color" | null>(null);
   const iconBtnRef = useRef<HTMLButtonElement>(null);
   const colorBtnRef = useRef<HTMLButtonElement>(null);
@@ -36,27 +25,26 @@ export default function AppearancePickers({
   const close = () => setOpen(null);
 
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex size-9 items-center justify-center rounded-md border border-card-border bg-well">
-        <Icon size={20} className={colorResult.className} style={colorResult.style} />
-      </div>
+    <div className="flex items-center gap-2">
+      <span className="mr-1 flex shrink-0">{preview}</span>
 
       <Button ref={iconBtnRef} icon="icons" onClick={() => toggle("icon")}>
-        {customIcon ? iconLabels[1] : iconLabels[0]}
+        {customIcon ? ICON_LABELS[1] : ICON_LABELS[0]}
       </Button>
-      {open === "icon" && (
-        <IconPicker value={customIcon} onSelect={setCustomIcon} onClose={close} customColor={customColor} anchorRef={iconBtnRef} />
-      )}
+      <IconPicker open={open === "icon"} value={customIcon} onSelect={setCustomIcon} onClose={close} customColor={customColor} anchorRef={iconBtnRef} />
 
       <Button ref={colorBtnRef} onClick={() => toggle("color")}>
         {customColor ? (
-          <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: customColor }} />
+          // As large as the palette drawing, so the button keeps its width when a color is picked.
+          <span className="flex size-4 shrink-0 items-center justify-center">
+            <span className="size-3 rounded-full forced-colors:forced-color-adjust-none" style={{ backgroundColor: customColor }} />
+          </span>
         ) : (
           <PaletteIcon size={16} className="shrink-0" />
         )}
-        {customColor ? colorLabels[1] : colorLabels[0]}
+        {customColor ? COLOR_LABELS[1] : COLOR_LABELS[0]}
       </Button>
-      {open === "color" && <ColorPicker value={customColor} onSelect={setCustomColor} onClose={close} anchorRef={colorBtnRef} />}
+      <ColorPicker open={open === "color"} value={customColor} onSelect={setCustomColor} onClose={close} anchorRef={colorBtnRef} />
     </div>
   );
 }

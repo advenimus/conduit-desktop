@@ -7,6 +7,8 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
+import { commandSessionRecord } from '../services/session-record.js';
+import { openingManualSession } from './manual-session.js';
 import type { CommandConfig, CommandCredential } from '../services/command/executor.js';
 
 export function registerCommandHandlers(): void {
@@ -15,11 +17,10 @@ export function registerCommandHandlers(): void {
   // ── command_execute ─────────────────────────────────────────────────
   ipcMain.handle(
     'command_execute',
-    async (_e, args: { sessionId: string; entryId: string }) => {
-      const vault = state.getActiveVault();
-      if (!vault.isUnlocked()) {
-        throw new Error('Vault is locked');
-      }
+    async (_e, args: { sessionId: string; vaultId?: string | null; entryId: string }) => {
+      const opening = openingManualSession(state, { vaultId: args.vaultId, entryId: args.entryId });
+      const vault = opening.vault;
+      if (!vault) throw new Error('Entry not found');
 
       const entry = vault.getEntry(args.entryId);
       if (!entry) {
@@ -43,12 +44,17 @@ export function registerCommandHandlers(): void {
             domain: cred.domain ?? undefined,
           };
         } else if (cred?.username) {
-          throw new Error('Credential is missing a password — required for Run As User');
+          throw new Error('Credential is missing a password. It is required for Run As User');
         } else {
-          throw new Error('No credential configured — set one in the Credentials tab or switch to "Current user" mode');
+          throw new Error('No credential configured. Set one in the Credentials tab or switch to "Current user" mode');
         }
       }
 
+      // A rerun in the same tab reuses the session id: the run before it ends first, so its end
+      // does not remove this run's record, which is recorded before the run starts because a GUI
+      // app's run ends while it is being started.
+      state.commandExecutor.close(args.sessionId);
+      state.mcpConnections.register(commandSessionRecord(args.sessionId, entry.name, opening.origin));
       const session = state.commandExecutor.execute(args.sessionId, config, credential);
 
       const mainWindow = AppState.getInstance().getMainWindow();

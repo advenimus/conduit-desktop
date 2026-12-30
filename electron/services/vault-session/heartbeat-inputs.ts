@@ -70,9 +70,9 @@ function readActive(host: Pick<SessionHost, 'clock' | 'logger' | 'power' | 'acti
   }
 }
 
-function readBusy(host: Pick<SessionHost, 'logger' | 'busy'>): BusyReport | null {
+function readBusy(host: Pick<SessionHost, 'logger' | 'busy'>, vaultKey: string): BusyReport | null {
   try {
-    return host.busy.busy();
+    return host.busy.busy(vaultKey);
   } catch (err) {
     host.logger.error(`${P} busy report failed`, { error: errorName(err) });
     return null;
@@ -94,7 +94,7 @@ export function heartbeatArgs(input: BeatInputs): HeartbeatArgs {
     deviceId: input.ids.deviceId,
     leaseId: input.leaseId,
     active: readActive(input.host),
-    busy: readBusy(input.host),
+    busy: readBusy(input.host, input.ids.vaultKey),
     flags: ctx === null ? null : { sideFiles: ctx.sideFilesPresent },
     fileName: ctx?.fileName ?? null,
     fileId: ctx?.fileId ?? null,

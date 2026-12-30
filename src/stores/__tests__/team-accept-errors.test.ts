@@ -26,3 +26,19 @@ describe("team invite accept errors (S18)", () => {
     expect(toastError).toHaveBeenCalledWith("Could not join the team", "Check your connection and try again.");
   });
 });
+
+describe("an invitation that can no longer be answered", () => {
+  it.each([
+    ["declined", "team_decline_invitation", () => useTeamStore.getState().declineInvitation("inv-1")],
+    ["accepted", "team_accept_invitation", () => useTeamStore.getState().acceptInvitation("inv-1")],
+  ])("leaves the list when it cannot be %s", async (_how, channel, answer) => {
+    useTeamStore.setState({ pendingInvitations: [{ id: "inv-1" } as never] });
+    invoke.mockImplementation(async (called: string) => {
+      if (called === channel) throw new Error("This invitation is no longer open.");
+      return called === "team_check_invitations" ? [] : null;
+    });
+    await answer();
+    expect(toastError).toHaveBeenCalledWith(expect.any(String), "This invitation is no longer open.");
+    expect(useTeamStore.getState().pendingInvitations).toEqual([]);
+  });
+});

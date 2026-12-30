@@ -9,7 +9,7 @@ import { expandFolders, prepareMain, showHome } from './promo-setup.mjs';
 import { setSidebar, withStores } from './restyle-data.mjs';
 
 const COMBOBOX = 'input[role=combobox]';
-const CARD_TEXTS = ['Recently connected', 'Open now', 'Favorites', 'AI activity'];
+const CARD_TEXTS = ['Recently connected', 'Open now', 'Favorites', 'Agent activity'];
 const cards = CARD_TEXTS.map((t) => ({ label: t, text: t, card: true }));
 const CUSTOMIZE_LABELS = '[aria-label="Customize Home"] label';
 const QUERY = 'web-01';
@@ -50,10 +50,10 @@ async function customizeToggle(d, rec) {
   await sleep(450);
   await frame();
   await toggle('Favorites');
-  await toggle('AI activity');
+  await toggle('Agent activity');
   await toggle('Open now');
   await toggle('Open now');
-  await toggle('AI activity');
+  await toggle('Agent activity');
   await toggle('Favorites');
   await pressKey(d, 'Escape');
   await sleep(450);
@@ -64,7 +64,7 @@ async function homeScroll(d, rec) {
   await scrollHomeTop(d);
   await sleep(300);
   const max = await d.page.evaluate(() => {
-    const h1 = [...document.querySelectorAll('h1')].find((h) => h.textContent.startsWith('Welcome back') && h.getClientRects().length > 0);
+    const h1 = [...document.querySelectorAll('[data-cv-home] h1')].find((h) => h.getClientRects().length > 0);
     const scroller = h1?.closest('.overflow-y-auto');
     globalThis.__promoScroller = scroller;
     return scroller ? scroller.scrollHeight - scroller.clientHeight : 0;

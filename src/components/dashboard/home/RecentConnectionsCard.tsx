@@ -1,59 +1,54 @@
-import { useMemo } from "react";
-import type { RecentConnection } from "../../../types/dashboard";
-import { useEntryStore } from "../../../stores/entryStore";
-import type { EntryMeta } from "../../../types/entry";
-import { Badge, Card, ListRow, SectionHeader } from "../../ui";
+import { ListRow, StatusDot } from "@conduit/design-system";
+import EntryTypeChip from "../../entries/EntryTypeChip";
 import { formatRelativeTime } from "../relativeTime";
-import { EntryIcon, EntryRowActions, openHomeEntry } from "./entryDisplay";
-import { useRecentConnectionsFeed } from "./homeFeeds";
-import { selectEntries } from "./storeSelectors";
+import { EntryRowActions, HomeRowLabel, openHomeEntry, useHomeAddress } from "./entryDisplay";
+import { HomeTray } from "./HomeSection";
+import { useHomeVaults, vaultLabel } from "./homeVaults";
+import { useRecentEntries, type RecentEntry } from "./openNow";
 
-function RecentMeta({ item }: { item: RecentConnection }) {
-  if (item.lastOutcome === "open") return <>Open</>;
-  return (
-    <>
-      {item.lastOutcome === "failed" && <Badge tone="danger">Failed</Badge>}
-      {formatRelativeTime(item.lastStartedAt)}
-    </>
-  );
+/** An open session shows the connected dot, a failed last try the warning mark; the time beside it says when. */
+function RecentState({ item }: { item: RecentEntry }) {
+  if (item.lastOutcome === "open") return <StatusDot state="connected" title="Open now" />;
+  if (item.lastOutcome === "failed") return <StatusDot state="disconnected" title="Last connection failed" />;
+  return null;
 }
 
-/** Recently connected (docs/DASHBOARD.md 4.3). Loads only while `active` (the Home view is its pane's active tab). */
-export default function RecentConnectionsCard({ active = true }: { active?: boolean }) {
-  const entries = useEntryStore(selectEntries);
-  const items = useRecentConnectionsFeed(active);
-
-  const rows = useMemo(() => {
-    const byId = new Map(entries.map((e) => [e.id, e]));
-    return (items ?? []).flatMap((item) => {
-      const entry = byId.get(item.entryId);
-      return entry ? [{ item, entry }] : [];
-    });
-  }, [items, entries]);
-
-  if (rows.length === 0) return null;
-  return (
-    <Card>
-      <SectionHeader title="Recently connected" />
-      <div className="space-y-px">
-        {rows.map(({ item, entry }) => (
-          <RecentRow key={item.entryId} item={item} entry={entry} />
-        ))}
-      </div>
-    </Card>
-  );
+interface RecentConnectionsCardProps {
+  /** Loads only while the Home view is its pane's active tab. */
+  active?: boolean;
+  /** Open sessions have a section of their own on the page, so they are not repeated here. */
+  openNowShown?: boolean;
 }
 
-function RecentRow({ item, entry }: { item: RecentConnection; entry: EntryMeta }) {
+/** Recently connected in every open vault. */
+export default function RecentConnectionsCard({ active = true, openNowShown = true }: RecentConnectionsCardProps) {
+  const homeVaults = useHomeVaults();
+  const addressOf = useHomeAddress();
+  const rows = useRecentEntries(active, openNowShown);
+
+  if (!rows || rows.length === 0) return null;
   return (
-    <ListRow
-      leading={<EntryIcon entry={entry} />}
-      meta={<RecentMeta item={item} />}
-      onClick={() => openHomeEntry(entry)}
-      trailingOverlay
-      trailing={<EntryRowActions entryId={entry.id} />}
-    >
-      {entry.name}
-    </ListRow>
+    <HomeTray title="Recently connected" inRow>
+      {rows.map((item) => (
+        <ListRow
+          key={`${item.vaultId}:${item.entryId}`}
+          size="lg"
+          leading={<EntryTypeChip entry={item.entry} />}
+          meta={
+            <>
+              <RecentState item={item} />
+              {item.lastOutcome === "open" ? "Now" : formatRelativeTime(item.lastStartedAt)}
+            </>
+          }
+          onClick={() => void openHomeEntry(item.entry, item.vaultId)}
+          trailingOverlay
+          trailing={<EntryRowActions entryId={item.entryId} vaultId={item.vaultId} />}
+        >
+          <HomeRowLabel address={addressOf(item.entry)} vaultName={vaultLabel(homeVaults, item.vaultId)}>
+            {item.entry.name}
+          </HomeRowLabel>
+        </ListRow>
+      ))}
+    </HomeTray>
   );
 }

@@ -13,7 +13,6 @@ const SUBMIT = '[data-dialog-content] form button[type=submit]';
 export const CHECKBOX_TEXT = 'Unlock automatically at startup';
 export const KEEP_TEXT = 'Keep unlocking automatically at startup';
 export const AFTER_LOCK_LINE = 'Automatic unlock runs when Conduit starts.';
-export const HOLD_MESSAGE = 'Waiting for you to use Conduit';
 
 /** The sealed entries: {dataDir}/auto-unlock/*.auto.enc (macOS and Linux). */
 export function autoUnlockFiles(device) {
@@ -26,25 +25,25 @@ export function vaultName(file) {
   return path.basename(file).replace(/\.conduit$/i, '');
 }
 
-/** Types the password with the checkbox ticked, then Turn On in the warning. Ends unlocked. */
-export async function submitWithAutoUnlock(device, password, { name }) {
+/** Types the password with the checkbox ticked, then Turn On in the warning. Ends unlocked with `entries` sealed entries. */
+export async function submitWithAutoUnlock(device, password, { name, entries = 1 }) {
   await typeInto(device, PASSWORD_INPUT, password);
   await setCheckbox(device, CHECKBOX_TEXT, true, { scope: '[data-dialog-content] form' });
   await clickSelector(device, SUBMIT);
   await waitForText(device, `Unlock ${name} automatically?`, { timeoutMs: 60_000 });
-  await clickText(device, 'Turn On', { exact: true, selector: '[data-dialog-content] button' });
+  await clickText(device, 'Turn on', { exact: true, selector: '[data-dialog-content] button' });
   const res = await waitForUnlockOutcome(device);
   if (res.outcome !== 'unlocked') throw new Error(`${device.name}: turning on automatic unlock did not unlock (${res.outcome})`);
-  await waitFor(() => autoUnlockFiles(device).length === 1, { timeoutMs: 15_000, label: `${device.name}: a sealed entry` });
+  await waitFor(() => autoUnlockFiles(device).length === entries, { timeoutMs: 15_000, label: `${device.name}: ${entries} sealed entries` });
 }
 
-/** Hub "Open Vault File" with the unlock dialog's checkbox ticked (spec 2.1). */
-export async function openVaultWithAutoUnlock(device, file, password) {
+/** "Open vault file" in the Vaults pane with no vault open, the unlock dialog's checkbox ticked (spec 2.1). */
+export async function openVaultWithAutoUnlock(device, file, password, { entries = 1 } = {}) {
   await waitForScreen(device, 'hub');
   await stubFileDialogs(device, file);
-  await clickText(device, 'Open Vault File', { exact: true, selector: 'button' });
-  await waitForText(device, 'Unlock Vault');
-  await submitWithAutoUnlock(device, password, { name: vaultName(file) });
+  await clickText(device, 'Open vault file', { exact: true, selector: 'button' });
+  await waitForText(device, 'Unlock vault');
+  await submitWithAutoUnlock(device, password, { name: vaultName(file), entries });
 }
 
 /** The window's close button: the app locks, then hides to the tray or Dock. Resolves once it hid. */
@@ -73,19 +72,20 @@ export async function closeWindow(device) {
 }
 
 /**
- * Reopening from the Dock or tray. A quiet device shows with showInactive as an accessory app, and
- * macOS does not always report that as 'show'; then the event is sent as a real show sends it.
+ * Reopening from the Dock: the app's 'activate' handler shows the window as a Dock click does. A
+ * quiet device shows with showInactive as an accessory app, and macOS does not always report that
+ * as 'show'; then the event is sent as a real show sends it, for the listeners that follow it.
  * Resolves true when Electron emitted it by itself.
  */
 export async function showWindow(device) {
-  return mainEval(device, async ({ BrowserWindow }, url) => {
+  return mainEval(device, async ({ app, BrowserWindow }, url) => {
     const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL() === url);
     if (!win) throw new Error('no main window');
     let emitted = false;
     win.once('show', () => {
       emitted = true;
     });
-    win.show();
+    app.emit('activate');
     await new Promise((r) => setTimeout(r, 500));
     if (!emitted) win.emit('show');
     return emitted;
@@ -94,7 +94,7 @@ export async function showWindow(device) {
 
 /**
  * Samples the screen from right after a launch until `done` holds; returns every screen seen.
- * The hub counts as seen only without a dialog on top.
+ * The no-vault screen ('hub') counts as seen only without a dialog on top.
  */
 export async function watchScreens(device, done, { timeoutMs = 90_000, intervalMs = 100 } = {}) {
   const seen = [];
@@ -117,8 +117,8 @@ export function waitUnlocked(device, { timeoutMs = 90_000 } = {}) {
 }
 
 /**
- * Right-clicks the recent-vault row `file` on the hub and answers the popup with item `id`
- * ('start', 'stop', 'off', 'remove', 'copy'), the same path the native popup takes.
+ * Right-clicks the locked row of vault file `file` in the Vaults pane and answers the popup with item
+ * `id` ('start', 'stop', 'settings', 'remove', ...), the same path the native popup takes.
  */
 export async function recentRowMenu(device, file, id) {
   await mainEval(device, ({ ipcMain }, answer) => {
@@ -126,19 +126,23 @@ export async function recentRowMenu(device, file, id) {
     ipcMain.handle('show_context_menu_popup', async () => answer);
   }, id, { label: 'stub the popup menu' });
   await waitFor(() => device.page.evaluate((f) => {
-    const row = [...document.querySelectorAll('button[title]')].find((b) => b.title === f);
-    if (!row) return false;
-    const r = row.getBoundingClientRect();
-    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5 }));
+    const head = [...document.querySelectorAll('[data-cv-vault-section]')].find((s) => s.getAttribute('data-cv-vault-path') === f)?.querySelector('[data-cv-vault-head]');
+    if (!head) return false;
+    const r = head.getBoundingClientRect();
+    head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 5, clientY: r.y + 5 }));
     return true;
   }, file), { timeoutMs: 15_000, label: `${device.name}: row menu of ${path.basename(file)}` });
+}
+
+/** The Unlock button of vault file `file`'s locked row in the Vaults pane. */
+export function lockedRowUnlock(file) {
+  return `[data-cv-vault-section][data-cv-vault-path="${file.replace(/"/g, '\\"')}"] [data-cv-vault-unlock]`;
 }
 
 /** The renderer's store module from the dev server, for UI states a test cannot reach by clicking. */
 export function withStartupStore(device, fn, arg) {
   return device.page.evaluate(async ({ body, arg: a }) => {
     const mod = await import('/src/stores/startupVaultStore.ts');
-    // eslint-disable-next-line no-new-func
     return new Function('mod', 'arg', body)(mod, a);
   }, { body: fn, arg });
 }

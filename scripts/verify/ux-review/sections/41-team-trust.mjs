@@ -1,0 +1,20 @@
+import { shot } from '../shotlib.mjs';
+import { openSettings, saveSettings } from '../../lib/settings-flows.mjs';
+import { sleep } from '../../lib/ui.mjs';
+export default async (h) => {
+  const { d } = h;
+  const out = {};
+  await openSettings(d, 'team');
+  await sleep(1200);
+  out.sw = await d.page.evaluate(() => [...document.querySelectorAll('[data-cv-settings] [role=switch]')].map((s) => s.getAttribute('aria-label') + ':' + s.getAttribute('aria-checked')));
+  await d.page.evaluate(() => document.querySelector('[data-cv-settings] [role=switch]')?.click());
+  await sleep(600);
+  await saveSettings(d);
+  await sleep(2500);
+  out.panel = await d.page.evaluate(() => [...document.querySelectorAll('[data-cv-vault-trust]')].map((e) => e.dataset.cvVaultTrust + ':' + e.innerText));
+  await d.page.evaluate(() => document.querySelector('[data-cv-vault-section][data-cv-vault-name="Northwind Shared Operations"] [data-cv-vault-trust="untrusted"] button')?.click());
+  await sleep(900);
+  out.dialog = await d.page.evaluate(() => document.querySelector('[data-dialog-content]')?.innerText ?? null);
+  await shot(h, 'team-trust-dialog');
+  return out;
+};

@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { invoke } from "../../lib/electron";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 import { errorText } from "../../lib/errorText";
+import { CHAT_SESSION_ID } from "../../lib/dashboardSessions";
+import { focusSession } from "../../lib/focusSession";
+import { ensurePinnedTabs } from "../../lib/openHome";
 import { migrationSuggestion } from "../../lib/kb";
+import { useChatStore } from "../../stores/chatStore";
 import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import { toast } from "../common/Toast";
-import { Banner } from "../ui";
+import { Banner } from "@conduit/design-system";
 
 const ASK_AGENT_PROMPT = (name: string) =>
   `The notes on "${name}" look like a knowledge base. Please organize them into knowledge articles with kb_import_notes (one topic per article, keep secret refs and tokens exactly), and keep the notes.`;
@@ -20,7 +24,7 @@ export default function MigrationBanner({ entry, ownArticles }: { entry: EntryMe
   const run = async (command: string, args: Record<string, unknown>, done?: (n: number) => string) => {
     setBusy(true);
     try {
-      const n = await invoke<number>(command, args);
+      const n = await vaultInvoke<number>(command, args);
       await loadAll();
       if (done) toast.success(done(n));
     } catch (err) {
@@ -30,23 +34,25 @@ export default function MigrationBanner({ entry, ownArticles }: { entry: EntryMe
     }
   };
 
-  const askAgent = () => {
+  const askAgent = async () => {
     void navigator.clipboard.writeText(ASK_AGENT_PROMPT(entry.name)).catch(() => undefined);
-    document.dispatchEvent(new CustomEvent("conduit:ai-prompt", { detail: { prompt: ASK_AGENT_PROMPT(entry.name), entryId: entry.id } }));
-    toast.info("Prompt copied. Paste it into the agent chat.");
+    await useChatStore.getState().newChat();
+    ensurePinnedTabs();
+    focusSession(CHAT_SESSION_ID);
+    toast.info("Prompt copied", "Paste it into the new chat.");
   };
 
   return (
     <Banner
+      inset="page"
       tone="info"
       icon="notes"
       actions={[
-        { label: "Ask the agent", onClick: askAgent, disabled: busy },
+        { label: "Ask the agent", onClick: () => void askAgent(), disabled: busy },
         {
           label: "Split by headings",
           onClick: () => void run("kb_split_notes", { entry_id: entry.id, notes_after: "keep" }, (n) => `${n} ${n === 1 ? "article" : "articles"} created; the notes are unchanged`),
           disabled: busy,
-          primary: true,
         },
         { label: "Dismiss", onClick: () => void run("kb_dismiss_migration", { entry_id: entry.id }), disabled: busy },
       ]}

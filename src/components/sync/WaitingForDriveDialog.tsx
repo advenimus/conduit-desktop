@@ -4,7 +4,7 @@ import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
 import type { WaitingDevice, WaitingForDriveState } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
-import { Spinner } from "../ui";
+import BusyLine from "./BusyLine";
 import { deviceNameOr, formatAgo } from "./sync-copy";
 
 function deviceLabel(d: WaitingDevice | undefined): string {
@@ -39,7 +39,7 @@ export function WaitActions({ waiting, duringUnlock }: WaitActionsProps) {
   const openLabel = waiting.purpose === "first-genesis" ? "Continue anyway" : "Open now";
   const openNow = async () => {
     setBusy(true);
-    await run(() => syncApi.sessionOpenNow(), "Could not continue");
+    await run(() => syncApi.sessionOpenNow(duringUnlock ? null : undefined), "Could not continue");
     setBusy(false);
   };
   const stopFor = (d: WaitingDevice) => run(() => syncApi.sessionStopWaiting(d.deviceId), "Could not stop waiting");
@@ -66,10 +66,7 @@ export default function WaitingForDriveDialog({ waiting, duringUnlock }: WaitAct
       title="Getting the latest changes"
       footer={<WaitActions waiting={waiting} duringUnlock={duringUnlock} />}
     >
-      <div className="flex items-center gap-2 text-ink">
-        <Spinner className="shrink-0 text-link" />
-        <span>{waitingText(waiting)}</span>
-      </div>
+      <BusyLine>{waitingText(waiting)}</BusyLine>
       <p>Conduit continues on its own when the file arrives. Opening now is safe: changes merge when they arrive.</p>
     </SyncDialogFrame>
   );

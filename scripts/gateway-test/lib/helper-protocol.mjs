@@ -9,6 +9,7 @@ export const MSG = Object.freeze({
   CURSOR_SET: 0x0b,
   CURSOR_NULL: 0x0c,
   CURSOR_DEFAULT: 0x0d,
+  CERT_VERIFY: 0x0e,
   ERROR: 0xff,
 });
 
@@ -21,6 +22,8 @@ export function buildConnectCommand({
   width = 1024,
   height = 768,
   enableNla = true,
+  skipCertVerification = true,
+  configDir,
   gateway,
 }) {
   const config = {
@@ -32,7 +35,7 @@ export function buildConnectCommand({
     width,
     height,
     enableNla,
-    skipCertVerification: true,
+    skipCertVerification,
     enableGfx: true,
     enableH264: true,
     drives: [],
@@ -40,6 +43,7 @@ export function buildConnectCommand({
     deviceScaleFactor: 100,
     enableClipboard: true,
   };
+  if (configDir) config.configDir = configDir;
   if (gateway) {
     config.gateway = {
       host: gateway.host,
@@ -103,6 +107,18 @@ export function decodeMessage(type, payload) {
       const msg = { kind: 'error', message: clean ? value.message : payload.toString('utf8'), clean };
       if (clean && typeof value.code === 'number') msg.code = value.code;
       return msg;
+    }
+    case MSG.CERT_VERIFY: {
+      const { ok, value } = parseJson(payload);
+      if (!ok || value === null || typeof value.id !== 'number') return { kind: 'cert', id: null };
+      return {
+        kind: 'cert',
+        id: value.id,
+        host: value.host,
+        port: value.port,
+        hop: value.hop,
+        hasPem: typeof value.pem === 'string' && value.pem.includes('BEGIN CERTIFICATE'),
+      };
     }
     case MSG.DISCONNECTED: {
       const { ok, value } = parseJson(payload);

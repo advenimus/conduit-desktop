@@ -31,6 +31,7 @@ import {
   secretWrite,
   write,
 } from './snapshots-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const SHA_A = 'a1'.repeat(32);
 const SHA_B = 'b2'.repeat(32);
@@ -117,7 +118,7 @@ describe('diffMerge', () => {
     const elapsed = performance.now() - t0;
     expect(diff.deleted).toHaveLength(42);
     expect(isMassChange(diff)).toBe(true);
-    expect(elapsed).toBeLessThan(300);
+    expectWithinBudget(elapsed, 300);
   });
 });
 

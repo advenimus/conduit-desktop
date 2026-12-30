@@ -1,6 +1,10 @@
 # Home dashboard, folder view and entry activity
 
-Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the R3-DASHBOARD line "texts and order unchanged" in `docs/VISUAL_REDESIGN.md` for the Home dashboard, the folder dashboard and the entry dashboard.
+Status: approved spec, 2026-09-29. Branch `advenimus/dashboard`. This spec supersedes the visual restyle's rule "texts and order unchanged" for the Home dashboard, the folder dashboard and the entry dashboard.
+
+**Since 2026-12-11 (the vault scope build) Home covers every open vault.** The header counts each open vault by name and every card lists rows from all open vaults, naming the vault on each row when several are open. The quick bar, Open now, Vault status and Overview are gone, and the app opens on the Chat tab. `docs/FEATURES.md` (Home Dashboard) describes Home as built; this spec stays as the record of the first build.
+
+**The new design system (December 2026) replaces the look of this spec, and Home's order.** The sections are now Needs attention, Needs review, Open now (back, as cards with a live picture of each open session), Favorites (cards with the address), Recently connected and Agent activity (side by side as tray cards, 6 rows each, open sessions not repeated) and Agent learnings. The layout, sizes, colors and list shapes described below are history.
 
 Four builders implement it in parallel from the commit that adds this file. Section 10 lists the work packages. No file belongs to two packages. The contract files (section 9.1) are already written and are frozen: a builder who thinks a contract must change stops and asks the lead.
 
@@ -12,7 +16,7 @@ Four builders implement it in parallel from the commit that adds this file. Sect
 
 1. **Getting back is one step.** Home is a pinned tab that is always there while a vault is open, with a shortcut and a menu item.
 2. **One screen, no clutter.** Home shows seven sections in a fixed order. A section with nothing to show takes no space. The user can hide any section.
-3. **Restyle, not redesign.** Reuse the primitives in `src/components/ui` (`Card`, `SectionHeader`, `ListRow`, `Button`, `IconButton`, `Badge`, `SearchInput`, `Select`, `Checkbox`, `Popover`, `Spinner`, `EmptyState`) and the `--c-*` tokens through the existing Tailwind classes. No new colors, radii, shadows or type sizes. The Home page keeps `bg-editor`, `max-w-4xl mx-auto p-6 space-y-6`, and two-column `grid grid-cols-1 @2xl:grid-cols-2 gap-4` rows. The page is an `@container`, so the grid follows the pane width: Home also fills split panes (3.4).
+3. **Restyle, not redesign.** Reuse the primitives in `design-system/` (`Card`, `SectionHeader`, `ListRow`, `Button`, `IconButton`, `Tag`, `SearchInput`, `Select`, `Checkbox`, `Popover`, `Spinner`, `EmptyState`) and the `--c-*` tokens through the existing Tailwind classes. No new colors, radii, shadows or type sizes. The Home page keeps `bg-sheet`, `max-w-4xl mx-auto p-6 space-y-6`, and two-column `grid grid-cols-1 @2xl:grid-cols-2 gap-4` rows. The page is an `@container`, so the grid follows the pane width: Home also fills split panes (3.4).
 4. **Plain words.** Every string is in section 8. No em dashes in any string.
 5. **Local and private.** Connection history stays on this device, outside the vault file, and stores entry ids only.
 
@@ -33,7 +37,7 @@ Four builders implement it in parallel from the commit that adds this file. Sect
 | IPC | `electron/preload.cts` exposes a generic `invoke(channel, args)`; no preload change is needed for new channels. Handlers register in `electron/ipc/index.ts` |
 | Renderer and main type mirror | Pattern of `src/types/sync.ts` and `electron/services/sync/app-sync-dto.ts` with a test that compares the MIRROR blocks |
 | Password history | `password_history(entry_id, changed_at, ...)` in the vault; `ConduitVault.recordPasswordHistory` stores the old password when it changes; only a per-entry list IPC exists |
-| MCP audit log | `mcp/src/audit.ts` appends JSON lines to `~/.config/conduit/audit.log` for every environment; fields `timestamp, tool, client, parameters (redacted by key name), result, duration_ms` |
+| Agent activity log | The main process writes one encrypted record per agent request (`electron/services/action-log/`); see 7.4 |
 | Data dir | `electron/services/env-config.ts` `getDataDir()` (separate for dev and prod) |
 | Proxies and jump hosts | `src/types/entry.ts` has no proxy or jump host fields for any entry type |
 
@@ -41,7 +45,7 @@ Removed or replaced behavior:
 
 - Selecting an entry or folder in the side bar no longer shows its dashboard in an empty single pane. With a pinned Home tab the first pane is never empty while a vault is open. "View Info" opens entry info and folder views as tabs.
 - Home drops the tag chips and the "Recently Modified" list. The search box matches tags.
-- `docs/VISUAL_REDESIGN.md` R3-DASHBOARD and the restyle suite's `home-dashboard-full-window` inventory describe the old Home. That inventory will not match after this work; its allowed delta is refreshed from a real capture, and a live run of the restyle suite still has to confirm it (11.2). Home keeps the "Welcome back" heading, which the restyle suite waits for. The harness's `closeAllSessions` (`scripts/verify/lib/restyle-data.mjs`) closes every tab but Home and treats "only Home left" as done, and the suite clears the connection history before shot 40 so Home shows the same cards on every run.
+- The restyle suite's `home` area covers the current Home (11.2).
 
 ## 3. Home tab and navigation
 
@@ -90,7 +94,7 @@ Sections top to bottom. Each is hidden when the user turns it off in Customize, 
 |   Welcome back, Chris                                          [Customize]    |
 |   12 entries . 3 credentials . 4 folders                                      |
 |                                                                               |
-|   [Q Search entries and folders...          ] [Quick Connect Cmd+N] [+ New Entry]
+|   [Q Search entries and folders...          ] [Quick Connect Cmd+Shift+K] [+ New Entry]
 |   +-------------------------------------------------------------------------+ |
 |   | > web-01                                                            SSH | |  results only
 |   |   web-02                                                            SSH | |  while typing
@@ -123,7 +127,7 @@ K = Copy password, i = View info (IconButtons shown on row hover or focus over t
 
 Layout: header row, then the quick bar (full width), then one `grid grid-cols-1 items-start @2xl:grid-cols-2 gap-4` holding the cards in order: Recently connected, Open now, Favorites, Needs attention, AI activity (`@2xl:col-span-2`), Vault status, Overview. Two columns start at a pane width of 42rem (container query), not a window width. A hidden card takes no cell; later cards move up. `items-start` keeps each card at its own height, so a short card beside a tall one leaves no empty card area.
 
-When every section is hidden in Customize, the page shows one line under the header: "All sections are hidden. Use Customize to show them." (`text-label text-ink-faint`).
+When every section is hidden in Customize, the page shows one line under the header: "All sections are hidden. Use Customize to show them." (`text-body text-ink-muted`).
 
 **Active view.** `DashboardOverview` takes `active` (default true). `PaneContent` passes `active={false}` while the Home tab is mounted behind another tab of its pane (inactive tabs stay mounted with `display: none`); an empty pane's Home is always active. Recently connected and AI activity load only for an active view (4.3, 4.7).
 
@@ -134,7 +138,7 @@ When every section is hidden in Customize, the page shows one line under the hea
 
 ### 4.2 Quick bar (section id `quick`)
 
-Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘N" on macOS or "Ctrl+N" elsewhere (as today), `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
+Row: `SearchInput` (flex 1) with placeholder "Search entries and folders...", `Button variant="primary"` "Quick Connect" with `Kbd` "⌘⇧K" on macOS or "Ctrl+Shift+K" elsewhere, `Button` with icon `plus` "New Entry". New Entry is disabled in a team vault where the user cannot create, with the reason "View-only access" (same rule as the side bar).
 
 Search:
 
@@ -144,12 +148,12 @@ Search:
 - Keyboard: Down and Up move the active result and wrap. The first result is active after each change of the query. Enter opens the active result. Escape clears the query; a second Escape (query already empty) blurs the box. Mouse hover sets the active result; click opens it.
 - Opening: a folder calls `openFolderView(id)`; a credential calls `openDashboardForEntry(id)`; anything else calls `useEntryStore.getState().openEntry(id)` (locked entries get the existing locked toast). The query clears after opening.
 - Accessibility: the input has `role="combobox"`, `aria-expanded`, `aria-controls` and `aria-activedescendant`; the list has `role="listbox"`; rows have `role="option"` and `selected` on the active one.
-- No match: one line "No entries or folders match" (`text-label text-ink-faint`).
+- No match: one line "No entries or folders match" (`text-body text-ink-muted`).
 
 ### 4.3 Recently connected (`recent`)
 
 - Source: `dashboardApi.historyRecent({ limit: 8 })`, filtered to entries that still exist in `useEntryStore`.
-- Row: `ListRow`, entry icon, entry name, `meta` = relative time of `lastStartedAt` (`formatRelativeTime`), preceded by `Badge tone="danger"` "Failed" when `lastOutcome` is `failed`. When `lastOutcome` is `open` the meta reads "Open".
+- Row: `ListRow`, entry icon, entry name, `meta` = relative time of `lastStartedAt` (`formatRelativeTime`), or "Now" when `lastOutcome` is `open`. The right column of every Home row is time only. The state sits before the name as a `StatusDot`: connected when open, the warning mark ("Last connection failed") when `lastOutcome` is `failed`. With several vaults open, the vault name follows the entry name in muted meta text.
 - Row click opens the entry, the same as the quick bar's open rule (this is the Open action).
 - `trailing` (`EntryRowActions`, with `trailingOverlay`): `IconButton icon="key" label="Copy password"` and `IconButton icon="infoCircle" label="View info"`. On hover or focus they cover the meta, which fades out, so rows with actions keep the same width and right edge as rows without (Open now). Copy password is not shown for an entry the plan locks (`useTierStore` `lockedEntryIds`); View info stays.
 - Copy password: `resolveCredential(entryId)`, then the clipboard. Toasts "Password copied" or "No password available" (same strings as the tab menu), "Couldn't copy the password" on a clipboard error. The main process also refuses `entry_resolve_credential` for a plan-locked entry (`electron/services/tier-lock.ts`, the tier store's oldest-first rule; team vaults, local mode and a missing limit are never locked there).
@@ -160,11 +164,11 @@ Search:
 - Source: `useSessionStore` sessions, except Home and sessions of type `dashboard` and `document`.
 - Row: entry icon when the session has an entry that exists, else the type icon (`terminal` for ssh and local shell, `desktop` for rdp and vnc, `globe` for web, `playerPlay` for command). Label = session title. `meta` = a 12 px filled dot in the state color (same classes as the tab `StatusDot`) and the status text (8.2).
 - Row click calls `focusSession(session.id)`.
-- At most 8 rows, then "+{n} more" in `text-meta text-ink-faint`.
+- At most 8 rows, then "+{n} more" in `text-meta text-ink-muted`.
 
 ### 4.5 Favorites (`favorites`)
 
-Entries with `is_favorite`, in store order; `meta` = type label. A single click uses the open rule of Recently connected (a credential opens its info tab, anything else opens). The row has the same trailing actions over the meta as Recently connected (Copy password, not for plan-locked entries, and View info). Hidden when there are no favorites (the old "Star entries to add them here" line goes away).
+Entries with `is_favorite`, in store order; no `meta` (the type glyph already says the type; the vault name follows the entry name when several vaults are open). A single click uses the open rule of Recently connected (a credential opens its info tab, anything else opens). The row has the same trailing actions over the meta as Recently connected (Copy password, not for plan-locked entries, and View info). Hidden when there are no favorites (the old "Star entries to add them here" line goes away).
 
 ### 4.6 Needs attention (`attention`)
 
@@ -187,23 +191,26 @@ Hidden when there are no items. Items are built by a pure function (`buildAttent
 
 - A backup that is off, or never ran, is not an item.
 - `{period}`: 90 "90 days", 180 "180 days", 365 "1 year".
-- Row: `alertTriangle` icon (`text-warning` or `text-danger`), title (`text-label text-ink`), detail (`text-meta text-ink-muted`), `Button size="sm"` with the action label on the right.
+- Row: an amber `Callout` for both tones, with its own warning icon, or a red `alertCircle` when the tone is danger. Title (`text-body text-ink`), detail (`text-meta text-ink-muted`), `Button size="sm"` with the action label on the right.
 - Password list: up to `PASSWORD_AGE_LIST_LIMIT` (10) `ListRow`s, oldest first, entry icon, name, `meta` = "{age} old" (age as "3 months", "1 year", "2 years"; whole months under a year, whole years after). Row click calls `openDashboardForEntry`. More than 10: a last line "And {k} more".
 - The `device-limit` signals are dialog events and rarely remain while a vault is unlocked. No other device-limit state exists in the renderer [V: `device_cap` appears only in the displaced and session conflict events of `src/types/sync.ts`].
 - Password ages load with `dashboardApi.passwordAges()` on mount and 1 s after the entries array changes (debounced). They do not load when `passwordAgeDays` is null or the section is hidden.
 
-### 4.7 AI activity (`ai-activity`)
+### 4.7 Agent activity (`ai-activity`)
 
 - Source: `dashboardApi.aiActivity({ limit: 5 })`. Hidden when `logFound` is false or there are no items.
-- `SectionHeader` title "AI activity", description "Recent tool calls from AI agents on this device".
-- Row: `ListRow` led by the entry's type icon (in the entry's color) when `entryId` names an entry that exists, else `sparkles`; label = tool label, plus " · {target}" when a target is known. Target = the entry name for `entryId`, else the session title for `sessionId`. `meta` = a badge for non-success outcomes (8.2) and the relative time.
-- Tool label: underscores become spaces and the first letter is upper case ("terminal_execute" becomes "Terminal execute").
+- `SectionHeader` title "Agent activity", description "Tool calls agents made on this device".
+- Row: `ListRow` led by the entry's type icon (in the entry's color) when `entryId` names an entry that exists, else an empty 16 px slot; label = the action in the Agent activity view's words (`actionLabel`, "Ran a command"), plus " · {target}" when a target is known. Target = the entry name for `entryId`, else the session title for `sessionId`. A non-success outcome follows the label as a `StatusText` word ("Failed", "Denied", "Rate limited"). `meta` = the relative time only.
 - Row click: `openDashboardForEntry(entryId)` when the entry exists; otherwise the row is not a button.
 - Refresh: one shared poller (`home/homeFeeds.ts`) for every Home view. It loads when the first active Home view appears, then every `AI_ACTIVITY_POLL_MS` (30 s) and when the window becomes visible again, only while `document.visibilityState === "visible"`, and stops when no Home view is active. A second active view reuses the same data; a load in flight is shared.
 
+### 4.7a Agent learnings and Needs review (`agent-learnings`)
+
+What agents wrote into knowledge and memory. While articles wait for review (the Knowledge view's review queue: an unseen agent edit, or an article marked for review) the section is titled "Needs review", lists only those articles, newest first, up to five, counts them in its meta line ("2 articles to review") and Home puts it right after Needs attention; otherwise it is "Agent learnings", the newest knowledge edits and memories, the last section.
+
 ### 4.8 Vault status (`vault-status`)
 
-- **Vault status** (`VaultStatusCard`, title "Vault status"): each status row is a `ListRow` with a 12 px filled dot as `leading` (the Open now colors: connected, error, connecting; faint for off and idle) and the detail as `meta` (`text-meta text-ink-faint`, truncated at 12rem; an error's full text is also the detail of its Needs attention item). Labels in sentence case: "Device sync", "Cloud backup", "Local backup", "Team sync", "Plan usage" (with its bar under the row), "Trial".
+- **Vault status** (`VaultStatusCard`, title "Vault status"): each status row is a `ListRow` with a 12 px filled dot as `leading` (the Open now colors: connected, error, connecting; faint for off and idle) and the detail as `meta` (`text-meta text-ink-muted`, truncated at 12rem; an error's full text is also the detail of its Needs attention item). Labels in sentence case: "Device sync", "Cloud backup", "Local backup", "Team sync", "Plan usage" (with its bar under the row), "Trial".
 - **Overview** (`OverviewCard`): the shared type tiles (`TypeTiles`, order SSH, RDP, VNC, Web, Command, `grid-cols-3`) for the connection types that have entries; zero tiles are not drawn. No counts line (the header already has the counts). The card hides when no connection type has entries.
 - Both cards hide together with this one switch ("Vault status and overview").
 
@@ -211,7 +218,7 @@ Hidden when there are no items. Items are built by a pure function (`buildAttent
 
 - Trigger: `Button variant="ghost" size="sm" icon="settings"` "Customize", right of the heading.
 - Opens a `Popover` (placement below, right-aligned) holding:
-  - Title "Customize Home" (`text-label font-semibold text-ink`).
+  - Title "Customize Home" (`text-body font-semibold text-ink`).
   - Group label "Show on Home", then one `Checkbox` per section with the labels in `HOME_SECTION_LABELS` (the last one reads "Vault status and overview").
   - Group label "Needs attention", then `FormField` "Warn about passwords older than" with a `Select`: "90 days", "180 days", "1 year", "Never"; `FormField` "Warn about backups older than" with a `Select`: "3 days", "7 days", "14 days", "30 days".
   - A divider, then `Button variant="link" size="sm"` "Clear connection history..." which opens `ConfirmDialog` (title "Clear connection history?", message "This removes the list of past connections for this vault on this device. Your entries do not change.", confirm "Clear history", variant `danger`). On success: `toast.success("Connection history cleared")`; on failure `toast.error("Couldn't clear the connection history")`.
@@ -247,7 +254,7 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 ```
 
 - **Width**: the page content (header row, tiles, toolbar, list) sits in `mx-auto w-full max-w-4xl`, Home's width; the header's `border-b` still spans the pane.
-- **Header** (as today: `p-6 border-b border-divider`, folder icon 28, name, counts line). Right side: `Button` "Check all", `Button variant="primary"` "Open all", `IconButton icon="plus" label="New Entry"` (dispatches `conduit:new-entry` with `{ folderId }`).
+- **Header** (as today: `p-6 border-b border-hairline`, folder icon 28, name, counts line). Right side: `Button` "Check all", `Button variant="primary"` "Open all", `IconButton icon="plus" label="New Entry"` (dispatches `conduit:new-entry` with `{ folderId }`).
 - **Type tiles**: the same `TypeTiles` markup as Home's Overview, in the shared order SSH, RDP, VNC, Web, Command, Document, Credential, one tile per type present, labelled with the type labels of 4.2. The type distribution bar, "Recent Activity" and "Entry Age" blocks are removed; the list below covers them.
 - **Toolbar**: `SearchInput` placeholder "Search this folder..." (max width `max-w-sm`), and on the right the label "Sort by" with a `Select`: "Name" (A to Z), "Type" (type label, then name), "Last connected" (newest first, never last), "Status" (reachable, refused, timeout, unreachable, not found, not checked; then name).
 - **List**: every entry in the folder and all its sub-folders (the recursive rule of today's `FolderDashboard`), filtered by the search (name, host, tags; case-insensitive), in the chosen order.
@@ -255,7 +262,7 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 - **Row click**: a credential opens its info tab; anything else opens (`openEntry`).
 - **Open all**: opens the listed (filtered) entries of type ssh, rdp, vnc and web that are not locked. Commands, documents and credentials are skipped. It stops before the next entry once the folder view unmounts or the vault locks. More than `OPEN_ALL_CONFIRM_THRESHOLD` (5): `ConfirmDialog` title "Open {n} connections?", message "This opens {n} sessions at once. Commands and documents are not opened.", confirm "Open {n}", cancel "Cancel". Entries open one after another (`await openEntry(id)` each). Disabled with title "Nothing to open here" when the count is 0.
 - **Check all**: checks the listed entries that can be checked (ssh, rdp, vnc, web with a host), in list order, at most `CHECK_ALL_LIMIT` (50), four at a time. While it runs the button reads "Checking {done} of {total}..." and is disabled. When the list had more than 50: `toast.info("Checked the first 50 entries", "Search or sort the list to check others.")`.
-- **Empty folder**: as today ("This folder is empty" and New Entry). **No match**: "No entries match your search" (`text-label text-ink-faint`, centered).
+- **Empty folder**: as today ("This folder is empty" and New Entry). **No match**: "No entries match your search" (`text-body text-ink-muted`, centered).
 - Results of checks are shared by every folder view and entry info tab (one store in `reachability/useReachability.ts`), so a split or a remounted tab keeps them. They are dropped when the vault locks and are never saved. A result is hidden once the entry's type, host or port differs from the one that was checked.
 - The tab of a folder view or an entry info tab has no status dot; it is a page, not a connection.
 
@@ -267,8 +274,7 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 |        SSH                                                                    |
 +-------------------------------------------------------------------------------+
 |  Host         web01.example.com:22                                     [copy] |
-|  Is it up?    [Up] Answered in 24 ms . checked just now        [Check again]  |
-|               Direct check from this device to port 22. Proxies are not used. |
+|  Reachable    [Up] Answered in 24 ms . checked just now        [Check again]  |
 |  Username     deploy                                                   [copy] |
 |  ...                                                                          |
 |  Modified     Sep 20, 2026 (1w ago)                                           |
@@ -283,11 +289,11 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 
 The header's second line is the type label of 4.2 ("SSH", "RDP", "VNC", "Web", "Command", "Document", "Credential"), not the raw type.
 
-### 6.1 "Is it up?"
+### 6.1 "Reachable"
 
 - A `DetailRow` right after Host, for ssh, rdp, vnc and web entries that have a host. Icon `plug`.
-- Value before a check: "Not checked yet". While checking: `Spinner` and "Checking...". After: the badge (8.3), the detail text, and " · checked {relative time}".
-- Under the value, always: "Direct check from this device to port {port}. Proxies are not used." The port is the entry port or the default (22, 3389, 5900; for web the URL port, else 443 for https and 80 for http). Use the port from the last result when there is one.
+- Value before a check: "Not checked". While checking: `Spinner` and "Checking...". After: the badge (8.3), the detail text, and " · checked {relative time}".
+- The Check button's tooltip: "Direct check from this device to port {port}. Proxies are not used." The port is the entry port or the default (22, 3389, 5900; for web the URL port, else 443 for https and 80 for http). Use the port from the last result when there is one.
 - Action: `Button size="sm"` "Check" before the first check and "Check again" after; disabled while checking.
 
 ### 6.2 Recent connections
@@ -297,7 +303,7 @@ The header's second line is the type label of 4.2 ("SSH", "RDP", "VNC", "Web", "
 - Source: `dashboardApi.historyForEntry({ entryId, limit: 20 })`, loaded on mount and 750 ms after the session ids change.
 - The list sits at `-mx-2`, so the rows' own padding lines their icons up with the detail rows above.
 - Row: `ListRow` without `onClick`. Leading icon and label by outcome (8.2). `meta`: date and time (`toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })`), plus " · {duration}" when `durationMs` is known and the outcome is not `failed` (a failed row's time is the connection attempt). Duration: under 60 s "{s} s", under 60 min "{m} min", else "{h} h {m} min".
-- Empty: "No connections from this device yet." (`text-label text-ink-faint`).
+- Empty: "No connections from this device yet." (`text-body text-ink-muted`).
 - Load error: the section shows the empty line and logs `console.warn`.
 
 ## 7. Data design
@@ -361,12 +367,9 @@ GROUP BY e.id
 
 ### 7.4 AI activity
 
-- **Log**: `path.join(os.homedir(), '.config', 'conduit', 'audit.log')`, the same path as `mcp/src/audit.ts` `defaultAuditLogPath` [V].
-- **New field**: `mcp/src/audit.ts` adds `env` to every new line: `'preview'` when `process.env.CONDUIT_ENV === 'preview'`, else `'production'` (the rule of `mcp/src/ipc-client.ts` [V]). Existing fields and redaction do not change, so the MCP live suite still reads its three lines.
-- **Read**: stat the file; missing gives `{ items: [], logFound: false }`. Read at most `AI_ACTIVITY_TAIL_BYTES` (512 KiB) from the end; when the read starts after byte 0, drop the first partial line. Parse each line in `try`; skip lines that are not objects with a string `timestamp`, a `tool` matching `^[a-z0-9_]{1,64}$` and a `result.type` in the outcome list.
-- **Environment filter**: keep lines whose `env` equals `getEnvConfig().environment`. Lines without `env` (written before this change) are kept only when the app runs as `production`.
-- **Fields out**: `at`, `tool`, `outcome`, `durationMs` (`duration_ms`, 0 when missing), `entryId` from `parameters.entry_id` (or `parameters.id` for tools whose name starts with `entry_`, `credential_` or `document_`), `sessionId` from `parameters.session_id`. An id is kept only when it matches `^[A-Za-z0-9_-]{1,64}$`. No other parameter and no error text leaves the main process.
-- Newest first, `limit` clamped to 1..`AI_ACTIVITY_MAX`. A read error logs a warning and returns `{ items: [], logFound: false }`. No file watching; the renderer polls.
+- **Source**: the agent activity log (`electron/services/action-log/`, `docs/FEATURES.md` Agent activity), read through `readAgentActivity` with the same rules as Settings > Agent activity: the signed-in account's records, a locked vault's records hidden. The MCP process's `~/.config/conduit/audit.log` is no longer written or read.
+- **Fields out** (`aiActivityItemOf` in `electron/services/dashboard/ai-activity.ts`): `at` (ISO), `tool` (kept only when it matches `^[a-z0-9_]{1,64}$`), `outcome` (ran is `success`, failed is `error`, denied and refused are `access_denied`; `rate_limited` no longer occurs because rate-limited calls stop in the MCP process), `durationMs`, `entryId` and `sessionId` from the record's asset when they match `^[A-Za-z0-9_-]{1,64}$`. No other field and no text leaves the main process.
+- Newest first, `limit` clamped to 1..`AI_ACTIVITY_MAX`. `logFound` is false when no record is shown. No file watching; the renderer polls.
 - While no vault is active (locked, or soft-locked because another device took it over), the channel answers `{ items: [], logFound: false }` without reading the log.
 
 ### 7.5 Reachability check
@@ -394,7 +397,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | Counts | {n} entry / {n} entries · {n} credential / {n} credentials · {n} folder / {n} folders |
 | Customize button | Customize |
 | Search placeholder | Search entries and folders... |
-| Quick Connect | Quick Connect (Kbd ⌘N or Ctrl+N) |
+| Quick Connect | Quick Connect (Kbd ⌘⇧K or Ctrl+Shift+K) |
 | New Entry | New Entry; disabled reason: View-only access |
 | No search match | No entries or folders match |
 | Result type labels | SSH, RDP, VNC, Web, Command, Document, Credential, Folder |
@@ -428,7 +431,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | | closed, `circleCheck` in `text-(--c-state-connected)` | Connected |
 | | dropped, `alertTriangle` in `text-warning` | Disconnected with an error |
 | | failed, `circleX` in `text-danger` | Could not connect |
-| | interrupted, `clock` in `text-ink-faint` | Ended when Conduit closed |
+| | interrupted, `clock` in `text-ink-muted` | Ended when Conduit closed |
 | AI activity badge | error (`danger`) | Failed |
 | | rate_limited (`warning`) | Rate limited |
 | | access_denied (`danger`) | Denied |
@@ -445,8 +448,8 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | invalid | Cannot check (neutral) | The host or port of this entry is not valid |
 | not_checkable | Cannot check (neutral) | This entry has no host and port to check |
 | (while running) | Spinner | Checking... |
-| (never checked) | none | Not checked yet |
-| Hint | | Direct check from this device to port {port}. Proxies are not used. |
+| (never checked) | none | Not checked |
+| Check button tooltip | | Direct check from this device to port {port}. Proxies are not used. |
 | Buttons | | Check, Check again, Check if it is up (row icon) |
 
 ### 8.4 Folder view
@@ -471,7 +474,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | Where | String |
 |---|---|
 | Header type line | SSH, RDP, VNC, Web, Command, Document, Credential |
-| Row label | Is it up? |
+| Row label | Reachable |
 | Section | Recent connections / Connections from this device only. |
 | Empty | No connections from this device yet. |
 | Durations | {s} s, {m} min, {h} h {m} min |
@@ -532,7 +535,7 @@ All handlers live in `electron/ipc/dashboard.ts` (`registerDashboardHandlers`, c
 
 ## 10. Work packages
 
-Each package works in its own worktree branched from the contract commit, commits with conventional commit messages and no AI attribution, and does not push. A file not listed under a package's "Owns" is read-only for it. The frozen contract files (9.1) are read-only for everyone except where a package below is named as their owner, and even then their exported API does not change. `docs/DASHBOARD.md`, `docs/FEATURES.md` and `docs/VISUAL_REDESIGN.md` belong to the lead. `src/components/dashboard/__tests__/fixtures.ts` is read-only for everyone; put new test helpers in package-owned files.
+Each package works in its own worktree branched from the contract commit, commits with conventional commit messages and no AI attribution, and does not push. A file not listed under a package's "Owns" is read-only for it. The frozen contract files (9.1) are read-only for everyone except where a package below is named as their owner, and even then their exported API does not change. `docs/DASHBOARD.md` and `docs/FEATURES.md` belong to the lead. `src/components/dashboard/__tests__/fixtures.ts` is read-only for everyone; put new test helpers in package-owned files.
 
 ### Testing policy (all packages)
 
@@ -679,7 +682,7 @@ Each package works in its own worktree branched from the contract commit, commit
 
 1. `npx vitest run`, `cd mcp && npx vitest run`, both `tsc` runs, `npm run lint`, `npm run build`.
 2. One app run with a one-off capture script: unlock a vault with a few entries, favorites, a sub-folder and a password older than 180 days; check Home (all sections, then Customize hiding two sections), the search results, the pinned tab with no close button, Cmd+Shift+H from a session, lock and unlock (Home comes back), a folder view with a check and Open all confirm, and an entry info tab with a check and history.
-3. Known follow-up, needs a live run: confirm the restyle suite's `home-dashboard-full-window` inventory and the composite of shot 40 with `node scripts/verify/run.mjs restyle --strict --only tabs`. The harness side is ready: `closeAllSessions` leaves only Home, the suite clears the connection history before shot 40 (through the renderer, so Home reloads), and the allowed delta in `scripts/verify/fixtures/restyle/allowed-deltas.json` describes the new Home. That delta comes from the real inventory the capture script saves (`.verify/dashboard/final/<mode>-home-alone-inventory.json`), mapped onto the suite's data; only the live run confirms it.
+3. The restyle suite's `home` area keeps the pictures and control lists of Home: `node scripts/verify/run.mjs restyle --only home` (`scripts/verify/README.md`, "The restyle suite").
 
 ## 12. Known limits
 

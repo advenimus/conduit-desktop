@@ -5,15 +5,14 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { useEntryStore } from "../../stores/entryStore";
 import { useAuthStore } from "../../stores/authStore";
 import RecoveryPassphraseDialog from "./RecoveryPassphraseDialog";
-import { LockIcon } from "../../lib/icons";
-import { Button, Callout, Dialog, FormField, Spinner, TextInput } from "../ui";
+import { BusyState, Button, Callout, Dialog, FormField, Spinner, TextInput } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
 
 interface CreateTeamVaultDialogProps {
   onClose: () => void;
 }
 
-type Step = "identity-check" | "generate-key" | "show-passphrase" | "form" | "creating";
+type Step = "identity-check" | "paused" | "generate-key" | "show-passphrase" | "form" | "creating";
 
 export default function CreateTeamVaultDialog({
   onClose,
@@ -33,6 +32,12 @@ export default function CreateTeamVaultDialog({
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const available = await invoke<boolean>("team_vault_admin_enabled").catch(() => false);
+      if (cancelled) return;
+      if (available !== true) {
+        setStep("paused");
+        return;
+      }
       try {
         const exists = await invoke<boolean>("identity_key_exists");
         if (cancelled) return;
@@ -102,18 +107,20 @@ export default function CreateTeamVaultDialog({
   }
 
   const footer =
-    step === "generate-key" ? (
+    step === "paused" ? (
+      <Button onClick={onClose}>Close</Button>
+    ) : step === "generate-key" ? (
       <>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={handleGenerateKey} loading={loading}>
-          Generate Identity Key
+          Generate identity key
         </Button>
       </>
     ) : step === "form" ? (
       <>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" onClick={handleCreate} disabled={!name.trim()} loading={loading}>
-          Create Vault
+          Create vault
         </Button>
       </>
     ) : undefined;
@@ -121,15 +128,19 @@ export default function CreateTeamVaultDialog({
   return (
     <Dialog
       open
-      title="Create Team Vault"
-      icon="users"
+      title="Create team vault"
+      description="Only team members you add can open it."
       width={440}
       hideClose
       closeOnEscape={false}
       onClose={onClose}
       footer={footer}
     >
-      <p className="-mt-2 pl-9 text-label text-ink-muted">Shared, zero-knowledge encrypted</p>
+      {step === "paused" && (
+        <Callout tone="warning">
+          Creating team vaults is temporarily unavailable while the service is being updated. You can still open existing vaults.
+        </Callout>
+      )}
 
       {step === "identity-check" && (
         <div className="flex items-center justify-center py-8">
@@ -139,62 +150,47 @@ export default function CreateTeamVaultDialog({
 
       {step === "generate-key" && (
         <>
-          <Callout tone="info" icon="shieldCheck" title="Identity Key Required">
-            Team vaults use zero-knowledge encryption. You need an identity
-            key to encrypt and decrypt vault data. A recovery passphrase
-            will be generated for backup.
-          </Callout>
+          <p>Conduit first creates a key for this device and gives you a recovery passphrase to keep.</p>
           {error && <Callout tone="danger">{error}</Callout>}
         </>
       )}
 
       {step === "form" && (
         <>
-          <FormField label="Name">
-            <TextInput
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Production Credentials"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && name.trim()) handleCreate();
-              }}
-            />
-          </FormField>
+          <div className="space-y-4">
+            <FormField label="Name">
+              <TextInput
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Production credentials"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && name.trim()) handleCreate();
+                }}
+              />
+            </FormField>
 
-          <FormField
-            label={
-              <>
-                Description
-                <span className="ml-1 font-normal text-ink-faint">(optional)</span>
-              </>
-            }
-          >
-            <TextInput
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Brief description of what this vault contains"
-            />
-          </FormField>
-
-          <div className="flex items-start gap-2 rounded-md border border-card-border bg-well p-2.5">
-            <LockIcon size={16} className="mt-px shrink-0 text-ink-faint" />
-            <p className="text-label text-ink-muted">
-              This vault will be encrypted with zero-knowledge keys. Only team
-              members you add will have access.
-            </p>
+            <FormField
+              label={
+                <>
+                  Description
+                  <span className="ml-1 font-normal text-ink-muted">(optional)</span>
+                </>
+              }
+            >
+              <TextInput
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Brief description of what this vault contains"
+              />
+            </FormField>
           </div>
 
           {error && <Callout tone="danger">{error}</Callout>}
         </>
       )}
 
-      {step === "creating" && (
-        <div className="flex flex-col items-center gap-3 py-8">
-          <Spinner size={24} className="text-ink-muted" />
-          <p className="text-body text-ink">Creating team vault...</p>
-        </div>
-      )}
+      {step === "creating" && <BusyState text="Creating team vault..." />}
     </Dialog>
   );
 }

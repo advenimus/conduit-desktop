@@ -1,101 +1,96 @@
-import { useVaultStore } from "../../stores/vaultStore";
+import { personalInFront, useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore, type TeamVaultSummary } from "../../stores/teamStore";
 import { useAuthStore } from "../../stores/authStore";
 import { useEntryStore } from "../../stores/entryStore";
-import { invoke } from "../../lib/electron";
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
-  ArrowsExchangeIcon, CheckIcon, ChevronRightIcon, FolderOpenIcon, LockIcon, LockOpenIcon, NetworkIcon, PlusIcon, UsersIcon
-} from "../../lib/icons";
-import { useStartupVaultStore } from "../../stores/startupVaultStore";
+  CheckIcon, FolderOpenIcon, LockIcon, LockOpenIcon, NetworkIcon, PlusIcon, type IconComponent
+} from "@conduit/design-system/icons";
+import { autoUnlockOnFor, useStartupVaultStore } from "../../stores/startupVaultStore";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
+import { vaultFileName } from "../vault-panel/panel-vaults";
+import { setAddressOnRight, useAddressOnRight } from "../vault-panel/panelSettings";
+import TeamVaultsFailed, { useTeamVaultsFailed } from "./TeamVaultsFailed";
 import { openRecentVaultMenu, openTeamVaultMenu } from "./recentVaultMenu";
-import { Menu, MenuHeader, MenuSeparator, cx } from "../ui";
+import { openVaultFile } from "./open-vault-file";
+import { openTeamVault } from "./open-team-vault";
+import { confirmVaultLock } from "../../stores/lockWarningStore";
+import { Menu, MenuHeader, MenuItem, MenuSeparator, Popover, type MenuItemProps } from "@conduit/design-system";
+import { titleWhenCut } from "../../lib/cutTitle";
+import SeePlansLink from "../upgrade/SeePlansLink";
 
-interface VaultMenuRowProps extends ComponentPropsWithRef<"button"> {
-  /** The 16px leading slot: the current vault's check, or the row's icon. Empty keeps the names aligned. */
-  lead?: ReactNode;
+/** Holds the leading slot open on a row with no drawing, so the names line up. */
+const NoMark: IconComponent = () => <span className="size-4 shrink-0" />;
+const CurrentMark: IconComponent = ({ size }) => <CheckIcon size={size} className="shrink-0 text-ink" />;
+
+interface VaultMenuRowProps extends Omit<MenuItemProps, "onSelect" | "onClick" | "icon"> {
+  /** The current vault's check, or the row's drawing. */
+  icon?: IconComponent;
+  onClick: () => void;
 }
 
-/** A row with the DOM menu item look (spec 3.6, 4.10); rows stay buttons because the harness clicks them by text (B43). */
-function VaultMenuRow({ lead, className, children, onMouseEnter, ...rest }: VaultMenuRowProps) {
+/** A row that leaves closing to its own click: some of them keep the menu open. */
+function VaultMenuRow({ icon = NoMark, onClick, children, ...rest }: VaultMenuRowProps) {
   return (
-    <button
-      type="button"
-      role="menuitem"
-      tabIndex={-1}
-      onMouseEnter={(e) => {
-        onMouseEnter?.(e);
-        e.currentTarget.focus();
-      }}
-      className={cx(
-        "mx-1 flex h-6 w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left text-body text-ink-secondary",
-        "focus:bg-(--c-menu-selection-bg) focus:outline focus:outline-1 focus:-outline-offset-1 focus:outline-(--c-menu-selection-border)",
-        className,
-      )}
-      {...rest}
-    >
-      <span className="flex size-4 shrink-0 items-center justify-center text-ink-muted">{lead}</span>
+    <MenuItem keepOpen icon={icon} onSelect={onClick} {...rest}>
       {children}
-    </button>
+    </MenuItem>
   );
 }
 
-const currentMark = <CheckIcon size={16} className="text-ink-secondary" />;
-
-interface VaultSwitcherMenuProps {
-  onClose: () => void;
-  onNeedDeviceSetup: () => void;
-  onTeamVaultUnlock: (vault: TeamVaultSummary) => void;
+function RowName({ children }: { children: ReactNode }) {
+  return (
+    <span className="min-w-0 truncate" onPointerEnter={titleWhenCut}>
+      {children}
+    </span>
+  );
 }
 
-export default function VaultSwitcherMenu({
-  onClose,
-  onNeedDeviceSetup,
-  onTeamVaultUnlock,
-}: VaultSwitcherMenuProps) {
-  const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault } =
+interface VaultSwitcherMenuProps {
+  /** The button that opens the menu; the menu lines up with its right edge and focus returns to it. */
+  anchorRef: RefObject<HTMLElement | null>;
+  open: boolean;
+  onClose: () => void;
+}
+
+/** Opens in a popover: Escape and a press outside close it, and the arrow keys work from the first one. */
+export default function VaultSwitcherMenu({ anchorRef, open, onClose }: VaultSwitcherMenuProps) {
+  return (
+    <Popover anchorRef={anchorRef} open={open} onClose={onClose} placement="bottom-end" padding={false} className="w-80 overflow-hidden">
+      <VaultSwitcherItems onClose={onClose} />
+    </Popover>
+  );
+}
+
+function memberCountText(count: number): string {
+  return `${count} ${count === 1 ? "member" : "members"}`;
+}
+
+function VaultSwitcherItems({ onClose }: { onClose: () => void }) {
+  const { isUnlocked, currentVaultPath, recentVaults, vaultType, teamVaultId, isNetworkVault, openVaults, activeVaultId } =
     useVaultStore();
   const { teamVaults, myRole, team } = useTeamStore();
+  const teamVaultsFailed = useTeamVaultsFailed();
   const { isTeamMember, authMode } = useAuthStore();
-  const autoUnlockOn = useStartupVaultStore((s) => s.status?.currentOn ?? false);
+  const personalId = useVaultStore(personalInFront);
+  const autoUnlockOn = useStartupVaultStore((s) => autoUnlockOnFor(s.status, personalId));
 
-  const otherVaults = recentVaults
+  const openPaths = openVaults.flatMap((v) => (v.kind === "personal" && v.path ? [v.path] : []));
+  const openTeamIds = new Set(openVaults.filter((v) => v.kind === "team").map((v) => v.id));
+  const otherVaults = [...new Set([...openPaths, ...recentVaults])]
     .filter((p) => p !== currentVaultPath)
     .slice(0, 5);
+  const openMark = <span>Open</span>;
 
+  // Opening or choosing a vault never locks or closes another one.
   const handlePersonalVault = async (vaultPath: string) => {
     onClose();
-    // If currently in a team vault, close it first
-    if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    }
-    await useVaultStore.getState().openVault(vaultPath);
-    document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
+    await openVaultFile(vaultPath);
   };
 
   const handleTeamVault = async (vault: TeamVaultSummary) => {
     onClose();
-    // Check identity key first
-    try {
-      const exists = await invoke<boolean>("identity_key_exists");
-      if (!exists) {
-        onNeedDeviceSetup();
-        return;
-      }
-    } catch {
-      onNeedDeviceSetup();
-      return;
-    }
-
-    // Lock personal vault if unlocked
-    if (vaultType === "personal" && isUnlocked) {
-      await useVaultStore.getState().lockVault();
-    } else if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    }
-
-    onTeamVaultUnlock(vault);
+    await openTeamVault(vault);
   };
 
   const handleNewVault = () => {
@@ -113,34 +108,35 @@ export default function VaultSwitcherMenu({
     document.dispatchEvent(new CustomEvent("conduit:create-team-vault"));
   };
 
+  const front = openVaults.find((v) => v.id === activeVaultId);
+  const frontPath = front?.path ?? currentVaultPath;
+  const frontName = front?.displayName || front?.name || (frontPath ? vaultFileName(frontPath) : "this vault");
+
+  /** Locks the vault in front only; other open vaults stay open. */
   const handleLock = async () => {
     onClose();
-    if (vaultType === "team") {
-      await useVaultStore.getState().closeTeamVault();
-    } else {
-      await useVaultStore.getState().lockVault();
-    }
+    if (activeVaultId === null) return;
+    if (!(await confirmVaultLock(activeVaultId, frontName))) return;
+    await useVaultStore.getState().lockOneVault(activeVaultId);
     useEntryStore.setState({ entries: [], folders: [] });
-    const { useAiStore } = await import("../../stores/aiStore");
-    useAiStore.getState().resetConversationState();
   };
 
+  // The menu's own rule is to start on a checked row, for a menu that picks one of several. Here it starts at the top.
+  const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => menuRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus(), []);
+  const addressOnRight = useAddressOnRight();
 
   const isPersonalActive = vaultType === "personal";
   const isSignedIn = authMode === "authenticated" || authMode === "cached";
 
   return (
-    <Menu
-      data-context-menu
-      autoFocus={false}
-      className="absolute top-full left-0 z-50 mt-1 w-[280px] overflow-hidden rounded-lg border border-overlay-border bg-overlay shadow-overlay"
-    >
-      <MenuHeader>Personal Vaults</MenuHeader>
+    <Menu ref={menuRef} autoFocus={false} data-context-menu onClose={onClose} className="max-h-dialog-tabbed overflow-y-auto">
+      <MenuHeader>Personal vaults</MenuHeader>
 
       {/* Current vault */}
       {currentVaultPath && (
         <VaultMenuRow
-          lead={isPersonalActive ? currentMark : null}
+          icon={isPersonalActive ? CurrentMark : NoMark}
           onContextMenu={(e) => void openRecentVaultMenu(e, currentVaultPath)}
           onClick={() => {
             if (vaultType === "team") {
@@ -149,19 +145,26 @@ export default function VaultSwitcherMenu({
               onClose();
             }
           }}
-        >
-          <span className={cx("min-w-0 truncate", isPersonalActive && "font-semibold text-ink")}>
-            {currentVaultPath.split(/[/\\]/).pop()?.replace(".conduit", "") ?? "Vault"}
-          </span>
-          {isNetworkVault && isPersonalActive && (
-            <span title="Network vault"><NetworkIcon size={12} className="text-ink-faint flex-shrink-0" /></span>
-          )}
-          {autoUnlockOn && isPersonalActive && (
-            <span title={INDICATOR_TEXT} className="inline-flex">
-              <LockOpenIcon size={12} className="text-ink-faint flex-shrink-0" />
-              <span className="sr-only">{INDICATOR_TEXT}</span>
+          end={
+            <span className="flex items-center gap-2">
+              {openPaths.includes(currentVaultPath) && openMark}
+              {autoUnlockOn && isPersonalActive && (
+                <span title={INDICATOR_TEXT} className="inline-flex">
+                  <LockOpenIcon size={16} className="shrink-0 text-ink-muted" />
+                  <span className="sr-only">{INDICATOR_TEXT}</span>
+                </span>
+              )}
             </span>
-          )}
+          }
+        >
+          <span className="flex items-center gap-2">
+            <RowName>{currentVaultPath.split(/[/\\]/).pop()?.replace(".conduit", "") ?? "Vault"}</RowName>
+            {isNetworkVault && isPersonalActive && (
+              <span title="Network vault" className="inline-flex shrink-0">
+                <NetworkIcon size={16} className="text-ink-muted" />
+              </span>
+            )}
+          </span>
         </VaultMenuRow>
       )}
 
@@ -175,95 +178,91 @@ export default function VaultSwitcherMenu({
             onClick={() => handlePersonalVault(vaultPath)}
             onContextMenu={(e) => void openRecentVaultMenu(e, vaultPath)}
             title={vaultPath}
+            end={openPaths.includes(vaultPath) && openMark}
           >
-            <span className="min-w-0 truncate">{fileName}</span>
+            {fileName}
           </VaultMenuRow>
         );
       })}
 
       {/* New / Open vault */}
-      <VaultMenuRow lead={<PlusIcon size={16} />} onClick={handleNewVault}>
-        New Vault...
+      <VaultMenuRow icon={PlusIcon} onClick={handleNewVault}>
+        New vault...
       </VaultMenuRow>
-      <VaultMenuRow lead={<FolderOpenIcon size={16} />} onClick={handleOpenVault}>
-        Open Vault File...
+      <VaultMenuRow icon={FolderOpenIcon} onClick={handleOpenVault}>
+        Open vault file...
       </VaultMenuRow>
 
       {/* Team Vaults section */}
       {isSignedIn && (
         <>
           <MenuSeparator />
-          <MenuHeader>Team Vaults</MenuHeader>
+          <MenuHeader>Team vaults</MenuHeader>
+
+          {teamVaults.map((vault) => {
+            const isActive =
+              vaultType === "team" && teamVaultId === vault.id;
+            return (
+              <VaultMenuRow
+                key={vault.id}
+                icon={isActive ? CurrentMark : NoMark}
+                onContextMenu={(e) => void openTeamVaultMenu(e, vault)}
+                onClick={() => {
+                  if (isActive) {
+                    onClose();
+                  } else {
+                    handleTeamVault(vault);
+                  }
+                }}
+                title={vault.description ?? vault.name}
+                end={
+                  <span className="flex items-center gap-2">
+                    {openTeamIds.has(vault.id) && openMark}
+                    <span>{memberCountText(vault.member_count)}</span>
+                  </span>
+                }
+              >
+                {vault.name}
+              </VaultMenuRow>
+            );
+          })}
+
+          <TeamVaultsFailed className="mx-3 my-1" />
 
           {isTeamMember && team ? (
             <>
-              {teamVaults.length > 0 ? (
-                teamVaults.map((vault) => {
-                  const isActive =
-                    vaultType === "team" && teamVaultId === vault.id;
-                  return (
-                    <VaultMenuRow
-                      key={vault.id}
-                      lead={isActive ? currentMark : null}
-                      onContextMenu={(e) => void openTeamVaultMenu(e, vault)}
-                      onClick={() => {
-                        if (isActive) {
-                          onClose();
-                        } else {
-                          handleTeamVault(vault);
-                        }
-                      }}
-                      title={vault.description ?? vault.name}
-                    >
-                      <UsersIcon size={16} className="text-ink-muted flex-shrink-0" />
-                      <span className={cx("min-w-0 flex-1 truncate", isActive && "font-semibold text-ink")}>
-                        {vault.name}
-                      </span>
-                      <span className="text-badge text-ink-faint tabular-nums flex-shrink-0">
-                        {vault.member_count}
-                      </span>
-                    </VaultMenuRow>
-                  );
-                })
-              ) : (
-                <div className="px-3 py-1.5 text-label text-ink-muted">
-                  No team vaults yet.{" "}
-                  {myRole === "admin"
-                    ? "Create a shared vault for your team."
-                    : "A team admin can create shared vaults for your team."}
-                </div>
+              {teamVaults.length === 0 && !teamVaultsFailed && (
+                <p className="flex min-h-row items-center px-3 text-meta text-ink-muted">
+                  {myRole === "admin" ? "No team vaults yet" : "A team admin can create team vaults."}
+                </p>
               )}
 
               {myRole === "admin" && (
-                <VaultMenuRow lead={<PlusIcon size={16} />} onClick={handleCreateTeamVault}>
-                  Create Team Vault...
+                <VaultMenuRow icon={PlusIcon} onClick={handleCreateTeamVault}>
+                  Create team vault...
                 </VaultMenuRow>
               )}
             </>
           ) : (
-            <VaultMenuRow
-              lead={<UsersIcon size={16} />}
-              onClick={() => {
-                onClose();
-                invoke('auth_open_account');
-              }}
-            >
-              <span className="min-w-0 flex-1 truncate text-label">Upgrade to Teams for shared vaults</span>
-              <ChevronRightIcon size={12} className="text-ink-faint flex-shrink-0" />
-            </VaultMenuRow>
+            <div data-cv-team-vaults-plan="" className="flex min-h-row items-center gap-1 px-3 text-meta text-ink-muted">
+              Shared team vaults are part of Team. <SeePlansLink />
+            </div>
           )}
         </>
       )}
+
+      {/* The menu stays open, so the check and the panel behind it show what the choice does. */}
+      <MenuSeparator />
+      <VaultMenuRow role="menuitemcheckbox" aria-checked={addressOnRight} icon={addressOnRight ? CurrentMark : NoMark} onClick={() => setAddressOnRight(!addressOnRight)}>
+        Address on the right
+      </VaultMenuRow>
 
       {/* Lock & Switch */}
       {isUnlocked && (
         <>
           <MenuSeparator />
-          <VaultMenuRow lead={<LockIcon size={16} />} onClick={handleLock}>
-            Lock Current Vault
-          </VaultMenuRow>
-          <VaultMenuRow lead={<ArrowsExchangeIcon size={16} />} onClick={handleLock}>
-            Switch Vault...
+          <VaultMenuRow icon={LockIcon} onClick={handleLock} title={`Lock ${frontName}`}>
+            Lock {frontName}
           </VaultMenuRow>
         </>
       )}

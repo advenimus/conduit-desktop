@@ -1,111 +1,104 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type HTMLAttributes, type ReactNode } from "react";
 import { useEntryStore } from "../../stores/entryStore";
-import { toast } from "../common/Toast";
-import { errorText } from "../../lib/errorText";
-import { CopyIcon, EyeIcon, EyeOffIcon, KeyboardIcon, LockIcon } from "../../lib/icons";
-import { getTypeableActiveSession, globalTypeText, typeIntoActiveSession } from "../../utils/autotype";
-import { readChipValue, type ChipRef } from "./secretValue";
+import { LockIcon } from "@conduit/design-system/icons";
+import { cx, IconButton, IconSlot } from "@conduit/design-system";
+import { copyInMain, typeSecretRef, type SecretRef } from "../../lib/entryLogin";
 
-const AUTO_HIDE_MS = 30_000;
+/** How long a copy button shows that it worked. */
+const COPIED_MS = 2000;
 
-interface SecretChipProps extends ChipRef {
+/** Which thing was copied just now, such as a secret's id; none once the check has had its time. */
+export function useCopied(): [string | null, (key: string) => void] {
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    if (copied === null) return;
+    const timer = setTimeout(() => setCopied(null), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return [copied, setCopied];
+}
+
+export type SecretTone = "neutral" | "warning" | "danger";
+
+// The line is drawn over the box, so it stays whole where a button's fill meets it.
+const TONE: Readonly<Record<SecretTone, string>> = {
+  neutral: "bg-well text-ink outline-plate-line",
+  warning: "bg-waiting text-warning outline-waiting-line",
+  danger: "bg-danger-bg text-danger outline-danger-border",
+};
+
+interface SecretPillProps extends HTMLAttributes<HTMLSpanElement> {
+  tone?: SecretTone;
+  /** Small IconButtons at the chip's end. */
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
+/** The one box of a secret in text: what it is or holds, and what can be done with it. */
+export function SecretPill({ tone = "neutral", actions, className, children, ...rest }: SecretPillProps) {
+  // A pixel up from the middle, so its words stand on the line of the words around it.
+  return (
+    <span
+      className={cx(
+        "relative -top-px my-px inline-flex min-h-5.5 max-w-full items-center rounded-md align-middle text-meta font-medium outline-1 -outline-offset-1",
+        actions ? "pl-1.5" : "px-1.5",
+        TONE[tone],
+        className,
+      )}
+      {...rest}
+    >
+      <IconSlot icon={LockIcon} size={12} compact className={cx("mr-1 shrink-0", tone === "neutral" && "text-ink-muted")} />
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+      {actions && <span className="ml-1 inline-flex shrink-0 items-center">{actions}</span>}
+    </span>
+  );
+}
+
+interface SecretChipProps extends SecretRef {
   label: string | null;
 }
 
-const ICON_BUTTON =
-  "inline-flex items-center p-0 border-0 bg-transparent text-ink-muted hover:text-ink cursor-pointer";
-
-/** An encrypted secret in notes or an article: shows its name, reveals, copies or types the value. */
+/**
+ * An encrypted secret in notes or an article: shows its name, and copies or types the value. The
+ * main process reads the value and copies or types it; the window never receives it.
+ */
 export default function SecretChip({ kind, id, field, pending, label }: SecretChipProps) {
   const target = useEntryStore((s) => s.hiddenEntries.find((e) => e.id === id) ?? s.entries.find((e) => e.id === id));
-  const hiddenEntries = useEntryStore((s) => s.hiddenEntries);
-  const [value, setValue] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  const [copied, setCopied] = useCopied();
 
   const name = target?.name ?? label ?? "Secret";
   const suffix = pending ? " (new)" : field && field !== "password" ? ` ${field}` : "";
   const missing = !target;
-  const ref: ChipRef = { kind, id, field, pending };
-
-  const read = async (): Promise<string | null> => {
-    try {
-      return await readChipValue(ref, hiddenEntries);
-    } catch (err) {
-      toast.error(errorText(err, "Couldn't read this secret"));
-      return null;
-    }
-  };
-
-  const toggle = async () => {
-    if (value !== null) {
-      setValue(null);
-      return;
-    }
-    const v = await read();
-    if (v === null) return;
-    setValue(v);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setValue(null), AUTO_HIDE_MS);
-  };
+  const ref: SecretRef = { kind, id, field, pending };
 
   const copy = async () => {
-    const v = value ?? (await read());
-    if (v === null) return;
-    try {
-      await navigator.clipboard.writeText(v);
-      toast.success(`${name} copied`);
-    } catch {
-      toast.error("Couldn't copy the secret");
-    }
-  };
-
-  const type = async () => {
-    const v = await read();
-    if (v === null) return;
-    const inSession = !!getTypeableActiveSession();
-    toast.info(inSession ? "Typing in 2s — click the target field now" : "Typing in 3s — switch to the target app now");
-    try {
-      await (inSession ? typeIntoActiveSession(v) : globalTypeText(v));
-      toast.success(`${name} typed`);
-    } catch (err) {
-      toast.error(errorText(err, "Couldn't type the secret"));
-    }
+    if (await copyInMain("secret_ref_copy", { ref }, name)) setCopied(id);
   };
 
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full border px-1.5 align-baseline text-label ${
-        missing ? "border-danger text-danger" : "border-card-border bg-well text-ink"
-      }`}
+    <SecretPill
+      tone={missing ? "danger" : "neutral"}
       data-cv-secret-chip={id}
       title={missing ? "This secret is not in the vault any more" : undefined}
+      actions={
+        missing ? undefined : (
+          <>
+            <IconButton
+              size="sm"
+              className="-my-px"
+              icon={copied === id ? "check" : "copy"}
+              tone={copied === id ? "success" : "default"}
+              label={`Copy ${name}`}
+              title="Copy"
+              onClick={() => void copy()}
+            />
+            <IconButton size="sm" className="-my-px" icon="keyboard" label={`Type ${name}`} title="Type into the active session" onClick={() => void typeSecretRef(ref, name)} />
+          </>
+        )
+      }
     >
-      <LockIcon size={12} className="text-ink-muted" />
-      {value !== null ? (
-        <span className="font-mono allow-select">{value}</span>
-      ) : (
-        <span>
-          {name}
-          {suffix}
-        </span>
-      )}
-      {!missing && (
-        <>
-          <button type="button" className={ICON_BUTTON} onClick={toggle} title={value !== null ? "Hide" : "Reveal"} aria-label={value !== null ? `Hide ${name}` : `Reveal ${name}`}>
-            {value !== null ? <EyeOffIcon size={12} /> : <EyeIcon size={12} />}
-          </button>
-          <button type="button" className={ICON_BUTTON} onClick={copy} title="Copy" aria-label={`Copy ${name}`}>
-            <CopyIcon size={12} />
-          </button>
-          <button type="button" className={ICON_BUTTON} onClick={type} title="Type into the active session" aria-label={`Type ${name}`}>
-            <KeyboardIcon size={12} />
-          </button>
-        </>
-      )}
-    </span>
+      {name}
+      {suffix}
+    </SecretPill>
   );
 }

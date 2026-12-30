@@ -1,7 +1,19 @@
 import {
-  BoldIcon, CodeIcon, Heading1Icon, Heading2Icon, ItalicIcon, LinkIcon, ListIcon, ListNumbersIcon, LockIcon, PhotoIcon, QuoteIcon, StrikethroughIcon, TableIcon
-} from "../../lib/icons";
-import type { IconProps } from "../../lib/icons";
+  BoldIcon,
+  CodeIcon,
+  Heading1Icon,
+  Heading2Icon,
+  ItalicIcon,
+  LinkIcon,
+  ListIcon,
+  ListNumbersIcon,
+  LockIcon,
+  PhotoIcon,
+  QuoteIcon,
+  StrikethroughIcon,
+  TableIcon,
+  type IconProps,
+} from "@conduit/design-system/icons";
 export type ToolbarAction = {
   icon: React.ComponentType<IconProps>;
   title: string;
@@ -116,12 +128,12 @@ export const toolbarActions: ToolbarAction[] = [
   },
   {
     icon: ListIcon,
-    title: "Bullet List",
+    title: "Bullet list",
     action: (ta, v) => prefixLine(ta, v, "- "),
   },
   {
     icon: ListNumbersIcon,
-    title: "Numbered List",
+    title: "Numbered list",
     action: (ta, v) => prefixLine(ta, v, "1. "),
   },
   {

@@ -3,7 +3,7 @@ import { useEntryStore } from "../../../stores/entryStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { OPEN_ALL_CONFIRM_THRESHOLD } from "../../../types/dashboard";
 import ConfirmDialog from "../../common/ConfirmDialog";
-import { Button } from "../../ui";
+import { Button } from "@conduit/design-system";
 
 const NOTHING_TO_OPEN = "Nothing to open here";
 
@@ -11,7 +11,7 @@ const NOTHING_TO_OPEN = "Nothing to open here";
  * Opens the listed connection entries one after another; asks first above five (docs/DASHBOARD.md 5).
  * Stops before the next entry once the view unmounts or the vault locks.
  */
-export default function OpenAllButton({ entryIds }: { entryIds: readonly string[] }) {
+export default function OpenAllButton({ entryIds, variant = "primary" }: { entryIds: readonly string[]; variant?: "primary" | "secondary" }) {
   const [confirming, setConfirming] = useState<readonly string[] | null>(null);
   const [opening, setOpening] = useState(false);
   const mounted = useRef(true);
@@ -48,8 +48,9 @@ export default function OpenAllButton({ entryIds }: { entryIds: readonly string[
       {/* A disabled Button takes no pointer events, so the wrapper carries the reason's tooltip. */}
       <span className="inline-flex" title={count === 0 ? NOTHING_TO_OPEN : undefined}>
         <Button
-          variant="primary"
-          disabled={count === 0 || opening}
+          variant={variant}
+          disabled={count === 0}
+          loading={opening}
           title={count === 0 ? NOTHING_TO_OPEN : undefined}
           onClick={onClick}
         >

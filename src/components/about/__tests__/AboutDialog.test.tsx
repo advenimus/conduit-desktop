@@ -24,12 +24,12 @@ async function mount() {
 }
 
 describe("AboutDialog", () => {
-  it("shows the same texts and the website link, and no licenses view (spec 5.9)", async () => {
+  it("shows the same texts and the website link, and no licenses view", async () => {
     await mount();
     const panel = topPanel();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Conduit");
     expect(panel).toHaveTextContent("Version 1.2.3");
-    expect(panel).toHaveTextContent("AI-Powered Remote Connection Manager");
+    expect(panel).toHaveTextContent("Chat with your AI agent. You stay in charge.");
     expect(panel).not.toHaveTextContent(/licen[cs]e/i);
     expect(panel).toHaveStyle({ maxWidth: "384px" });
     fireEvent.click(screen.getByRole("button", { name: "conduitdesktop.com" }));

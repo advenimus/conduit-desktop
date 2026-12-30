@@ -2,7 +2,6 @@ import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
 import { useVaultStore } from "../../stores/vaultStore";
-import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
 import type { CopyAction, CopyInfo } from "../../types/sync";
 
@@ -15,13 +14,11 @@ async function guarded(failTitle: string, action: () => Promise<void>): Promise<
   }
 }
 
-/** Locks the open vault and opens another file, then asks for its password. */
-export async function openOtherVault(path: string): Promise<void> {
+/** Opens another file and asks for its password; `instead` names the vault to lock first. Every other open vault stays open. */
+export async function openOtherVault(path: string, instead: string | null = null): Promise<void> {
   await guarded("Could not open the vault", async () => {
-    await useVaultStore.getState().lockVault();
-    useEntryStore.setState({ entries: [], folders: [] });
+    if (instead !== null) await useVaultStore.getState().lockOneVault(instead);
     await useVaultStore.getState().openVault(path);
-    useVaultStore.getState().setShowVaultHub(false);
     document.dispatchEvent(new CustomEvent("conduit:unlock-vault"));
   });
 }
@@ -39,8 +36,8 @@ export function locateVaultFile(): Promise<void> {
     const path = await syncApi.pickVaultFile("open");
     if (!path) return;
     const ok = await syncApi.locateFile(path);
-    if (ok) toast.success("Found the vault file. Syncing again.");
-    else toast.warning("That file is not this vault.", "Pick the file that holds this vault.");
+    if (ok) toast.success("Found the vault file", "Syncing again.");
+    else toast.warning("That file is not this vault", "Pick the file that holds this vault.");
     await useSyncStore.getState().refresh();
   });
 }
@@ -50,7 +47,7 @@ export function saveNewCopyHere(): Promise<void> {
     const path = await syncApi.pickVaultFile("save");
     if (!path) return;
     const ok = await syncApi.saveNewCopy(path);
-    if (ok) toast.success("Saved a new copy. Syncing to it now.");
+    if (ok) toast.success("Saved a new copy", "Syncing to it now.");
     await useSyncStore.getState().refresh();
   });
 }
@@ -79,9 +76,9 @@ export function copyAction(copy: CopyInfo, action: CopyAction): Promise<void> {
     if (res.candidateId) {
       useSyncStore.getState().openView({ kind: "candidate", candidateId: res.candidateId, confirmSideFilesAfter: false });
     } else if (action === "trash") {
-      toast.success(`Moved '${copy.name}' to the Trash.`);
+      toast.success(`Moved '${copy.name}' to the Trash`);
     } else if (action === "separate" && target) {
-      offerOpenNewVault(target, "Saved as a separate vault.");
+      offerOpenNewVault(target, "Saved as a separate vault");
     }
     await useSyncStore.getState().refresh();
   });

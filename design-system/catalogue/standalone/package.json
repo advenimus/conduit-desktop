@@ -1,0 +1,10 @@
+{
+  "name": "conduit-design-system-page",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
+    "@vitejs/plugin-react": "^5.1.4",
+    "vite": "^7.3.1"
+  }
+}

@@ -41,6 +41,16 @@ describe("sessionStore and the pinned Home tab", () => {
     expect(ids()).toEqual([HOME_SESSION_ID]);
   });
 
+  it("forgets why a session failed when it is opened again, and keeps the rest it knows", () => {
+    const { addSession, updateSessionStatus, updateSessionMetadata } = useSessionStore.getState();
+    updateSessionMetadata("s-shell", { gatewayName: "Office" });
+    updateSessionStatus("s-shell", "disconnected", "Process exited with code 1");
+    addSession({ ...SHELL, status: "connecting" });
+    expect(useSessionStore.getState().sessions[1]).toMatchObject({ status: "connecting", error: null, metadata: { gatewayName: "Office" } });
+    addSession({ ...SHELL, status: "disconnected", error: "again" });
+    expect(useSessionStore.getState().sessions[1].error).toBe("again");
+  });
+
   it("drops Home with everything else on clearAll", () => {
     useSessionStore.getState().clearAll();
     expect(useSessionStore.getState().sessions).toEqual([]);

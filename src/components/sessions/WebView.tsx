@@ -5,11 +5,12 @@ import { useNativeViewVisibility } from "../../hooks/useNativeViewVisibility";
 import WebBrowserToolbar from "./web/WebBrowserToolbar";
 import WebSubTabBar from "./web/WebSubTabBar";
 import WebAutofillBar, { type PickerStep, type PickedSelectors } from "./web/WebAutofillBar";
-import WebCertWarning, { type CertError } from "./web/WebCertWarning";
-import { Button } from "../ui";
-import { SessionError, SessionStatePanel } from "./SessionStates";
+import WebCertWarning from "./web/WebCertWarning";
+import { Button } from "@conduit/design-system";
+import { SessionConnecting, SessionError } from "./SessionStates";
 import { toast } from "../common/Toast";
 import { formatFileSize } from "../../lib/format";
+import { errorText } from "../../lib/errorText";
 
 type AutofillStatus = "idle" | "filling" | "success" | "error";
 
@@ -24,7 +25,6 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const containerRef = useRef<HTMLDivElement>(null);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [certError, setCertError] = useState<CertError | null>(null);
   const webviewCreated = useRef(false);
 
   // Autofill state
@@ -44,6 +44,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const tabs = tabState?.tabs ?? [];
   const activeTabId = tabState?.activeTabId ?? null;
   const activeTab = tabs.find((t) => t.id === activeTabId);
+  const certWarning = activeTab?.certWarning ?? null;
 
   // Navigation state from the active tab
   const navUrl = activeTab?.url ?? "";
@@ -69,12 +70,12 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
 
   useEffect(() => {
     if (!entryId) return;
-    invoke<{ enabled?: boolean } | null>("web_session_get_autofill_config", { entryId })
+    invoke<{ enabled?: boolean } | null>("web_session_get_autofill_config", { sessionId, entryId })
       .then((config) => {
         setAutofillEnabled(config?.enabled ?? false);
       })
       .catch(() => setAutofillEnabled(false));
-  }, [entryId]);
+  }, [sessionId, entryId]);
 
   // ── Autofill handler ──────────────────────────────────────────
 
@@ -206,12 +207,13 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
     setPickerSaving(true);
     try {
       await invoke("web_session_save_autofill_selectors", {
+        sessionId,
         entryId,
         selectors: pickedSelectors,
       });
       const config = await invoke<{ enabled?: boolean } | null>(
         "web_session_get_autofill_config",
-        { entryId }
+        { sessionId, entryId }
       );
       setAutofillEnabled(config?.enabled ?? true);
       setPickerActive(false);
@@ -292,7 +294,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
       }
     } catch (err) {
       console.error("[WebView] Failed to create webview:", err);
-      if (!webviewCreated.current) setError(String(err));
+      if (!webviewCreated.current) setError(errorText(err, "The page could not be opened"));
     }
   }, [sessionId]);
 
@@ -323,7 +325,8 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const { shouldBeNative, frozenScreenshot, onScreenshotLoaded, onScreenshotError } = useNativeViewVisibility({
     sessionId,
     isActive,
-    webviewReady: isReady,
+    // Not before the tabs are known: one drawn anew may have a warning up.
+    webviewReady: isReady && activeTab !== undefined && certWarning === null,
     syncBounds,
   });
 
@@ -400,12 +403,13 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   // Tab favicon changes
   useEffect(() => {
     let unlisten: (() => void) | null = null;
-    listen<{ sessionId: string; tabId: string; favicon: string | null }>(
+    listen<{ sessionId: string; tabId: string; favicon: string | null; faviconImage: string | null }>(
       "web:tab-favicon-changed",
       (event) => {
         if (event.payload.sessionId !== sessionId) return;
         useWebTabStore.getState().updateTab(sessionId, event.payload.tabId, {
           favicon: event.payload.favicon,
+          faviconImage: event.payload.faviconImage,
         });
       }
     ).then((fn) => {
@@ -459,30 +463,6 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
       unlisten?.();
     };
   }, [sessionId, syncBounds]);
-
-  // Certificate errors
-  useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    listen<{ sessionId: string; url: string; error: string; issuer: string; subject: string }>(
-      "web:cert-error",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          setCertError({
-            url: event.payload.url,
-            error: event.payload.error,
-            issuer: event.payload.issuer,
-            subject: event.payload.subject,
-          });
-          invoke("web_session_hide", { sessionId }).catch(() => {});
-        }
-      }
-    ).then((fn) => {
-      unlisten = fn;
-    });
-    return () => {
-      unlisten?.();
-    };
-  }, [sessionId]);
 
   // Auto-autofill results
   useEffect(() => {
@@ -546,7 +526,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
             variant: "primary",
             onClick: () => {
               invoke("web_download_respond", { downloadId, action: "open" }).catch((err) => {
-                toast.error("Download failed", String(err));
+                toast.error("Download failed", errorText(err, "Try the download again"));
               });
               const entry = downloadMapRef.current.get(downloadId);
               if (entry) entry.action = "open";
@@ -554,10 +534,10 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
             },
           },
           {
-            label: "Save As",
+            label: "Save as...",
             onClick: () => {
               invoke("web_download_respond", { downloadId, action: "save_as" }).catch((err) => {
-                toast.error("Download failed", String(err));
+                toast.error("Download failed", errorText(err, "Try the download again"));
               });
               const entry = downloadMapRef.current.get(downloadId);
               if (entry) entry.action = "save";
@@ -686,10 +666,8 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
     };
   }, []);
 
-  const handleAcceptCert = async () => {
-    setCertError(null);
-    await invoke("web_session_accept_cert", { sessionId });
-    // The hook will automatically show the native view if shouldBeNative is true
+  const handleAcceptCert = (warningId: string) => {
+    invoke("web_session_accept_cert", { sessionId, tabId: activeTabId, warningId }).catch(console.error);
   };
 
   // Hide native view on unmount
@@ -714,7 +692,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   }, []);
 
   return (
-    <div className="h-full w-full flex flex-col">
+    <div className="flex h-full w-full min-w-0 flex-col">
       {/* Browser toolbar (always visible) */}
       <WebBrowserToolbar
         sessionId={sessionId}
@@ -751,30 +729,31 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
       )}
 
       {/* WebContentsView container */}
-      <div ref={containerRef} className="flex-1 bg-editor relative">
+      <div ref={containerRef} className="relative flex-1 bg-sheet">
         {/* Frozen screenshot — shown whenever native view is not live */}
         {frozenScreenshot && (
           <img
             src={frozenScreenshot}
             alt=""
-            className="absolute inset-0 w-full h-full object-contain"
+            className="pointer-events-none absolute inset-0 h-full w-full bg-sheet object-contain"
             draggable={false}
-            style={{ pointerEvents: "none", background: "#000" }}
             onLoad={onScreenshotLoaded}
             onError={onScreenshotError}
           />
         )}
         {!isReady && !error && (
-          <SessionStatePanel surface={false} className="absolute inset-0 text-body">Loading web session...</SessionStatePanel>
+          <SessionConnecting sessionId={sessionId} surface={false} className="absolute inset-0" text="Loading web session..." />
         )}
         {error && (
           <SessionError
+            sessionId={sessionId}
             surface={false}
-            className="absolute inset-0 px-6"
+            className="absolute inset-0"
             title="Failed to load web session"
             message={error}
             actions={
               <Button
+                variant="primary"
                 onClick={() => {
                   setError(null);
                   webviewCreated.current = false;
@@ -786,7 +765,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
             }
           />
         )}
-        {certError && <WebCertWarning certError={certError} onProceed={handleAcceptCert} />}
+        {certWarning && <WebCertWarning sessionId={sessionId} certWarning={certWarning} onProceed={() => handleAcceptCert(certWarning.id)} />}
       </div>
     </div>
   );

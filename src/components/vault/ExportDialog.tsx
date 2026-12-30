@@ -1,12 +1,13 @@
 import { useState, useCallback, useMemo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { invoke } from "../../lib/electron";
-import { useEntryStore } from "../../stores/entryStore";
-import { FolderIcon, FolderOpenIcon, LockIcon } from "../../lib/icons";
-import { Button, Callout, Dialog, FormField, IconButton, TextInput } from "../ui";
+import { useEntryStore, vaultEntriesOf } from "../../stores/entryStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { useImportTarget } from "../import/importTarget";
+import { Button, Callout, Card, cx, Dialog, EmptyState, Fact, FactList, FIELD_LABEL_CLASS, FormField, Hint, IconButton, ListRow, Radio, RadioGroup, Select, TextInput, TREE_INDENT_PX } from "@conduit/design-system";
 import { ResultSummary, WorkingState } from "./TransferStates";
-
-const SCOPE_CARD =
-  "flex items-center gap-2 p-2.5 rounded-md border border-card-border cursor-pointer hover:bg-hover has-[:checked]:border-accent has-[:checked]:bg-selected-inactive";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 type Step = "configure" | "exporting" | "complete";
 
@@ -25,12 +26,19 @@ export default function ExportDialog({ onClose }: Props) {
   const [resultCounts, setResultCounts] = useState<{ folderCount: number; entryCount: number } | null>(null);
   const [outputPath, setOutputPath] = useState<string | null>(null);
 
-  const folders = useEntryStore((s) => s.folders);
+  // Which vault: the only open one, or the one the user picks (as Import asks where to import).
+  const source = useImportTarget();
+  const sourceId = source.vaultId ?? null;
+  const sourceName = source.choices.find((c) => c.id === sourceId)?.label ?? null;
+  const frontId = useVaultStore((s) => s.activeVaultId);
+  const lists = useEntryStore(useShallow((s) => ({ entries: s.entries, hiddenEntries: s.hiddenEntries, folders: s.folders, byVault: s.byVault, shownVaultId: s.shownVaultId })));
+  const folders = useMemo(() => (sourceId === null ? [] : vaultEntriesOf(lists, sourceId, frontId).folders), [lists, sourceId, frontId]);
 
   const canClose = step !== "exporting";
   const passphraseMismatch = confirmPassphrase.length > 0 && passphrase !== confirmPassphrase;
   const passphraseWeak = passphrase.length > 0 && passphrase.length < 8;
   const canExport =
+    sourceId !== null &&
     passphrase.length >= 8 &&
     passphrase === confirmPassphrase &&
     (scope === "full" || selectedFolderIds.size > 0);
@@ -59,12 +67,11 @@ export default function ExportDialog({ onClose }: Props) {
       setStep("exporting");
       setOutputPath(path);
 
-      const result = await invoke<{ folderCount: number; entryCount: number }>("export_execute", {
-        scope,
-        folderIds: scope === "folder" ? [...selectedFolderIds] : undefined,
-        passphrase,
-        outputPath: path,
-      });
+      const result = await vaultInvoke<{ folderCount: number; entryCount: number }>(
+        "export_execute",
+        { scope, folderIds: scope === "folder" ? [...selectedFolderIds] : undefined, passphrase, outputPath: path },
+        sourceId,
+      );
 
       setResultCounts(result);
       setPassphrase("");
@@ -74,7 +81,7 @@ export default function ExportDialog({ onClose }: Props) {
       setError(err instanceof Error ? err.message : String(err));
       setStep("configure");
     }
-  }, [canExport, scope, selectedFolderIds, passphrase]);
+  }, [canExport, scope, selectedFolderIds, passphrase, sourceId]);
 
   // Build folder tree for picker
   const folderTree = useMemo(() => buildFolderTree(folders), [folders]);
@@ -96,8 +103,7 @@ export default function ExportDialog({ onClose }: Props) {
   return (
     <Dialog
       open
-      title="Export Vault"
-      icon="download"
+      title="Export vault"
       width={448}
       onClose={onClose}
       closeOnEscape={canClose}
@@ -107,73 +113,67 @@ export default function ExportDialog({ onClose }: Props) {
     >
       {step === "configure" && (
         <div className="space-y-4">
+          {source.asks ? (
+            <FormField label="Export from" description="More than one vault is open.">
+              <Select
+                aria-label="Export from"
+                value={sourceId ?? ""}
+                onChange={(e) => {
+                  source.choose(e.target.value || null);
+                  setSelectedFolderIds(new Set());
+                }}
+              >
+                <option value="">Choose a vault</option>
+                {source.choices.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          ) : (
+            sourceName && <p data-cv-export-source="">Exporting from <span className="text-ink">{sourceName}</span></p>
+          )}
           <div>
-            <label className="block text-label font-semibold text-ink-secondary mb-2">What to Export</label>
-            <div className="space-y-2">
-              <label className={SCOPE_CARD}>
-                <input
-                  type="radio"
-                  name="scope"
-                  checked={scope === "full"}
-                  onChange={() => setScope("full")}
-                  className="accent-(--c-accent)"
-                />
-                <div>
-                  <div className="font-medium text-ink">Entire Vault</div>
-                  <div className="text-meta text-ink-muted">All folders and entries</div>
+            <p id="export-scope-label" className={cx("mb-1", FIELD_LABEL_CLASS)}>
+              What to export
+            </p>
+            <Card inset="none">
+              <div className="p-3">
+                <RadioGroup aria-labelledby="export-scope-label" name="scope" value={scope} onChange={setScope}>
+                  <Radio value="full">Whole vault</Radio>
+                  <Radio value="folder">Chosen folders</Radio>
+                </RadioGroup>
+              </div>
+
+              {scope === "folder" && (
+                <div className="border-t border-hairline">
+                  <p className={cx("px-3 pt-2", FIELD_LABEL_CLASS)}>
+                    Folders <span className="ml-1 font-normal text-ink-muted tabular-nums">{selectedFolderIds.size} selected</span>
+                  </p>
+                  <div className="max-h-50 overflow-y-auto p-1">
+                    {folderTree.length > 0 ? (
+                      folderTree.map((node) => (
+                        <FolderPickerNode
+                          key={node.id}
+                          node={node}
+                          depth={0}
+                          selectedIds={selectedFolderIds}
+                          onToggle={toggleFolder}
+                        />
+                      ))
+                    ) : (
+                      <EmptyState compact title={sourceId === null ? "Choose a vault first" : "No folders in this vault"} />
+                    )}
+                  </div>
                 </div>
-              </label>
-              <label className={SCOPE_CARD}>
-                <input
-                  type="radio"
-                  name="scope"
-                  checked={scope === "folder"}
-                  onChange={() => setScope("folder")}
-                  className="accent-(--c-accent)"
-                />
-                <div>
-                  <div className="font-medium text-ink">Select Folders</div>
-                  <div className="text-meta text-ink-muted">Choose specific folders to export</div>
-                </div>
-              </label>
-            </div>
+              )}
+            </Card>
           </div>
 
-          {scope === "folder" && (
-            <div>
-              <label className="block text-label font-semibold text-ink-secondary mb-1">
-                Select folders to export ({selectedFolderIds.size} selected)
-              </label>
-              <div className="rounded border border-input-border bg-input max-h-48 overflow-y-auto">
-                {folderTree.length > 0 ? (
-                  <div className="py-1">
-                    {folderTree.map((node) => (
-                      <FolderPickerNode
-                        key={node.id}
-                        node={node}
-                        depth={0}
-                        selectedIds={selectedFolderIds}
-                        onToggle={toggleFolder}
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="py-4 text-center text-ink-faint">
-                    No folders in vault
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
           <FormField
-            label={
-              <span className="inline-flex items-center gap-1">
-                <LockIcon size={16} />
-                Export Passphrase
-              </span>
-            }
-            description={passphraseWeak ? <span className="text-warning">Passphrase should be at least 8 characters</span> : undefined}
+            label="Export passphrase"
+            description={passphraseWeak ? <span className="text-warning">Passphrase should be at least 8 characters.</span> : undefined}
           >
             <TextInput
               type={showPassphrase ? "text" : "password"}
@@ -193,7 +193,7 @@ export default function ExportDialog({ onClose }: Props) {
             />
           </FormField>
 
-          <FormField label="Confirm Passphrase" error={passphraseMismatch ? "Passphrases do not match" : undefined}>
+          <FormField label="Confirm passphrase" error={passphraseMismatch ? "Passphrases do not match" : undefined}>
             <TextInput
               type={showPassphrase ? "text" : "password"}
               value={confirmPassphrase}
@@ -206,15 +206,9 @@ export default function ExportDialog({ onClose }: Props) {
             />
           </FormField>
 
-          <p className="text-meta text-ink-faint">
-            Share this passphrase securely with anyone who needs to import this file. It cannot be recovered.
-          </p>
+          <Hint>Anyone who imports the file needs this passphrase, and it cannot be recovered.</Hint>
 
-          {error && (
-            <Callout tone="danger" icon="alertTriangle">
-              {error}
-            </Callout>
-          )}
+          {error && <Callout tone="danger">{error}</Callout>}
         </div>
       )}
 
@@ -223,7 +217,7 @@ export default function ExportDialog({ onClose }: Props) {
       {step === "complete" && resultCounts && (
         <div className="space-y-4">
           <ResultSummary
-            title="Export Complete"
+            title="Export complete"
             counts={[
               { value: resultCounts.folderCount, label: "Folders" },
               { value: resultCounts.entryCount, label: "Entries" },
@@ -231,9 +225,11 @@ export default function ExportDialog({ onClose }: Props) {
           />
 
           {outputPath && (
-            <p className="text-meta text-ink-faint break-all">
-              Saved to: {outputPath}
-            </p>
+            <FactList layout="above">
+              <Fact label="Saved to" mono>
+                {outputPath}
+              </Fact>
+            </FactList>
           )}
         </div>
       )}
@@ -274,6 +270,9 @@ function buildFolderTree(
   return build(null);
 }
 
+/** Beside the row, so a click on it folds and never ticks. A folder with nothing in it keeps its place free. */
+const ARROW_INSET_PX = 4;
+
 function FolderPickerNode({
   node,
   depth,
@@ -291,37 +290,22 @@ function FolderPickerNode({
 
   return (
     <div>
-      <div
-        className="flex h-row items-center gap-1.5 pr-2 hover:bg-hover cursor-pointer"
-        style={{ paddingLeft: `${depth * 16 + 8}px` }}
-        onClick={() => onToggle(node.id)}
-      >
+      <div className="flex items-center" style={{ paddingLeft: ARROW_INSET_PX + depth * TREE_INDENT_PX }}>
         {hasChildren ? (
           <IconButton
             size="sm"
             icon={expanded ? "chevronDown" : "chevronRight"}
             label={expanded ? "Collapse" : "Expand"}
-            onClick={(e) => {
-              e.stopPropagation();
-              setExpanded(!expanded);
-            }}
+            onClick={() => setExpanded(!expanded)}
           />
         ) : (
-          <span className="w-5 flex-shrink-0" />
+          <span className="size-6 shrink-0" />
         )}
-        <input
-          type="checkbox"
-          checked={isSelected}
-          onChange={() => onToggle(node.id)}
-          onClick={(e) => e.stopPropagation()}
-          className="accent-(--c-accent) flex-shrink-0"
-        />
-        {expanded && hasChildren ? (
-          <FolderOpenIcon size={16} className="text-ink-muted flex-shrink-0" />
-        ) : (
-          <FolderIcon size={16} className="text-ink-muted flex-shrink-0" />
-        )}
-        <span className="truncate">{node.name}</span>
+        <ListRow checked={isSelected} onCheckedChange={() => onToggle(node.id)} className="flex-1">
+          <span className="block truncate" onPointerEnter={titleWhenCut}>
+            {node.name}
+          </span>
+        </ListRow>
       </div>
       {expanded && hasChildren && (
         <div>

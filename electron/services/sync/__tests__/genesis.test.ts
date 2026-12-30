@@ -60,6 +60,7 @@ import {
   writeLegacyVault,
   type TempDir,
 } from './genesis-fixtures.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const implicit = makeImplicitProvider(K0.kSync);
 const E = TBL.entries;
@@ -236,7 +237,7 @@ describe('G1 genesisFromContent', () => {
     const g = runGenesis(snapshot({ entries }));
     const elapsed = performance.now() - t;
     expect(g.state.rows.size).toBe(5002);
-    expect(elapsed).toBeLessThan(3000);
+    expectWithinBudget(elapsed, 3000);
   });
 
   it('marks every content row materialized with its raw_hash', () => {

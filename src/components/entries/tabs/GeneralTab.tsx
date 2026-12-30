@@ -1,8 +1,9 @@
 import type { EntryType } from "../../../types/entry";
 import Field from "../Field";
-import { getEntryIcon, getEntryColor } from "../entryIcons";
+import EntryTypeChip from "../EntryTypeChip";
 import AppearancePickers from "../AppearancePickers";
-import { TextInput } from "../../ui";
+import { TextInput } from "@conduit/design-system";
+import { useFieldError } from "../useFieldError";
 
 interface GeneralTabProps {
   entryType: EntryType;
@@ -19,6 +20,8 @@ interface GeneralTabProps {
   setCustomIcon: (v: string | null) => void;
   customColor: string | null;
   setCustomColor: (v: string | null) => void;
+  /** A save was tried: required fields show their errors even if never visited. */
+  showErrors: boolean;
 }
 
 export default function GeneralTab({
@@ -36,26 +39,26 @@ export default function GeneralTab({
   setCustomIcon,
   customColor,
   setCustomColor,
+  showErrors,
 }: GeneralTabProps) {
+  const nameError = useFieldError(showErrors, !name.trim());
   const isConnection = entryType !== "credential" && entryType !== "document" && entryType !== "command";
-
-  const Icon = getEntryIcon(entryType, false, customIcon, credentialType);
-  const colorResult = getEntryColor(entryType, customColor, credentialType);
 
   return (
     <div className="space-y-4">
-      <Field label="Name" required>
+      <Field label="Name" required error={nameError.shown ? "Enter a name" : undefined}>
         <TextInput
           value={name}
           onChange={(e) => setName(e.target.value)}
+          onBlur={nameError.onBlur}
           placeholder={namePlaceholder(entryType, credentialType)}
           autoFocus
         />
       </Field>
 
       {isConnection && (
-        <div className="flex gap-2">
-          <Field label={entryType === "web" ? "URL" : "Host"} className="flex-1">
+        <div className="flex gap-3">
+          <Field label={entryType === "web" ? "URL" : "Host"} className="min-w-0 flex-1">
             <TextInput
               value={host}
               onChange={(e) => setHost(e.target.value)}
@@ -78,14 +81,11 @@ export default function GeneralTab({
 
       <Field label="Appearance" group>
         <AppearancePickers
-          Icon={Icon}
-          colorResult={colorResult}
+          preview={<EntryTypeChip entry={{ entry_type: entryType, credential_type: credentialType ?? null, icon: customIcon, color: customColor }} />}
           customIcon={customIcon}
           setCustomIcon={setCustomIcon}
           customColor={customColor}
           setCustomColor={setCustomColor}
-          iconLabels={["Default Icon", "Custom Icon"]}
-          colorLabels={["Default Color", "Custom Color"]}
         />
       </Field>
     </div>
@@ -93,8 +93,11 @@ export default function GeneralTab({
 }
 
 function namePlaceholder(entryType: EntryType, credentialType?: string | null): string {
-  if (credentialType === "rd_gateway") return "Office Gateway";
+  if (credentialType === "rd_gateway") return "Office gateway";
   if (entryType === "web") return "Google";
-  if (entryType === "document") return "Meeting Notes";
-  return "Production Server";
+  if (entryType === "document") return "Meeting notes";
+  if (entryType === "command") return "Restart service";
+  if (credentialType === "ssh_key") return "Deploy key";
+  if (entryType === "credential") return "Domain admin login";
+  return "Production server";
 }

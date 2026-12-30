@@ -1,0 +1,593 @@
+{
+ "about": "Approvals in the chat (docs/REMOTE_LINK.md, Questions in the transcript). rows: for the chat's saved events and a waiting question's toolCallId, the tool call row the question opens on (opens), or null for the card at the end of the chat. answers: for a folded row, the who-answered line, its tone (allowed, denied, stopped) and the second line (note) from a question_answered event's choice, note and by, or from question_taken_down (choice stopped). receipts: a question_receipt event's one line, head then the who-answered line from answers. phoneAnswers: the line as a paired phone shows it, given the host's name (hostName) and the phone's own link id (ownLinkId): an answer whose by.linkId is its own reads \"You ... here\", one given at the computer (window or notice) names the computer, the rest read as in answers.",
+ "rows": [
+  {
+   "about": "The row with the question's toolCallId is in the chat: the question opens on it.",
+   "events": [
+    {
+     "type": "user_message",
+     "text": "tidy the vault",
+     "id": "u1"
+    },
+    {
+     "type": "tool_call",
+     "id": "toolu_1",
+     "name": "mcp__conduit__entry_info",
+     "input": {}
+    },
+    {
+     "type": "tool_call",
+     "id": "toolu_2",
+     "name": "mcp__conduit__credential_delete",
+     "input": {}
+    }
+   ],
+   "question": {
+    "toolCallId": "toolu_2"
+   },
+   "opens": "toolu_2"
+  },
+  {
+   "about": "No toolCallId (a reveal, a secret typed elsewhere, a Codex question no call matched, an older host): the card at the end of the chat.",
+   "events": [
+    {
+     "type": "user_message",
+     "text": "tidy the vault",
+     "id": "u1"
+    },
+    {
+     "type": "tool_call",
+     "id": "toolu_1",
+     "name": "mcp__conduit__credential_reveal",
+     "input": {}
+    }
+   ],
+   "question": {
+    "toolCallId": null
+   },
+   "opens": null
+  },
+  {
+   "about": "The row has not arrived yet: the card shows until it does, then the question moves onto the row.",
+   "events": [
+    {
+     "type": "user_message",
+     "text": "tidy the vault",
+     "id": "u1"
+    }
+   ],
+   "question": {
+    "toolCallId": "toolu_1"
+   },
+   "opens": null
+  },
+  {
+   "about": "A question asked again after a restart names the call it first asked about; it opens on that row, though the row shows the earlier question went away.",
+   "events": [
+    {
+     "type": "user_message",
+     "text": "tidy the vault",
+     "id": "u1"
+    },
+    {
+     "type": "tool_call",
+     "id": "toolu_1",
+     "name": "mcp__conduit__entry_update_notes",
+     "input": {}
+    },
+    {
+     "type": "question_taken_down",
+     "id": "toolu_1",
+     "reason": "process_ended"
+    }
+   ],
+   "question": {
+    "toolCallId": "toolu_1"
+   },
+   "opens": "toolu_1"
+  },
+  {
+   "about": "A row inside a hidden part (behind a rewind marker) is not shown: the card.",
+   "events": [
+    {
+     "type": "user_message",
+     "text": "tidy the vault",
+     "id": "u1"
+    },
+    {
+     "type": "tool_call",
+     "id": "toolu_1",
+     "name": "mcp__conduit__entry_info",
+     "input": {}
+    },
+    {
+     "type": "turn_ended",
+     "outcome": "done"
+    },
+    {
+     "type": "rewound",
+     "id": "p1",
+     "messageId": "u1",
+     "at": 1
+    }
+   ],
+   "question": {
+    "toolCallId": "toolu_1"
+   },
+   "opens": null
+  }
+ ],
+ "answers": [
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "You allowed it here",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "asset_in_chat",
+    "note": null,
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "You allowed this asset for the chat here",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": null,
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "You denied it here",
+   "tone": "denied",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "Keep it until the new admin account works.",
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "You denied it here",
+   "tone": "denied",
+   "note": "Your note: Keep it until the new admin account works."
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "notice",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "You allowed it here",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": true
+    }
+   },
+   "line": "Allowed on iPhone with Face ID, Touch ID or the passcode",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": false
+    }
+   },
+   "line": "Allowed on iPhone",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "asset_in_chat",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": false
+    }
+   },
+   "line": "Allowed this asset for the chat on iPhone",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "Keep it until the new admin account works.",
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": false
+    }
+   },
+   "line": "Denied on iPhone",
+   "tone": "denied",
+   "note": "Your note: Keep it until the new admin account works."
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "  ",
+    "by": {
+     "via": "phone",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "Denied on a paired phone",
+   "tone": "denied",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "The vault locked.",
+    "by": {
+     "via": "conduit",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "Conduit stopped waiting",
+   "tone": "stopped",
+   "note": "The vault locked."
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": null,
+    "by": {
+     "via": "conduit",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "line": "Conduit stopped waiting",
+   "tone": "stopped",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "stopped",
+    "note": null,
+    "by": null
+   },
+   "line": "Conduit stopped waiting",
+   "tone": "stopped",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": null
+   },
+   "line": "You allowed it",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "not on prod",
+    "by": null
+   },
+   "line": "You denied it",
+   "tone": "denied",
+   "note": "Your note: not on prod"
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": true,
+     "linkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c"
+    }
+   },
+   "line": "Allowed on iPhone with Face ID, Touch ID or the passcode",
+   "tone": "allowed",
+   "note": null
+  }
+ ],
+ "receipts": [
+  {
+   "title": "Run a command on svr-home-apps-1?",
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "head": "Allowed once: Run a command on svr-home-apps-1"
+  },
+  {
+   "title": "Show a secret to an agent?",
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": true
+    }
+   },
+   "head": "Allowed once: Show a secret to an agent"
+  },
+  {
+   "title": "Type a secret outside its asset?",
+   "outcome": {
+    "choice": "asset_in_chat",
+    "note": null,
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "head": "Allowed for this asset: Type a secret outside its asset"
+  },
+  {
+   "title": "Show a secret to an agent?",
+   "outcome": {
+    "choice": "deny",
+    "note": "no",
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": false
+    }
+   },
+   "head": "Denied: Show a secret to an agent"
+  },
+  {
+   "title": "Show a secret to an agent?",
+   "outcome": {
+    "choice": "deny",
+    "note": "The vault locked.",
+    "by": {
+     "via": "conduit",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "head": "Not answered: Show a secret to an agent"
+  }
+ ],
+ "phoneAnswers": [
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": true,
+     "linkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c"
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "You allowed it here",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": false,
+     "linkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c"
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "You allowed it here",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "asset_in_chat",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": false,
+     "linkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c"
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "You allowed this asset for the chat here",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "Keep it.",
+    "by": {
+     "via": "phone",
+     "phone": "iPhone",
+     "verified": false,
+     "linkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c"
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "You denied it here",
+   "tone": "denied",
+   "note": "Your note: Keep it."
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPad",
+     "verified": true,
+     "linkId": "0b4c1f0e-5d1a-4c7e-9a2b-3f6e8d7c1a20"
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "Allowed on iPad with Face ID, Touch ID or the passcode",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": null,
+    "by": {
+     "via": "phone",
+     "phone": "iPad",
+     "verified": false
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "Denied on iPad",
+   "tone": "denied",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "Allowed on Studio Mac",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "asset_in_chat",
+    "note": null,
+    "by": {
+     "via": "notice",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "Allowed this asset for the chat on Studio Mac",
+   "tone": "allowed",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "not on prod",
+    "by": {
+     "via": "window",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "Denied on Studio Mac",
+   "tone": "denied",
+   "note": "Your note: not on prod"
+  },
+  {
+   "outcome": {
+    "choice": "deny",
+    "note": "The vault locked.",
+    "by": {
+     "via": "conduit",
+     "phone": null,
+     "verified": false
+    }
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "Conduit stopped waiting",
+   "tone": "stopped",
+   "note": "The vault locked."
+  },
+  {
+   "outcome": {
+    "choice": "stopped",
+    "note": null,
+    "by": null
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "Conduit stopped waiting",
+   "tone": "stopped",
+   "note": null
+  },
+  {
+   "outcome": {
+    "choice": "once",
+    "note": null,
+    "by": null
+   },
+   "hostName": "Studio Mac",
+   "ownLinkId": "82da6d77-680c-573a-b61a-43a3d5e9c88c",
+   "line": "You allowed it",
+   "tone": "allowed",
+   "note": null
+  }
+ ]
+}

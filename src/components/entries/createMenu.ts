@@ -27,7 +27,7 @@ const entryItemId = (option: TypeOption) =>
 
 const ALL_OPTIONS: readonly TypeOption[] = ENTRY_TYPE_CATEGORIES.flatMap((c) => c.items);
 
-const NEW_FOLDER_ITEM: PopupMenuItem = { id: NEW_FOLDER_ID, label: "New Folder", icon: "folderPlus" };
+const NEW_FOLDER_ITEM: PopupMenuItem = { id: NEW_FOLDER_ID, label: "New folder", icon: "folderPlus" };
 
 export const newFolderItem = (): PopupMenuItem => ({ ...NEW_FOLDER_ITEM });
 
@@ -42,10 +42,10 @@ function entryTypeItems(): PopupMenuItem[] {
 }
 
 export function newEntrySubmenu(): PopupMenuItem {
-  return { id: "new_entry", label: "New Entry", icon: "plus", children: entryTypeItems() };
+  return { id: "new_entry", label: "New entry", icon: "plus", children: entryTypeItems() };
 }
 
-/** The entry types plus New Folder, for creating next to an entry. */
+/** The entry types plus New folder, for creating next to an entry. */
 export function newHereSubmenu(label: string): PopupMenuItem {
   return { id: "new_here", label, icon: "plus", children: [...entryTypeItems(), SEPARATOR("sep_here_folder"), NEW_FOLDER_ITEM] };
 }
@@ -60,7 +60,7 @@ export function headerCreateMenu(): PopupMenuItem[] {
   return [
     ...entryTypeItems(),
     SEPARATOR("sep_header_more"),
-    { id: PICK_TYPE_ID, label: "Choose Type…", icon: "plus" },
+    { id: PICK_TYPE_ID, label: "Choose type…", icon: "plus" },
     NEW_FOLDER_ITEM,
   ];
 }

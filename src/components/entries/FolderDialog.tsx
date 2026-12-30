@@ -3,7 +3,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
 import { getEntryIcon, getEntryColor } from "./entryIcons";
-import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, TextInput } from "../ui";
+import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, TextInput } from "@conduit/design-system";
 import AppearancePickers from "./AppearancePickers";
 import Field from "./Field";
 import { VaultContextStrip, ViewOnlyNotice } from "./VaultContextStrip";
@@ -61,7 +61,7 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
   const FolderIcon = getEntryIcon("folder", false, customIcon);
   const colorResult = getEntryColor("folder", customColor);
 
-  const title = isEditing ? "Edit Folder" : "New Folder";
+  const title = isEditing ? "Edit folder" : "New folder";
 
   return (
     <Dialog
@@ -71,38 +71,33 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
       width={384}
       closeOnEscape={false}
       layout="custom"
+      description={<VaultContextStrip />}
       onSubmit={() => void handleSubmit()}
     >
-      <DialogHeader
-        title={
-          <span className="flex items-center gap-2">
-            <FolderIcon size={20} className={colorResult.className} style={colorResult.style} />
-            {title}
-          </span>
-        }
-      />
-      <VaultContextStrip />
+      <DialogHeader />
       {isViewerInTeamVault && <ViewOnlyNotice />}
 
-      <DialogBody className="py-4">
-        <Field label="Folder Name">
-          <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="My Servers" autoFocus />
-        </Field>
-        <Field label="Appearance" group>
-          <AppearancePickers
-            Icon={FolderIcon}
-            colorResult={colorResult}
-            customIcon={customIcon}
-            setCustomIcon={setCustomIcon}
-            customColor={customColor}
-            setCustomColor={setCustomColor}
-            iconLabels={["Default", "Custom"]}
-            colorLabels={["Default", "Custom"]}
-          />
-        </Field>
-      </DialogBody>
+      <div className="mt-1 flex min-h-0 flex-1 flex-col border-y border-hairline">
+        <DialogBody divided>
+          <div className="space-y-4">
+            <Field label="Folder name">
+              <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Production servers" autoFocus />
+            </Field>
+            <Field label="Appearance" group>
+              <AppearancePickers
+                // A folder has no chip, here as in the tree.
+                preview={<FolderIcon size={16} className={colorResult.className} style={colorResult.style} />}
+                customIcon={customIcon}
+                setCustomIcon={setCustomIcon}
+                customColor={customColor}
+                setCustomColor={setCustomColor}
+              />
+            </Field>
+          </div>
+        </DialogBody>
+      </div>
 
-      <DialogFooter>
+      <DialogFooter divided>
         <Button onClick={onClose}>Cancel</Button>
         <Button
           type="submit"

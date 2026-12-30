@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stackDir } from '../../scripts/setup-local.ts';
 import bcrypt from 'bcryptjs';
-import { Client, Users } from 'node-appwrite';
+import { AppwriteException, Client, Teams, Users } from 'node-appwrite';
 import { ConduitDb } from '../../src/client/index.ts';
 import { directFiles, functionTransport } from '../../src/client/appwrite-transport.ts';
 
@@ -58,6 +58,52 @@ export async function makeUser(label: string, tier: 'free' | 'pro' | 'team' = 'f
     if (error) throw new Error(error.message);
   }
   return { id, email, password, session: session.secret, db: new ConduitDb(functionTransport(client), directFiles(client)), client };
+}
+
+const madeTeams: string[] = [];
+const madeVaultKeys: string[] = [];
+
+/** A new ID for a team, which goes with its vaults when the file is done, passed or failed. */
+export function teamToRemove(): string {
+  const id = randomUUID();
+  madeTeams.push(id);
+  return id;
+}
+
+/** The same for a personal vault, whose owner row outlives the account. */
+export function vaultKeyToRemove(): string {
+  const key = randomUUID();
+  madeVaultKeys.push(key);
+  return key;
+}
+
+const must = ({ error }: { error: { message: string } | null }): void => {
+  if (error) throw new Error(error.message);
+};
+
+async function removeTeam(id: string): Promise<void> {
+  const svc = service();
+  const teams = new Teams(adminClient());
+  const vaults = await svc.from<{ id: string }[]>('team_vaults').select('id').eq('team_id', id);
+  must(vaults);
+  // One by one, because one transaction does not hold a team with many vaults.
+  for (const vault of vaults.data ?? []) {
+    must(await svc.from('team_vaults').delete().eq('id', vault.id));
+    await teams.delete({ teamId: vault.id }).catch((e: unknown) => {
+      if (!(e instanceof AppwriteException && e.code === 404)) throw e;
+    });
+  }
+  must(await svc.from('teams').delete().eq('id', id));
+}
+
+export async function cleanup(): Promise<void> {
+  try {
+    for (const id of madeTeams.splice(0)) await removeTeam(id);
+  } finally {
+    await cleanupUsers();
+    const keys = madeVaultKeys.splice(0);
+    if (keys.length) must(await service().from('personal_vault_owners').delete().in('vault_key', keys));
+  }
 }
 
 export async function cleanupUsers(): Promise<void> {

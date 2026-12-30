@@ -104,7 +104,6 @@ import {
   RocketIcon,
   ServerAltIcon,
   ServerIcon,
-  ShieldLockIcon,
   StarIcon,
   TagIcon,
   TerminalAltIcon,
@@ -115,7 +114,9 @@ import {
   type IconComponent,
   type IconProps,
   type SemanticIconName,
-} from "../../lib/icons";
+  ArchiveIcon,
+  BookmarkIcon,
+} from "@conduit/design-system/icons";
 
 export interface IconCategory {
   label: string;
@@ -246,9 +247,10 @@ export const ICON_MAP = new Map<string, TablerIcon>(
 );
 
 /**
- * Stored names whose glyph the Tabler pack itself maps from a semantic name (spec 5.11). These draw
+ * Stored names whose glyph the Tabler pack itself maps from a semantic name. These draw
  * through the active icon pack; the other curated names keep their Tabler glyph in every pack. The
- * stored names never change, so older builds and other devices read the same vault data.
+ * stored names never change, so older builds and other devices read the same vault data. IconShieldLock
+ * stays Tabler: `shieldLock` is the vault mark, which a pack may draw as a safe.
  */
 export const CUSTOM_ICON_TWINS: Readonly<Record<string, SemanticIconName>> = Object.freeze({
   IconTerminal2: "terminal",
@@ -263,7 +265,6 @@ export const CUSTOM_ICON_TWINS: Readonly<Record<string, SemanticIconName>> = Obj
   IconNetwork: "network",
   IconKey: "key",
   IconLock: "lock",
-  IconShieldLock: "shieldLock",
   IconFingerprint: "fingerprint",
   IconCode: "code",
   IconBug: "bug",
@@ -281,6 +282,8 @@ export const CUSTOM_ICON_TWINS: Readonly<Record<string, SemanticIconName>> = Obj
   IconRocket: "rocket",
   IconCrown: "crown",
   IconPlayerPlay: "playerPlay",
+  IconArchive: "archive",
+  IconBookmark: "bookmark",
 });
 
 const THEMED_TWINS: Readonly<Partial<Record<SemanticIconName, IconComponent>>> = {
@@ -296,7 +299,6 @@ const THEMED_TWINS: Readonly<Partial<Record<SemanticIconName, IconComponent>>> =
   network: NetworkIcon,
   key: KeyIcon,
   lock: LockIcon,
-  shieldLock: ShieldLockIcon,
   fingerprint: FingerprintIcon,
   code: CodeIcon,
   bug: BugIcon,
@@ -314,11 +316,16 @@ const THEMED_TWINS: Readonly<Partial<Record<SemanticIconName, IconComponent>>> =
   rocket: RocketIcon,
   crown: CrownIcon,
   playerPlay: PlayerPlayIcon,
+  archive: ArchiveIcon,
+  bookmark: BookmarkIcon,
 };
+
+/** As thin as the drawings of the Tabler pack; Tabler's own default is a third heavier. */
+const CURATED_STROKE = 1.5;
 
 /** A Tabler glyph behind the IconProps API; `compact` is a pack option a raw SVG must not receive. */
 function asIconComponent(Tabler: TablerIcon): IconComponent {
-  const Adapted = memo(function CuratedTablerIcon({ size, className, style, stroke, title }: IconProps) {
+  const Adapted = memo(function CuratedTablerIcon({ size, className, style, stroke = CURATED_STROKE, title }: IconProps) {
     return createElement(Tabler, { size, className, style, stroke, title });
   });
   Adapted.displayName = `Curated(${Tabler.displayName ?? "icon"})`;

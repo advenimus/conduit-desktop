@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { isEntryTierLocked, tierLockedEntryIds, type TierEntry, type TierLockState } from '../tier-lock.js';
+import { isEntryTierLockedIn, tierLockedEntryIds, type TierEntry, type TierLockState } from '../tier-lock.js';
 
 const entries: TierEntry[] = [
   { id: 'new-ssh', entry_type: 'ssh', created_at: '2026-03-01T00:00:00Z' },
@@ -10,17 +10,22 @@ const entries: TierEntry[] = [
   { id: 'mid-web', entry_type: 'web', created_at: '2026-02-01T00:00:00Z' },
 ];
 
-function state(opts: { team?: boolean; authMode?: string; limit?: unknown; profile?: boolean } = {}): TierLockState {
+function state(opts: { authMode?: string; limit?: unknown; profile?: boolean } = {}): TierLockState {
   return {
-    teamVaultManager: { getActiveVaultId: () => (opts.team ? 'team-1' : null) },
     authService: {
       getAuthState: () => ({
         authMode: opts.authMode ?? 'authenticated',
         profile: opts.profile === false ? null : { tier: { features: { max_connections: opts.limit } } },
       }),
     },
-    getActiveVault: () => ({ listEntries: () => entries }),
   };
+}
+
+const personal = { kind: 'personal' as const, vault: { listEntries: () => entries } };
+const team = { kind: 'team' as const, vault: { listEntries: () => entries } };
+
+function isEntryTierLocked(s: TierLockState, entryId: string, target: typeof personal | typeof team = personal): boolean {
+  return isEntryTierLockedIn(s, target, entryId);
 }
 
 describe('tierLockedEntryIds', () => {
@@ -31,7 +36,7 @@ describe('tierLockedEntryIds', () => {
   });
 });
 
-describe('isEntryTierLocked', () => {
+describe('the plan lock of an entry in a named vault', () => {
   it('locks entries past the plan limit', () => {
     expect(isEntryTierLocked(state({ limit: 2 }), 'new-ssh')).toBe(true);
     expect(isEntryTierLocked(state({ limit: 2 }), 'old-rdp')).toBe(false);
@@ -39,7 +44,7 @@ describe('isEntryTierLocked', () => {
   });
 
   it('fails open for team vaults, local mode, no profile, unlimited and a missing limit', () => {
-    expect(isEntryTierLocked(state({ limit: 1, team: true }), 'new-ssh')).toBe(false);
+    expect(isEntryTierLocked(state({ limit: 1 }), 'new-ssh', team)).toBe(false);
     expect(isEntryTierLocked(state({ limit: 1, authMode: 'local' }), 'new-ssh')).toBe(false);
     expect(isEntryTierLocked(state({ limit: 1, profile: false }), 'new-ssh')).toBe(false);
     expect(isEntryTierLocked(state({ limit: -1 }), 'new-ssh')).toBe(false);

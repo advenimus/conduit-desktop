@@ -2,12 +2,13 @@ import { useRef, useState } from "react";
 import type { KbKind } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
 import MarkdownRenderer from "../markdown/MarkdownRenderer";
-import { Button, IconSlot, Menu, MenuItem, Popover } from "../ui";
+import { Button, EmptyState, IconSlot, Menu, MenuItem, Popover, TrayCard } from "@conduit/design-system";
 import ArticleRow from "./ArticleRow";
 import NewArticleDialog from "./NewArticleDialog";
-import { contentOf, KIND_META, NEW_ARTICLE_KINDS, openArticle } from "./kbUi";
+import { contentOf, KIND_META, NEW_ARTICLE_KINDS, openArticle, withoutRepeatedTitle } from "./kbUi";
 import { useKnowledge } from "./useKnowledge";
 import { entryInfoSessionId, folderViewSessionId } from "../../lib/dashboardSessions";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 type PanelTarget = { entryId: string } | { folderId: string };
 
@@ -19,7 +20,10 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
   const host = "entryId" in target ? entryInfoSessionId(target.entryId) : folderViewSessionId(target.folderId);
   const items = useKnowledge(kbTarget);
   const folders = useEntryStore((s) => s.folders);
-  const ownGroup = "entryId" in target ? "asset" : "folder";
+  const pageName = useEntryStore((s) =>
+    "entryId" in target ? s.entries.find((e) => e.id === target.entryId)?.name : s.folders.find((f) => f.id === target.folderId)?.name,
+  );
+  const ownGroup = "folderId" in target ? "folder" : "asset";
   const ownFolderId = "folderId" in target ? target.folderId : null;
   const own = items.filter((i) => i.group === ownGroup && (ownGroup === "asset" || i.folder_id === ownFolderId));
   const inherited = items.filter((i) => !own.includes(i));
@@ -35,8 +39,8 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
 
   return (
     <div data-cv-knowledge-panel="">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-label text-ink-faint">
+      <div className="flex items-center justify-between gap-3">
+        <span className={own.length === 0 ? "text-body text-ink-muted" : "text-meta text-ink-muted tabular-nums"}>
           {own.length === 0 ? "No articles yet" : `${own.length} ${own.length === 1 ? "article" : "articles"}`}
         </span>
         <span ref={addRef}>
@@ -56,41 +60,36 @@ export default function KnowledgePanel({ target }: { target: PanelTarget }) {
       </div>
 
       {overview && (
-        <div className="mb-3 rounded border border-card-border bg-well px-3 py-2">
-          <button type="button" className="mb-1 flex items-center gap-1.5 text-label text-ink-muted hover:text-ink" onClick={() => openArticle(overview.entry.id, host)}>
-            <IconSlot icon="pinFilled" size={12} />
-            {overview.entry.name}
-          </button>
-          <MarkdownRenderer content={contentOf(overview.entry).slice(0, OVERVIEW_PREVIEW_CHARS)} />
+        <div className="mt-3" data-cv-kb-overview="">
+          {/* The name starts over the text, less the button's own 8px and its line. */}
+          <Button variant="ghost" size="sm" className="mb-1 -ml-2.25 max-w-full" onClick={() => void openArticle(overview.entry.id, host)}>
+            <span className="truncate" onPointerEnter={titleWhenCut}>
+              {overview.entry.name}
+            </span>
+            <IconSlot icon="pinFilled" size={12} className="shrink-0 text-ink-muted" />
+          </Button>
+          <MarkdownRenderer
+            content={withoutRepeatedTitle(contentOf(overview.entry), [overview.entry.name, ...(pageName ? [pageName] : [])]).slice(0, OVERVIEW_PREVIEW_CHARS)}
+          />
         </div>
       )}
 
       {byKind.map(({ kind, list }) => (
-        <section key={kind} className="mb-2">
-          <h4 className="px-2 text-meta font-semibold uppercase tracking-wide text-ink-faint">{KIND_META[kind].plural}</h4>
+        <TrayCard key={kind} title={KIND_META[kind].plural} className="mt-4">
           {list.map((i) => (
             <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} />
           ))}
-        </section>
+        </TrayCard>
       ))}
 
-      {own.length === 0 && !overview && (
-        <p className="px-2 py-3 text-body text-ink-muted">
-          Agents add what they learn here as they work. You can also start with an overview.
-        </p>
-      )}
+      {own.length === 0 && !overview && <EmptyState compact flush title="Agents add what they learn here as they work" />}
 
       {inherited.length > 0 && (
-        <section className="mt-3 border-t border-divider pt-2">
-          <button type="button" className="flex w-full items-center gap-1 px-2 text-meta font-semibold uppercase tracking-wide text-ink-faint" onClick={() => setShowInherited((v) => !v)}>
-            <IconSlot icon={showInherited ? "chevronDown" : "chevronRight"} size={12} />
-            Also applies ({inherited.length})
-          </button>
-          {showInherited &&
-            inherited.map((i) => (
-              <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} context={i.group === "folder" ? folderName(i.folder_id) : "Vault"} />
-            ))}
-        </section>
+        <TrayCard className="mt-4" title="Also applies" meta={inherited.length} collapsible open={showInherited} onOpenChange={setShowInherited}>
+          {inherited.map((i) => (
+            <ArticleRow key={i.entry.id} entry={i.entry} kb={i.kb} host={host} context={i.group === "folder" ? folderName(i.folder_id) : "Vault"} />
+          ))}
+        </TrayCard>
       )}
 
       {newKind && (

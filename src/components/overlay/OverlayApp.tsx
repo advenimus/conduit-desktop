@@ -1,12 +1,16 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import OverlayToast from "./OverlayToast";
 import OverlayUpdateNotification from "./OverlayUpdateNotification";
+import { useStackSlide } from "./useStackSlide";
 import type { OverlayState } from "../../types/toast";
-import { applyAppearanceAttributes, readStoredAppearance, resolveMode, systemPrefersDark } from "../../lib/appearance/dom";
+import { applyAppearanceAttributes } from "@conduit/design-system";
+import { readStoredAppearance, resolveMode, systemPrefersDark } from "../../lib/appearance/dom";
 
 export default function OverlayApp() {
   const [state, setState] = useState<OverlayState>({ toasts: [], update: null });
   const isOverToast = useRef(false);
+  const stackRef = useRef<HTMLDivElement>(null);
+  useStackSlide(stackRef);
 
   // Listen for state pushes from the main renderer
   useEffect(() => {
@@ -75,21 +79,25 @@ export default function OverlayApp() {
   if (!hasContent) return null;
 
   return (
-    <div className="flex flex-col justify-end items-stretch gap-2 w-full h-screen p-4">
-      {state.update && (
-        <OverlayUpdateNotification
-          update={state.update}
-          onAction={handleUpdateAction}
-        />
-      )}
-      {state.toasts.map((t) => (
-        <OverlayToast
-          key={t.id}
-          toast={t}
-          onDismiss={handleDismiss}
-          onAction={handleAction}
-        />
-      ))}
+    // Reversed, so a stack that is too tall for the window shows its newest message and scrolls to the older ones.
+    <div className="flex h-screen w-full flex-col-reverse overflow-x-hidden overflow-y-auto [scrollbar-width:none]">
+      {/* Room for the shadow of a message: 12px beside it and 20px under it. OverlayManager counts with it. */}
+      <div ref={stackRef} className="relative flex flex-col gap-2 px-3 pt-3 pb-5">
+        {state.update && (
+          <OverlayUpdateNotification
+            update={state.update}
+            onAction={handleUpdateAction}
+          />
+        )}
+        {state.toasts.map((t) => (
+          <OverlayToast
+            key={t.id}
+            toast={t}
+            onDismiss={handleDismiss}
+            onAction={handleAction}
+          />
+        ))}
+      </div>
     </div>
   );
 }

@@ -27,53 +27,53 @@ function vaultLike(bytes: number): Buffer {
 }
 
 describe('cloud blob 0x01', () => {
-  it('stays 0x01 while it fits the bucket and round-trips', () => {
+  it('stays 0x01 while it fits the bucket and round-trips', async () => {
     const raw = vaultLike(64 * 1024);
-    const blob = packVaultForCloud(raw, PASSWORD);
+    const blob = await packVaultForCloud(raw, PASSWORD);
     expect(blob[0]).toBe(CLOUD_BLOB_V1);
     expect(blob.length).toBe(raw.length + CLOUD_BLOB_OVERHEAD);
-    expect(decryptFromCloud(blob, PASSWORD).equals(raw)).toBe(true);
+    expect((await decryptFromCloud(blob, PASSWORD)).equals(raw)).toBe(true);
   });
 
-  it('keeps the old encryptForCloud format', () => {
+  it('keeps the old encryptForCloud format', async () => {
     const raw = Buffer.from('SQLite format 3\0');
-    const blob = encryptForCloud(raw, PASSWORD);
+    const blob = await encryptForCloud(raw, PASSWORD);
     expect(blob[0]).toBe(CLOUD_BLOB_V1);
     expect(isCloudVaultBlob(blob)).toBe(true);
-    expect(decryptFromCloud(blob, PASSWORD).equals(raw)).toBe(true);
+    expect((await decryptFromCloud(blob, PASSWORD)).equals(raw)).toBe(true);
   });
 
-  it('rejects a wrong password', () => {
-    const blob = encryptForCloud(Buffer.from('vault'), PASSWORD);
-    expect(() => decryptFromCloud(blob, 'wrong')).toThrow(/Invalid master password/);
+  it('rejects a wrong password', async () => {
+    const blob = await encryptForCloud(Buffer.from('vault'), PASSWORD);
+    await expect(decryptFromCloud(blob, 'wrong')).rejects.toThrow(/Invalid master password/);
   });
 });
 
 describe('cloud blob 0x02 (spec 3.7)', () => {
-  it('deflates a vault that would not fit as 0x01, and restores it', () => {
+  it('deflates a vault that would not fit as 0x01, and restores it', async () => {
     const raw = vaultLike(MAX_CLOUD_BLOB_BYTES - CLOUD_BLOB_OVERHEAD + 1);
-    const blob = packVaultForCloud(raw, PASSWORD);
+    const blob = await packVaultForCloud(raw, PASSWORD);
     expect(blob[0]).toBe(CLOUD_BLOB_V2_DEFLATE);
     expect(blob.length).toBeLessThan(raw.length);
     expect(isCloudVaultBlob(blob)).toBe(true);
-    expect(decryptFromCloud(blob, PASSWORD).equals(raw)).toBe(true);
+    expect((await decryptFromCloud(blob, PASSWORD)).equals(raw)).toBe(true);
   });
 
-  it('refuses a vault too large even when compressed', () => {
+  it('refuses a vault too large even when compressed', async () => {
     const raw = crypto.randomBytes(MAX_CLOUD_BLOB_BYTES + 1024);
-    expect(() => packVaultForCloud(raw, PASSWORD)).toThrow(CLOUD_BACKUP_TOO_LARGE_MESSAGE);
+    await expect(packVaultForCloud(raw, PASSWORD)).rejects.toThrow(CLOUD_BACKUP_TOO_LARGE_MESSAGE);
   });
 
-  it('reports a damaged compressed payload', () => {
+  it('reports a damaged compressed payload', async () => {
     const notDeflate = Buffer.from('this is not raw deflate data at all, just text');
-    const blob = encryptForCloud(notDeflate, PASSWORD);
+    const blob = await encryptForCloud(notDeflate, PASSWORD);
     blob[0] = CLOUD_BLOB_V2_DEFLATE;
-    expect(() => decryptFromCloud(blob, PASSWORD)).toThrow(CLOUD_BACKUP_DAMAGED_MESSAGE);
+    await expect(decryptFromCloud(blob, PASSWORD)).rejects.toThrow(CLOUD_BACKUP_DAMAGED_MESSAGE);
   });
 
-  it('encrypts raw DEFLATE (RFC 1951, no zlib header) inside the usual envelope', () => {
+  it('encrypts raw DEFLATE (RFC 1951, no zlib header) inside the usual envelope', async () => {
     const raw = vaultLike(MAX_CLOUD_BLOB_BYTES);
-    const blob = packVaultForCloud(raw, PASSWORD);
+    const blob = await packVaultForCloud(raw, PASSWORD);
     const salt = blob.subarray(1, 33);
     const nonce = blob.subarray(33, 45);
     const key = crypto.pbkdf2Sync(PASSWORD, Buffer.concat([salt, Buffer.from('conduit-cloud-v1')]), 600_000, 32, 'sha256');
@@ -84,10 +84,10 @@ describe('cloud blob 0x02 (spec 3.7)', () => {
     expect(zlib.inflateRawSync(plain).equals(raw)).toBe(true);
   });
 
-  it('rejects unknown versions', () => {
-    const blob = encryptForCloud(Buffer.from('vault'), PASSWORD);
+  it('rejects unknown versions', async () => {
+    const blob = await encryptForCloud(Buffer.from('vault'), PASSWORD);
     blob[0] = 0x03;
     expect(isCloudVaultBlob(blob)).toBe(false);
-    expect(() => decryptFromCloud(blob, PASSWORD)).toThrow(/Unsupported cloud vault version/);
+    await expect(decryptFromCloud(blob, PASSWORD)).rejects.toThrow(/Unsupported cloud vault version/);
   });
 });

@@ -1,44 +1,23 @@
-import type { IconComponent } from "../../lib/icons";
 import {
   TerminalIcon,
   DesktopIcon,
   ServerAltIcon,
   GlobeIcon,
   KeyIcon,
+  FingerprintIcon,
   FileTextIcon,
   PlayerPlayIcon,
   FolderIcon,
   FolderOpenIcon,
   NetworkIcon,
-} from "../../lib/icons";
+  type IconComponent,
+} from "@conduit/design-system/icons";
 import type { EntryType } from "../../types/entry";
-import { isRdGateway, RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
+import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import { resolveIcon } from "./iconRegistry";
 
-/** What the UI shows an entry as: its type, except that an RD Gateway (a credential underneath) is its own kind. */
-export type EntryKind = EntryType | "rd_gateway";
-
-export function entryKindOf(entry: { entry_type: EntryType; credential_type?: string | null }): EntryKind {
-  return isRdGateway(entry) ? "rd_gateway" : entry.entry_type;
-}
-
-export const ENTRY_KIND_LABELS: Readonly<Record<EntryKind, string>> = {
-  ssh: "SSH",
-  rdp: "RDP",
-  vnc: "VNC",
-  web: "Web",
-  command: "Command",
-  document: "Document",
-  credential: "Credential",
-  rd_gateway: "RD Gateway",
-};
-
-export function entryTypeLabel(entry: { entry_type: EntryType; credential_type?: string | null }): string {
-  return ENTRY_KIND_LABELS[entryKindOf(entry)];
-}
-
 export function getEntryIcon(
-  entryType: EntryKind | "folder",
+  entryType: EntryType | "folder",
   isOpen?: boolean,
   customIcon?: string | null,
   credentialType?: string | null,
@@ -48,10 +27,9 @@ export function getEntryIcon(
     if (resolved) return resolved;
   }
   if (entryType === "credential" && credentialType === RD_GATEWAY_CREDENTIAL_TYPE) return NetworkIcon;
+  if (entryType === "credential" && credentialType === "ssh_key") return FingerprintIcon;
 
   switch (entryType) {
-    case "rd_gateway":
-      return NetworkIcon;
     case "ssh":
       return TerminalIcon;
     case "rdp":
@@ -79,7 +57,7 @@ export interface EntryColorResult {
 }
 
 export function getEntryColor(
-  entryType: EntryKind | "folder",
+  entryType: EntryType | "folder",
   customColor?: string | null,
   credentialType?: string | null,
 ): EntryColorResult {
@@ -87,10 +65,9 @@ export function getEntryColor(
     return { style: { color: customColor } };
   }
   if (entryType === "credential" && credentialType === RD_GATEWAY_CREDENTIAL_TYPE) return { className: "text-entry-rdp" };
+  if (entryType === "credential" && credentialType === "ssh_key") return { className: "text-entry-sshkey" };
 
   switch (entryType) {
-    case "rd_gateway":
-      return { className: "text-entry-rdp" };
     case "ssh":
       return { className: "text-entry-ssh" };
     case "rdp":

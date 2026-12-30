@@ -2,23 +2,24 @@ import { useEffect, useState } from "react";
 import { listen } from "../../../../lib/electron";
 import { useVaultStore } from "../../../../stores/vaultStore";
 import type { LocalBackupState } from "../../../../stores/vaultStore";
-import { FloppyIcon, FolderIcon, TrashIcon } from "../../../../lib/icons";
+import { TrashIcon } from "@conduit/design-system/icons";
 import { toast } from "../../../common/Toast";
-import { Button, IconButton, TextInput } from "../../../ui";
+import { Button, IconButton, SettingsRow, Switch, TextInput } from "@conduit/design-system";
 import { formatFileSize } from "../../SettingsHelpers";
-import { HINT, SECTION_LABEL } from "../../settings-styles";
-import { BackupToggleRow } from "./BackupToggleRow";
 import { errorText } from "../../../../lib/errorText";
+import { formatDateTime } from "../../../../lib/format";
+import { titleWhenCut } from "../../../../lib/cutTitle";
+import { SettingsSheet } from "../../SettingsSection";
 
 function statusText(state: LocalBackupState): string {
-  if (state.status === "backed-up" && state.lastBackedUpAt) return `Last backup: ${new Date(state.lastBackedUpAt).toLocaleString()}`;
+  if (state.status === "backed-up" && state.lastBackedUpAt) return `Last backup: ${formatDateTime(state.lastBackedUpAt)}`;
   if (state.status === "backing-up") return "Backing up...";
   if (state.status === "error") return `Error: ${state.error}`;
   return "No backups yet";
 }
 
-/** Settings > Backup > Local Backup: the toggle, folder, retention, Backup Now and the file list. */
-export function LocalBackupSection() {
+/** Settings > Vaults > Backup > Local backup of one vault: the toggle, folder, retention, Backup Now and the file list. */
+export function LocalBackupSection({ vaultId }: { vaultId: string }) {
   const {
     localBackupState, localBackups,
     setLocalBackupState, enableLocalBackup, disableLocalBackup,
@@ -49,12 +50,12 @@ export function LocalBackupSection() {
     setBusy(true);
     try {
       if (localBackupState?.enabled) {
-        await disableLocalBackup();
+        await disableLocalBackup(vaultId);
       } else {
         const chosen = folder || await selectLocalBackupFolder();
         if (!chosen) return;
         setFolder(chosen);
-        await enableLocalBackup(chosen);
+        await enableLocalBackup(chosen, vaultId);
       }
     } catch (err) {
       toast.error("Could not change local backup", errorText(err, "Try again."));
@@ -68,9 +69,9 @@ export function LocalBackupSection() {
     if (!chosen) return;
     setBusy(true);
     try {
-      await disableLocalBackup();
+      await disableLocalBackup(vaultId);
       setFolder(chosen);
-      await enableLocalBackup(chosen);
+      await enableLocalBackup(chosen, vaultId);
     } catch (err) {
       toast.error("Could not change the backup folder", errorText(err, "Try again."));
     } finally {
@@ -81,7 +82,7 @@ export function LocalBackupSection() {
   const backupNow = async () => {
     setBusy(true);
     try {
-      await localBackupNow();
+      await localBackupNow(vaultId);
     } catch (err) {
       toast.error("Backup failed", errorText(err, "Try again."));
     } finally {
@@ -91,7 +92,7 @@ export function LocalBackupSection() {
 
   const deleteBackup = async (fullPath: string) => {
     try {
-      await deleteLocalBackup(fullPath);
+      await deleteLocalBackup(fullPath, vaultId);
     } catch (err) {
       toast.error("Could not delete the backup", errorText(err, "Try again."));
     }
@@ -101,98 +102,98 @@ export function LocalBackupSection() {
   const enabled = localBackupState?.enabled === true;
 
   return (
-    <div className="space-y-3">
-      <BackupToggleRow
-        icon={<FloppyIcon size={16} className={enabled ? "text-(--c-accent)" : "text-ink-muted"} />}
-        title="Local Backup"
-        checked={enabled}
-        disabled={busy}
-        onChange={() => void toggle()}
+    <SettingsSheet>
+      <SettingsRow
+        title="Local backup"
+        description="Encrypted with your master password and saved to a folder you pick."
+        toggle={<Switch data-cv-toggle="" checked={enabled} disabled={busy} onChange={() => void toggle()} />}
       />
 
       {localBackupState?.enabled && (
         <>
-          <div>
-            <label className={`${SECTION_LABEL} mb-1`}>Backup Folder</label>
-            <div className="flex items-center gap-2">
-              <div className="flex h-control min-w-0 flex-1 items-center truncate rounded border border-input-border bg-input px-1.5 text-label text-ink-muted">
+          <SettingsRow
+            title="Folder"
+            description={
+              <span className="block truncate font-mono" onPointerEnter={titleWhenCut}>
                 {localBackupState.backupPath ?? "Not set"}
-              </div>
-              <IconButton icon={FolderIcon} label="Change backup folder" onClick={() => void changeFolder()} />
-            </div>
-          </div>
-
-          <div>
-            <label className={`${SECTION_LABEL} mb-1`}>Retention Period</label>
-            <div className="flex items-center gap-2">
-              <span className="block w-20">
-                <TextInput
-                  type="number"
-                  value={retentionDays}
-                  onChange={(e) => setRetentionDays(Math.max(1, parseInt(e.target.value) || 30))}
-                  onBlur={() => updateLocalBackupSettings({ retentionDays })}
-                  min={1}
-                />
               </span>
-              <span className="text-label text-ink-muted">days</span>
-            </div>
-            <p className={`mt-0.5 ${HINT}`}>Backups older than this are automatically deleted</p>
-          </div>
+            }
+            control={
+              <Button size="sm" onClick={() => void changeFolder()}>
+                Change...
+              </Button>
+            }
+          />
 
-          <p className="text-label text-ink-muted">{statusText(localBackupState)}</p>
+          <SettingsRow
+            title="Keep backups for"
+            htmlFor="local-backup-retention"
+            description="Older backups are deleted automatically."
+            control={
+              <>
+                <span className="block w-20">
+                  <TextInput
+                    id="local-backup-retention"
+                    type="number"
+                    value={retentionDays}
+                    onChange={(e) => setRetentionDays(Math.max(1, parseInt(e.target.value) || 30))}
+                    onBlur={() => updateLocalBackupSettings({ retentionDays }, vaultId)}
+                    min={1}
+                  />
+                </span>
+                <span className="text-body text-ink-secondary">days</span>
+              </>
+            }
+          />
 
-          <div className="flex items-center gap-2">
-            <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
-              Backup Now
-            </Button>
-          </div>
-
-          {localBackups.length > 0 && (
-            <div>
-              <label className={`${SECTION_LABEL} mb-1`}>Backup Files ({localBackups.length})</label>
-              <div data-cv-backup-files="" className="max-h-32 overflow-y-auto rounded border border-card-border">
-                {localBackups.map((backup) => (
-                  <div
-                    key={backup.fullPath}
-                    data-cv-backup-row=""
-                    className="flex items-center justify-between border-b border-divider px-3 py-2 text-label last:border-b-0 hover:bg-hover"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span data-cv-backup-name="" className="block truncate text-ink-secondary">{backup.name}</span>
-                      <span data-cv-backup-meta="" className="text-meta text-ink-muted">
-                        {new Date(backup.created_at).toLocaleString()} - {formatFileSize(backup.size)}
-                      </span>
-                    </div>
-                    {confirmDelete === backup.fullPath ? (
-                      <div className="ml-2 flex items-center gap-1">
-                        <Button variant="danger" size="sm" onClick={() => void deleteBackup(backup.fullPath)}>
-                          Delete
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
-                          No
-                        </Button>
+          <SettingsRow
+            title="Backups"
+            description={<span className={localBackupState.status === "error" ? "text-danger" : "tabular-nums"}>{statusText(localBackupState)}</span>}
+            wide
+            control={
+              <Button size="sm" loading={busy} loadingLabel="Working..." onClick={() => void backupNow()}>
+                Back up now
+              </Button>
+            }
+          >
+            {localBackups.length > 0 && (
+              // The scrollbar lies in the sheet's padding, so the rows end where every other row ends. It stops short of the round corner.
+              <div className="mt-3 border-t border-hairline">
+                <ul data-cv-backup-files="" aria-label={`Backup files (${localBackups.length})`} className="-mr-3 -mb-3 max-h-52 overflow-y-auto pr-1 [scrollbar-gutter:stable] [&::-webkit-scrollbar-track]:mb-1.5">
+                  {localBackups.map((backup) => (
+                    <li
+                      key={backup.fullPath}
+                      data-cv-backup-row=""
+                      className="flex items-center gap-2 border-b border-hairline py-2 last:border-b-0 last:pb-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span data-cv-backup-name="" className="block truncate text-body text-ink" onPointerEnter={titleWhenCut}>
+                          {backup.name}
+                        </span>
+                        <span data-cv-backup-meta="" className="text-meta text-ink-muted tabular-nums">
+                          {formatDateTime(backup.created_at)} - {formatFileSize(backup.size)}
+                        </span>
                       </div>
-                    ) : (
-                      <IconButton
-                        size="sm"
-                        icon={TrashIcon}
-                        tone="danger"
-                        label="Delete backup"
-                        className="ml-2"
-                        onClick={() => setConfirmDelete(backup.fullPath)}
-                      />
-                    )}
-                  </div>
-                ))}
+                      {confirmDelete === backup.fullPath ? (
+                        <div className="-mr-2 flex items-center gap-1">
+                          <Button variant="danger" size="sm" onClick={() => void deleteBackup(backup.fullPath)}>
+                            Delete
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <IconButton size="sm" className="-mr-1" icon={TrashIcon} tone="danger" label="Delete backup" onClick={() => setConfirmDelete(backup.fullPath)} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
-            </div>
-          )}
+            )}
+          </SettingsRow>
         </>
       )}
-
-      <p className={HINT}>
-        Backups are encrypted with your master password using AES-256-GCM before writing to disk. No account required.
-      </p>
-    </div>
+    </SettingsSheet>
   );
 }

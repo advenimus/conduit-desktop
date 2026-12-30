@@ -48,7 +48,7 @@ beforeEach(() => {
 });
 
 describe('AuthService.reloadProfile', () => {
-  it('stores a plan change made since sign-in, without notifying listeners', async () => {
+  it('stores a plan change made since sign-in, without notifying the state listeners', async () => {
     const svc = signedIn();
     const listener = vi.fn();
     svc.onStateChange(listener);
@@ -59,6 +59,18 @@ describe('AuthService.reloadProfile', () => {
     expect(svc.getAuthState().isAuthenticated).toBe(true);
     expect(listener).not.toHaveBeenCalled();
     expect(server.requests[0]).toMatchObject({ kind: 'query', op: 'select', table: 'user_profiles', single: 'one' });
+  });
+
+  it('tells the plan listeners when the tier read again changed, and only then', async () => {
+    const svc = signedIn();
+    const planChanged = vi.fn();
+    svc.onPlanChanged(planChanged);
+    server.profiles.set('u1', profile('u1', tierRow('pro', true)));
+    await svc.reloadProfile();
+    expect(planChanged).not.toHaveBeenCalled();
+    server.profiles.set('u1', profile('u1', tierRow('free', false)));
+    await svc.reloadProfile();
+    expect(planChanged).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the profile it has when the read fails', async () => {

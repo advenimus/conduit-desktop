@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { SshKeyGenResult } from "../../utils/sshKeyTypes";
-import { Button, IconButton } from "../ui";
+import { Button, CodeBlock, FIELD_LABEL_CLASS, Hint, IconButton, InlineCode, cx } from "@conduit/design-system";
 
 interface SshKeyOutputProps {
   result: SshKeyGenResult;
@@ -8,37 +8,45 @@ interface SshKeyOutputProps {
   onCopyPrivate: () => void;
 }
 
-const CODE_BOX = "w-full rounded border border-input-border bg-code px-2 py-1.5 font-mono text-meta text-ink-secondary";
-const FIELD_LABEL = "text-label font-semibold text-ink-secondary";
+/** A label with its buttons at the right end. The buttons are taller than the line and must not make it taller. */
+const HEAD = "mb-1 flex items-center justify-between gap-2";
+const HEAD_ACTIONS = "-my-1.25 -mr-2 flex items-center gap-1";
 
-/** The generated key pair, right of the settings in the SSH Key Generator. */
+/** Stands for a hidden key and fills its box. It says nothing about the key, not even its length. */
+const HIDDEN_KEY = Array.from({ length: 7 }, () => "•".repeat(50)).join("\n");
+
+/** The generated key pair, right of the settings in the SSH key generator. */
 export default function SshKeyOutput({ result, onCopyPublic, onCopyPrivate }: SshKeyOutputProps) {
   const [showPrivateKey, setShowPrivateKey] = useState(false);
 
   return (
-    <div className="w-1/2 shrink-0 space-y-4 border-l border-divider pl-4">
+    <div className="min-w-0 space-y-4 border-l border-hairline pl-4">
       <div>
-        <label className={`mb-1.5 block ${FIELD_LABEL}`}>Fingerprint</label>
-        <code className={`block break-all ${CODE_BOX}`}>{result.fingerprint}</code>
+        <p className={cx("mb-1", FIELD_LABEL_CLASS)}>Fingerprint</p>
+        <CodeBlock wrap>{result.fingerprint}</CodeBlock>
       </div>
 
       <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className={FIELD_LABEL}>Public Key</label>
-          <Button variant="ghost" size="sm" icon="copy" onClick={onCopyPublic} title="Copy public key">
-            Copy
-          </Button>
+        <div className={HEAD}>
+          <label className={FIELD_LABEL_CLASS}>Public key</label>
+          <div className={HEAD_ACTIONS}>
+            <Button variant="ghost" size="sm" icon="copy" onClick={onCopyPublic} title="Copy public key">
+              Copy
+            </Button>
+          </div>
         </div>
-        <textarea readOnly value={result.publicKey} rows={3} className={`resize-none ${CODE_BOX}`} />
-        <p className="mt-1.5 text-meta text-ink-faint">
-          Add this to the server's <code className="text-ink-muted">~/.ssh/authorized_keys</code>
-        </p>
+        <CodeBlock wrap tabIndex={0} className="max-h-24 overflow-y-auto">
+          {result.publicKey}
+        </CodeBlock>
+        <Hint className="mt-1">
+          Add this to the server's <InlineCode size="meta">~/.ssh/authorized_keys</InlineCode>
+        </Hint>
       </div>
 
       <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <label className={FIELD_LABEL}>Private Key</label>
-          <div className="flex items-center gap-1">
+        <div className={HEAD}>
+          <label className={FIELD_LABEL_CLASS}>Private key</label>
+          <div className={HEAD_ACTIONS}>
             <IconButton
               size="sm"
               icon={showPrivateKey ? "eyeOff" : "eye"}
@@ -50,13 +58,9 @@ export default function SshKeyOutput({ result, onCopyPublic, onCopyPrivate }: Ss
             </Button>
           </div>
         </div>
-        <textarea
-          readOnly
-          value={result.privateKey}
-          rows={6}
-          className={`resize-none ${CODE_BOX}`}
-          style={!showPrivateKey ? { color: "transparent", textShadow: "0 0 8px var(--color-ink-muted)" } : undefined}
-        />
+        <CodeBlock wrap tabIndex={0} className="max-h-32 overflow-y-auto">
+          {showPrivateKey ? result.privateKey : HIDDEN_KEY}
+        </CodeBlock>
       </div>
     </div>
   );

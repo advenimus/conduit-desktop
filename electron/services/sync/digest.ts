@@ -100,11 +100,18 @@ export function canonicalDump(state: SyncState): string {
   return chunks.join('');
 }
 
+/** A SyncState is never changed once built, so its digest holds for as long as the object lives. */
+const digests = new WeakMap<SyncState, string>();
+
 /** Lowercase hex SHA-256 of canonicalDump(state). */
 export function digestState(state: SyncState): string {
+  const known = digests.get(state);
+  if (known !== undefined) return known;
   const h = crypto.createHash('sha256');
   dumpInto(state, (c) => h.update(c, 'utf8'));
-  return h.digest('hex');
+  const digest = h.digest('hex');
+  digests.set(state, digest);
+  return digest;
 }
 
 // ---------- covers (5.7) ----------

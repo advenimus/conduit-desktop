@@ -1,50 +1,55 @@
 import { useMemo } from "react";
+import { StatusText, Timeline, TimelineItem } from "@conduit/design-system";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
-import { useEntryStore } from "../../../stores/entryStore";
+import { bringVaultToFront } from "../../../lib/vaultFront";
 import { useSessionStore } from "../../../stores/sessionStore";
-import { Badge, Card, ListRow, SectionHeader } from "../../ui";
 import { formatRelativeTime } from "../relativeTime";
-import { activityTarget, outcomeBadge, toolLabel } from "./aiActivityLabels";
-import { EntryIcon } from "./entryDisplay";
+import { actionLabel, activityTarget, outcomeLabel } from "./aiActivityLabels";
 import { useAiActivityFeed } from "./homeFeeds";
-import { selectEntries, selectSessions } from "./storeSelectors";
+import { HomeTray } from "./HomeSection";
+import { useHomeVaults, vaultLabel } from "./homeVaults";
+import { selectSessions } from "./storeSelectors";
 
-/** AI activity (docs/DASHBOARD.md 4.7). Polls only while `active` (the Home view is its pane's active tab). */
-export default function AiActivityCard({ className, active = true }: { className?: string; active?: boolean }) {
+async function openEntryInfo(entryId: string, vaultId: string): Promise<void> {
+  await bringVaultToFront(vaultId);
+  openDashboardForEntry(entryId);
+}
+
+/** Agent activity, in the words of the Agent activity view. Polls only while `active` (the Home view is its pane's active tab). */
+export default function AiActivityCard({ active = true }: { active?: boolean }) {
   const items = useAiActivityFeed(active);
-  const entries = useEntryStore(selectEntries);
+  const homeVaults = useHomeVaults();
   const sessions = useSessionStore(selectSessions);
-  const entriesById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
-  const entryNames = useMemo(() => new Map(entries.map((e) => [e.id, e.name])), [entries]);
-  const sessionTitles = useMemo(() => new Map(sessions.map((s) => [s.id, s.title])), [sessions]);
+  const located = useMemo(() => new Map(homeVaults.flatMap((h) => h.entries.map((e) => [e.id, { entry: e, vaultId: h.vault.id }] as const))), [homeVaults]);
+  const entryNames = useMemo(() => new Map([...located].map(([id, l]) => [id, l.entry.name])), [located]);
+  // A tab may outlive its vault's lock, and its name is the entry's.
+  const sessionTitles = useMemo(
+    () => new Map(sessions.filter((s) => !s.vaultId || homeVaults.some((h) => h.vault.id === s.vaultId)).map((s) => [s.id, s.title])),
+    [sessions, homeVaults],
+  );
 
   if (!items || items.length === 0) return null;
   return (
-    <Card className={className}>
-      <SectionHeader title="AI activity" description="Recent tool calls from AI agents on this device" />
-      <div className="space-y-px">
+    <HomeTray title="Agent activity" hint="Tool calls agents made on this device" inRow>
+      <Timeline>
         {items.map((item, index) => {
-          const target = activityTarget(item, entryNames, sessionTitles);
-          const badge = outcomeBadge(item.outcome);
-          const entry = item.entryId ? entriesById.get(item.entryId) : undefined;
+          const outcome = outcomeLabel(item.outcome);
+          const found = item.entryId ? located.get(item.entryId) : undefined;
+          const vaultName = found && vaultLabel(homeVaults, found.vaultId);
           return (
-            <ListRow
+            <TimelineItem
               key={`${item.at}-${index}`}
-              leading={entry ? <EntryIcon entry={entry} /> : "sparkles"}
-              meta={
-                <>
-                  {badge && <Badge tone={badge.tone}>{badge.text}</Badge>}
-                  {formatRelativeTime(item.at)}
-                </>
-              }
-              onClick={entry ? () => openDashboardForEntry(entry.id) : undefined}
+              subject={activityTarget(item, entryNames, sessionTitles)}
+              place={vaultName && <span data-home-vault="">{vaultName}</span>}
+              outcome={outcome && <StatusText tone={outcome.tone}>{outcome.text}</StatusText>}
+              time={formatRelativeTime(item.at)}
+              onClick={found ? () => void openEntryInfo(found.entry.id, found.vaultId) : undefined}
             >
-              {toolLabel(item.tool)}
-              {target ? ` · ${target}` : ""}
-            </ListRow>
+              {actionLabel(item.tool)}
+            </TimelineItem>
           );
         })}
-      </div>
-    </Card>
+      </Timeline>
+    </HomeTray>
   );
 }

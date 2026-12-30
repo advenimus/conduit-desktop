@@ -1,0 +1,311 @@
+{
+  "area": "dialogs",
+  "screens": {
+    "about": { "kind": "controls", "items": [
+      {"tag":"h2","text":"About Conduit"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"h1","text":"Conduit"},
+      {"tag":"button","text":"Beta","title":"Beta build: send feedback"},
+      {"tag":"button","text":"conduitdesktop.com"}
+    ] },
+    "agent-question": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Allow an external agent's action?"},
+      {"tag":"div","role":"group","text":"sudo systemctl restart nginx","aria":"What it would do"},
+      {"tag":"label","text":"Note for the agent (optional)"},
+      {"tag":"input","type":"text"},
+      {"tag":"button","text":"Allow once"},
+      {"tag":"button","text":"Deny"}
+    ] },
+    "agent-reveal": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Show a secret to an agent?"},
+      {"tag":"label","text":"Note for the agent (optional)"},
+      {"tag":"input","type":"text"},
+      {"tag":"button","text":"Allow once"},
+      {"tag":"button","text":"Deny"}
+    ] },
+    "bug-report": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Submit a bug"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","text":"Sign in"},
+      {"tag":"label","text":"Title"},
+      {"tag":"input","type":"text","placeholder":"Brief summary of the issue"},
+      {"tag":"label","text":"Description"},
+      {"tag":"textarea","placeholder":"Steps to reproduce, expected vs actual behavior..."},
+      {"tag":"label","text":"Include recent application logs"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"button","text":"Attach screenshots"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Submit"}
+    ] },
+    "delete-entry": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Delete lb-01?"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Delete"}
+    ] },
+    "export": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Export vault"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"label","text":"Whole vault"},
+      {"tag":"input","type":"radio"},
+      {"tag":"label","text":"Chosen folders"},
+      {"tag":"input","type":"radio"},
+      {"tag":"label","text":"Export passphrase"},
+      {"tag":"input","type":"password","placeholder":"Enter a passphrase to encrypt the export"},
+      {"tag":"button","title":"Show passphrase","aria":"Show passphrase"},
+      {"tag":"label","text":"Confirm passphrase"},
+      {"tag":"input","type":"password","placeholder":"Re-enter passphrase"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Export"}
+    ] },
+    "export-folders": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Export vault"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"label","text":"Whole vault"},
+      {"tag":"input","type":"radio"},
+      {"tag":"label","text":"Chosen folders"},
+      {"tag":"input","type":"radio"},
+      {"tag":"label","text":"Databases"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Office"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Production"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Staging"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Export passphrase"},
+      {"tag":"input","type":"password","placeholder":"Enter a passphrase to encrypt the export"},
+      {"tag":"button","title":"Show passphrase","aria":"Show passphrase"},
+      {"tag":"label","text":"Confirm passphrase"},
+      {"tag":"input","type":"password","placeholder":"Re-enter passphrase"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Export"}
+    ] },
+    "feedback": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Submit feedback"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","text":"Sign in"},
+      {"tag":"label","text":"Title"},
+      {"tag":"input","type":"text","placeholder":"Brief summary of your idea"},
+      {"tag":"label","text":"Description"},
+      {"tag":"textarea","placeholder":"Describe your idea or suggestion..."},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Submit"}
+    ] },
+    "folder-edit": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Edit folder"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"label","text":"Folder name"},
+      {"tag":"input","type":"text","placeholder":"Production servers"},
+      {"tag":"label","text":"Appearance"},
+      {"tag":"button","text":"Default icon"},
+      {"tag":"button","text":"Default color"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Save"}
+    ] },
+    "folder-new": { "kind": "controls", "items": [
+      {"tag":"h2","text":"New folder"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"label","text":"Folder name"},
+      {"tag":"input","type":"text","placeholder":"Production servers"},
+      {"tag":"label","text":"Appearance"},
+      {"tag":"button","text":"Default icon"},
+      {"tag":"button","text":"Default color"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Create"}
+    ] },
+    "import-conduit": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Import from a Conduit export"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","text":"Choose .conduit-export file..."},
+      {"tag":"label","text":"Export passphrase"},
+      {"tag":"input","type":"password","placeholder":"Enter the passphrase used during export"},
+      {"tag":"button","title":"Show passphrase","aria":"Show passphrase"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Continue"}
+    ] },
+    "import-rdm": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Import from Remote Desktop Manager"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","text":"Choose file..."},
+      {"tag":"button","text":"Cancel"}
+    ] },
+    "keyboard-shortcuts": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Keyboard shortcuts"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"section","text":"Chats New chat ⌘N Next chat ⌘⌥↓ Previous chat ⌘⌥↑ Needs you ⌘⇧U Stop the reply (in the message box) Esc","aria":"Chats"},
+      {"tag":"h3","text":"Chats"},
+      {"tag":"section","text":"Sessions New local terminal ⌘T Quick Connect ⌘⇧K Close tab ⌘W Close window ⌘⇧W Next tab Ctrl+Tab Previous tab Ctrl+Shift+Tab Split right ⌘\\ Split down ⌘⇧\\","aria":"Sessions"},
+      {"tag":"h3","text":"Sessions"},
+      {"tag":"section","text":"Vaults Open vault ⌘O New entry ⌘E New folder ⌘⇧N Lock all vaults ⌘⇧L Delete the selected item Delete","aria":"Vaults"},
+      {"tag":"h3","text":"Vaults"},
+      {"tag":"section","text":"View Home ⌘⇧H Show or hide chats ⌘⇧B Show or hide vaults ⌘B Settings ⌘,","aria":"View"},
+      {"tag":"h3","text":"View"},
+      {"tag":"section","text":"Tools Password generator ⌘G Agent activity ⌘⇧A","aria":"Tools"},
+      {"tag":"h3","text":"Tools"},
+      {"tag":"section","text":"Help Conduit help F1","aria":"Help"},
+      {"tag":"h3","text":"Help"}
+    ] },
+    "move-to": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Move api-01"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","text":"Top level"},
+      {"tag":"button","text":"Databases"},
+      {"tag":"button","text":"Office"},
+      {"tag":"button","text":"Production Here now","title":"It is here now"},
+      {"tag":"button","text":"Staging"}
+    ] },
+    "password-generator": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Password generator"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","role":"radio","text":"Default"},
+      {"tag":"button","role":"radio","text":"Passphrase"},
+      {"tag":"button","role":"radio","text":"Pronounceable"},
+      {"tag":"label","text":"Generated password"},
+      {"tag":"input","aria":"Generated password","type":"text"},
+      {"tag":"button","title":"Hide","aria":"Hide"},
+      {"tag":"button","title":"Regenerate","aria":"Regenerate"},
+      {"tag":"button","title":"Copy","aria":"Copy"},
+      {"tag":"div","role":"meter","aria":"Password strength"},
+      {"tag":"label","text":"Length"},
+      {"tag":"input","type":"range"},
+      {"tag":"label","text":"Uppercase (A-Z)"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Lowercase (a-z)"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Numbers (0-9)"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Special (!@#$...)"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Exclude similar (i, l, 1, o, 0, O)"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"label","text":"Exclude ambiguous ({, }, [, ], /, \\, ...)"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"button","text":"Copy and close"}
+    ] },
+    "quick-connect": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Quick Connect"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","role":"radio","text":"SSH"},
+      {"tag":"button","role":"radio","text":"RDP"},
+      {"tag":"button","role":"radio","text":"VNC"},
+      {"tag":"button","role":"radio","text":"Web"},
+      {"tag":"label","text":"Host"},
+      {"tag":"input","type":"text","placeholder":"hostname or IP"},
+      {"tag":"label","text":"Port"},
+      {"tag":"input","type":"number","placeholder":"22"},
+      {"tag":"label","text":"Saved login"},
+      {"tag":"select","text":"None (enter manually) Domain Admin (svc-admin) Postgres admin (postgres)"},
+      {"tag":"label","text":"Username"},
+      {"tag":"input","type":"text","placeholder":"username"},
+      {"tag":"label","text":"Password"},
+      {"tag":"input","aria":"Password","type":"password","placeholder":"password"},
+      {"tag":"button","title":"Password generator","aria":"Password generator"},
+      {"tag":"button","title":"Show password","aria":"Show password"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Connect"}
+    ] },
+    "ssh-key-generator": { "kind": "controls", "items": [
+      {"tag":"h2","text":"SSH key generator"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"label","text":"Key type"},
+      {"tag":"button","role":"radio","text":"Ed25519 recommended"},
+      {"tag":"button","role":"radio","text":"RSA"},
+      {"tag":"button","role":"radio","text":"ECDSA"},
+      {"tag":"label","text":"Passphrase (optional)"},
+      {"tag":"input","type":"password","placeholder":"Leave empty for no passphrase"},
+      {"tag":"label","text":"Comment (optional)"},
+      {"tag":"input","type":"text","placeholder":"user@hostname"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Generate key pair"}
+    ] },
+    "sync-in-use-elsewhere": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Also open on Office iMac"},
+      {"tag":"button","text":"Lock here"},
+      {"tag":"button","text":"Use here instead"}
+    ] },
+    "sync-locked-elsewhere": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Opened on Office iMac"},
+      {"tag":"button","text":"OK"},
+      {"tag":"button","text":"Use here instead"}
+    ] },
+    "sync-other-copies": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Other copies of this vault"},
+      {"tag":"button","text":"Scan again"},
+      {"tag":"button","text":"Done"}
+    ] },
+    "sync-password-changed": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Master password changed"},
+      {"tag":"label","text":"New master password"},
+      {"tag":"input","type":"password"},
+      {"tag":"button","title":"Show password","aria":"Show password"},
+      {"tag":"label","text":"Previous master password"},
+      {"tag":"input","type":"password"},
+      {"tag":"button","title":"Show password","aria":"Show password"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Unlock"}
+    ] },
+    "sync-recently-deleted": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Recently deleted"},
+      {"tag":"label","text":"Show items deleted more than <ago>"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"button","text":"Delete permanently"},
+      {"tag":"button","text":"Delete all permanently"},
+      {"tag":"button","text":"Restore"},
+      {"tag":"button","text":"Done"}
+    ] },
+    "sync-release": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Release this vault?"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Release"}
+    ] },
+    "sync-review": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Review changes"},
+      {"tag":"button","text":"Keep newest for all"},
+      {"tag":"button","text":"Keep newest for older-app changes"},
+      {"tag":"button","title":"Close","aria":"Close"}
+    ] },
+    "vault-change-password": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Change password"},
+      {"tag":"label","text":"Current password"},
+      {"tag":"input","type":"password","placeholder":"Enter current password"},
+      {"tag":"button","title":"Show password","aria":"Show password"},
+      {"tag":"label","text":"New password"},
+      {"tag":"input","type":"password","placeholder":"Enter new password"},
+      {"tag":"button","title":"Show password","aria":"Show password"},
+      {"tag":"label","text":"Confirm new password"},
+      {"tag":"input","type":"password","placeholder":"Confirm new password"},
+      {"tag":"button","title":"Show password","aria":"Show password"},
+      {"tag":"label","text":"Also permanently delete items in Recently deleted, on every device Recommended if your old password may have leaked"},
+      {"tag":"input","type":"checkbox"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Change password"}
+    ] },
+    "vault-lock-warning": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Lock Acme Infrastructure?"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Lock and pause 1 chat"}
+    ] },
+    "vault-remove": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Remove from list"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Remove"}
+    ] },
+    "vault-rename": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Rename vault"},
+      {"tag":"label","text":"Vault name"},
+      {"tag":"input","type":"text","placeholder":"Enter new vault name"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Rename"}
+    ] },
+    "vault-trust": { "kind": "controls", "items": [
+      {"tag":"h2","text":"Let agents use Acme Infrastructure?"},
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"label","text":"Master password for Acme Infrastructure"},
+      {"tag":"input","type":"password","placeholder":"Type it to confirm"},
+      {"tag":"button","title":"Show password","aria":"Show password"},
+      {"tag":"button","text":"Cancel"},
+      {"tag":"button","text":"Trust this vault"}
+    ] }
+  }
+}

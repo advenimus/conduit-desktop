@@ -1,0 +1,41 @@
+{
+  "about": "The title a chat takes from its first message before it has a name: the first line of the message (trimmed), kept whole without its closing punctuation when it is at most `max` UTF-16 units, else cut on a word as messageTitle in electron/services/chats/chat-name.ts does, with \"…\" after it. Shared with the phone.",
+  "max": 80,
+  "cases": [
+    {
+      "name": "a short message keeps every word, without its closing punctuation",
+      "text": "Check the disk space on db-01.",
+      "title": "Check the disk space on db-01"
+    },
+    {
+      "name": "a long message ends on the last whole word within 81 units, then \"…\"",
+      "text": "Check the disk on db-01 and clean up old logs if it is more than ninety percent full",
+      "title": "Check the disk on db-01 and clean up old logs if it is more than ninety percent…"
+    },
+    {
+      "name": "a word that ends right at 80 stays whole",
+      "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bcd efg",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa bcd…"
+    },
+    {
+      "name": "punctuation left at the cut is dropped before \"…\"",
+      "text": "Look at web-01, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "title": "Look at web-01…"
+    },
+    {
+      "name": "one word longer than 80 is cut at 80",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+      "name": "a word cut at 80 never splits a surrogate pair",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀yz",
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+    },
+    {
+      "name": "exactly 80 is whole",
+      "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "title": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+    }
+  ]
+}

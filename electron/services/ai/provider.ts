@@ -4,8 +4,6 @@
  * Port of crates/conduit-ai/src/provider.rs and crates/conduit-ai/src/types.rs
  */
 
-import { BrowserWindow } from 'electron';
-
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export type MessageRole = 'user' | 'assistant' | 'system';
@@ -65,11 +63,6 @@ export interface AiProvider {
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-export function getMainWindow(): BrowserWindow | null {
-  const windows = BrowserWindow.getAllWindows();
-  return windows.length > 0 ? windows[0] : null;
-}
 
 export function messageText(msg: Message): string {
   return msg.content

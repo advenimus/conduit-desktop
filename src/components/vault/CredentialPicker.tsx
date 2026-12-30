@@ -2,8 +2,11 @@ import { useMemo, useState, useRef } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
 import type { CredentialMeta } from "../../types/credential";
 import { loginCredentials, resolveCredentialType, CREDENTIAL_TYPES } from "../../types/credential";
-import { CheckIcon, GlobeIcon, SearchIcon, TagIcon, UserIcon } from "../../lib/icons";
-import { Badge, Dialog, DialogHeader, EmptyState, TextInput, cx } from "../ui";
+import { CheckIcon, UserIcon } from "@conduit/design-system/icons";
+import { Tag, Dialog, DialogHeader, EmptyState, ListRow, SearchInput } from "@conduit/design-system";
+import { useEntryStore } from "../../stores/entryStore";
+import EntryTypeChip from "../entries/EntryTypeChip";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 interface CredentialPickerProps {
   selectedId: string | null;
@@ -35,10 +38,9 @@ export default function CredentialPicker({ selectedId, onSelect, onClose }: Cred
   return (
     <Dialog
       open
-      title="Select Credential"
-      icon="key"
+      title="Choose a credential"
       width={448}
-      style={{ maxHeight: "60vh" }}
+      short
       layer="sync"
       closeOnScrim
       onClose={onClose}
@@ -47,34 +49,30 @@ export default function CredentialPicker({ selectedId, onSelect, onClose }: Cred
     >
       <DialogHeader />
 
-      <div className="border-b border-divider px-4 pb-2">
-        <TextInput
-          ref={searchRef}
-          leading={<SearchIcon size={16} />}
-          placeholder="Search credentials..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-        />
+      <div className="shrink-0 px-4 pb-3">
+        <SearchInput ref={searchRef} placeholder="Search credentials" value={searchQuery} onChange={setSearchQuery} />
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-1">
-        <button
-          type="button"
+      <div className="min-h-0 flex-1 overflow-y-auto border-t border-hairline p-1">
+        <ListRow
+          size="lg"
+          wideInset
+          selected={selectedId === null}
           onClick={() => handleSelect(null)}
-          {...(selectedId === null ? { "data-selected": "" } : {})}
-          className={cx(
-            "flex w-full items-center justify-between rounded px-3 py-2 text-left",
-            selectedId === null ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover",
-          )}
+          leading={
+            <span className="flex size-chip-lg items-center justify-center text-ink-muted">
+              <UserIcon size={16} />
+            </span>
+          }
+          meta={selectedId === null && <CheckIcon size={16} className="text-ink-secondary" />}
         >
-          <span className="text-body">None (use inline credentials)</span>
-          {selectedId === null && <CheckIcon size={16} className="text-link" />}
-        </button>
+          None, use the entry's own login
+        </ListRow>
 
-        <div className="my-1 h-px bg-divider" />
+        <div className="mx-3 my-1 border-t border-hairline" />
 
         {credentials.length === 0 ? (
-          <EmptyState icon="key" title="No credentials stored" description="Create credentials via the sidebar or Credential Manager" />
+          <EmptyState icon="key" title="No credentials yet" description="Add a credential entry in the vault to pick it here" />
         ) : filteredCredentials.length === 0 ? (
           <EmptyState icon="search" title="No matching credentials" />
         ) : (
@@ -104,45 +102,50 @@ function CredentialOption({
   onSelect: () => void;
 }) {
   const type = resolveCredentialType(credential.credential_type);
+  // The entry's own drawing and color, so it looks here as it does in the tree.
+  const saved = useEntryStore((s) => s.entries.find((e) => e.id === credential.id));
+  const chip = saved ?? { entry_type: "credential" as const, credential_type: type, icon: null, color: null };
   return (
-    <button
-      type="button"
+    <ListRow
+      size="lg"
+      wideInset
+      selected={isSelected}
       onClick={onSelect}
-      {...(isSelected ? { "data-selected": "" } : {})}
-      className={cx(
-        "flex w-full items-start justify-between rounded px-3 py-2 text-left",
-        isSelected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover",
-      )}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-body font-medium text-ink">{credential.name}</span>
-          {credential.credential_type && type !== "generic" && <Badge>{CREDENTIAL_TYPES[type].label}</Badge>}
-        </div>
-        <div className="mt-0.5 flex items-center gap-3 text-label text-ink-muted">
-          {credential.username && (
-            <span className="flex items-center gap-1">
-              <UserIcon size={12} compact />
-              {credential.username}
-            </span>
-          )}
-          {credential.domain && (
-            <span className="flex items-center gap-1">
-              <GlobeIcon size={12} compact />
-              {credential.domain}
-            </span>
-          )}
-        </div>
-        {credential.tags.length > 0 && (
-          <div className="mt-1 flex items-center gap-1">
-            <TagIcon size={12} compact className="text-ink-faint" />
+      leading={<EntryTypeChip entry={chip} />}
+      description={
+        (credential.username || credential.domain) && (
+          // Names, not numbers: figures of one width would pull the hyphens of a name apart.
+          <span className="flex items-center gap-3 normal-nums">
+            {credential.username && (
+              <span className="min-w-0 truncate" onPointerEnter={titleWhenCut}>
+                {credential.username}
+              </span>
+            )}
+            {credential.domain && (
+              <span className="min-w-0 truncate" onPointerEnter={titleWhenCut}>
+                {credential.domain}
+              </span>
+            )}
+          </span>
+        )
+      }
+      detail={
+        credential.tags.length > 0 && (
+          <span className="mt-0.5 flex flex-wrap items-center gap-1">
             {credential.tags.map((tag) => (
-              <Badge key={tag}>{tag}</Badge>
+              <Tag key={tag}>{tag}</Tag>
             ))}
-          </div>
-        )}
-      </div>
-      {isSelected && <CheckIcon size={16} className="ml-2 mt-0.5 shrink-0 text-link" />}
-    </button>
+          </span>
+        )
+      }
+      meta={isSelected && <CheckIcon size={16} className="text-ink-secondary" />}
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate" onPointerEnter={titleWhenCut}>
+          {credential.name}
+        </span>
+        {credential.credential_type && type !== "generic" && <Tag>{CREDENTIAL_TYPES[type].label}</Tag>}
+      </span>
+    </ListRow>
   );
 }

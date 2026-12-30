@@ -1,6 +1,6 @@
 import { fireEvent } from "@testing-library/react";
 
-/** Close-behavior probes for the dialog tests of spec 3.12.1: Escape, a scrim click and the close button. */
+/** Close-behavior probes for the dialog tests: Escape, a scrim click and the close button. */
 
 export function topPanel(): HTMLElement {
   const panels = document.querySelectorAll<HTMLElement>("[data-dialog-content]");

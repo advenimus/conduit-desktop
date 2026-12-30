@@ -8,6 +8,8 @@ import { ipcMain } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { getDataDir } from '../services/env-config.js';
+import { overwriteFileAtomic } from '../services/sync/paths.js';
+import { readForSave, readSaved } from './saved-file.js';
 
 function uiStatePath(): string {
   const dataDir = getDataDir();
@@ -15,18 +17,18 @@ function uiStatePath(): string {
   return path.join(dataDir, 'ui-state.json');
 }
 
+/** Throws when the file is there but cannot be read: a choice kept in it, such as hidden addresses, is then unknown, not unset. */
 export function readAll(): Record<string, unknown> {
-  const filePath = uiStatePath();
-  if (!fs.existsSync(filePath)) return {};
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-  } catch {
-    return {};
-  }
+  return readSaved(uiStatePath());
 }
 
 export function writeAll(data: Record<string, unknown>): void {
-  fs.writeFileSync(uiStatePath(), JSON.stringify(data, null, 2), 'utf-8');
+  overwriteFileAtomic(uiStatePath(), JSON.stringify(data, null, 2));
+}
+
+/** Saves one value beside the others. */
+export function saveValue(key: string, value: unknown): void {
+  writeAll({ ...readForSave(uiStatePath()), [key]: value });
 }
 
 export function registerUiStateHandlers(): void {
@@ -36,8 +38,6 @@ export function registerUiStateHandlers(): void {
   });
 
   ipcMain.handle('ui_state_set', async (_e, args: { key: string; value: unknown }) => {
-    const all = readAll();
-    all[args.key] = args.value;
-    writeAll(all);
+    saveValue(args.key, args.value);
   });
 }

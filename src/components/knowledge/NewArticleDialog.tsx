@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import type { KbKind, KbScope } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import { toast } from "../common/Toast";
-import { Button, Dialog, FormField, Select, TextInput } from "../ui";
+import { Button, Dialog, FormField, Select, TextInput } from "@conduit/design-system";
 import { KIND_META, NEW_ARTICLE_KINDS, openArticle, TEMPLATES } from "./kbUi";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 
 interface NewArticleDialogProps {
   scope: KbScope;
@@ -27,7 +27,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
   const create = async () => {
     setBusy(true);
     try {
-      const created = await invoke<EntryMeta>("kb_create", {
+      const created = await vaultInvoke<EntryMeta>("kb_create", {
         scope,
         entry_id: entryId ?? null,
         folder_id: folderId ?? null,
@@ -36,7 +36,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
         content: TEMPLATES[kind],
       });
       await loadAll();
-      openArticle(created.id, host);
+      await openArticle(created.id, host);
       onClose();
     } catch (err) {
       toast.error(errorText(err, "Couldn't create the article"));
@@ -67,7 +67,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
         </>
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-4">
         <FormField label="Kind">
           <Select value={kind} onChange={(e) => setKind(e.target.value as KbKind)}>
             {NEW_ARTICLE_KINDS.map((k) => (
@@ -80,7 +80,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
         <FormField label="Title">
           <TextInput value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Restart the web stack" autoFocus maxLength={200} />
         </FormField>
-        <p className="text-label text-ink-faint">
+        <p className="text-meta text-ink-muted">
           {scope === "folder"
             ? "Every asset in this folder and its sub-folders will see this article."
             : scope === "vault"

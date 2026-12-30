@@ -8,12 +8,12 @@
  *  - remote SSH shells   (ssh2)
  *
  * Every chunk of output feeds three consumers:
- *  - a raw line buffer (legacy `readBuffer()` for older MCP clients),
+ *  - the raw output (legacy `readBuffer()` for older MCP clients),
  *  - the display filter → renderer + headless screen mirror,
  *  - live listeners (terminal_execute / terminal_send_keys captures).
  *
  * Data is forwarded to the renderer via
- *   mainWindow.webContents.send('terminal:data', { sessionId, data: number[] })
+ *   mainWindow.webContents.send('terminal:data', { sessionId, data: string })
  */
 
 import { BrowserWindow } from 'electron';
@@ -26,7 +26,12 @@ import { AnsiStripper } from './ansi.js';
 import { CommandExecution, type ExecIo, type ExecResult } from './command-execution.js';
 import { DisplayFilter } from './display-filter.js';
 import { TerminalError } from './errors.js';
+import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 import { OutputCapture } from './output-capture.js';
+import { HIDE_NOTHING } from '../secrets/hide-secrets.js';
+import type { ChatProvider } from '../chats/chat-events.js';
+import { agentTerminalActive, TerminalChats, type TerminalChatInfo } from './terminal-chats.js';
+import { RawOutput } from './raw-output.js';
 import { ScreenMirror, type ScreenSnapshot } from './screen-mirror.js';
 import {
   detectShellKind,
@@ -39,13 +44,8 @@ import {
 
 // ── Types ────────────────────────────────────────────────────────────
 
-interface LineBuffer {
-  lines: string[];
-  currentLine: string;
-}
-
 interface SessionState {
-  buffer: LineBuffer;
+  rawOutput: RawOutput;
   started: boolean;
   preStartDisplay: string[];
   display: DisplayFilter;
@@ -77,6 +77,8 @@ type SessionEntry = LocalShellEntry | SshEntry;
 
 export interface ExecuteRequest {
   command: string;
+  /** What the screen shows as the command, when it holds a secret; absent: the command itself. */
+  shown?: string;
   timeoutMs: number;
   shell: ShellPreference;
 }
@@ -93,8 +95,10 @@ export interface SendKeysResult {
   screen?: string[];
 }
 
-const MAX_BUFFER_LINES = 10_000;
-const DRAIN_AMOUNT = 1_000;
+const CLOSED_WHILE_CONNECTING = 'The session was closed while it was connecting.';
+
+/** Why a terminal chat asked for before the account ended does not start. */
+export const AGENT_TERMINALS_CLOSED = 'The account changed while the terminal chat was starting, so it did not start.';
 
 // A new session gets time to print its prompt before a command is typed.
 const READY_YOUNG_SESSION_MS = 15_000;
@@ -104,43 +108,59 @@ const POLL_MS = 50;
 const DEFAULT_IDLE_MS = 400;
 const SEND_KEYS_OUTPUT_CHARS = 16_000;
 const SCREEN_TAIL_LINES = 15;
+const CTRL_C = 0x03;
+const COMMAND_GOING_OUT =
+  'Nothing was sent. A command was sent to this session and has not started yet. Send the keys again when its ' +
+  'terminal_execute call has returned. Until then only Ctrl+C goes through: "\\x03" with nothing else.';
 
-/** A CLI agent terminal counts as a running AI task while it had input or output this recently. */
-export const AGENT_ACTIVE_WINDOW_MS = 2 * 60 * 1000;
 // xterm sends these when the terminal gains or loses focus (if the app asked for focus events).
 const FOCUS_REPORTS: ReadonlySet<string> = new Set(['\x1b[I', '\x1b[O']);
-
-/**
- * An agent terminal the user never typed into is only the idle CLI (its start-up banner is not
- * a task); after input, the task runs while input or output keeps coming.
- */
-export function agentTerminalActive(s: { readonly lastInputAt: number | null; readonly lastOutputAt: number }, nowMs: number): boolean {
-  if (s.lastInputAt === null) return false;
-  return nowMs - Math.max(s.lastInputAt, s.lastOutputAt) <= AGENT_ACTIVE_WINDOW_MS;
-}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function commandPreview(command: string): string {
-  const firstLine = command.trim().split('\n')[0] ?? '';
-  return firstLine.length > 80 ? `${firstLine.slice(0, 77)}...` : firstLine;
-}
-
 // ── TerminalManager ──────────────────────────────────────────────────
 
-export class TerminalManager {
+export class TerminalManager implements EndsSessions {
   private sessions = new Map<string, SessionEntry>();
+  /** SSH sessions still connecting. dispose() empties it, and one that is no longer here closes as soon as it connects. */
+  private readonly connecting = new Set<SshSession>();
+  private readonly ends = new SessionEnds();
   private agentSessionIds = new Set<string>();
+  private agentEpoch = 0;
+  private readonly terminalChatList = new TerminalChats();
   private getMainWindow: () => BrowserWindow | null;
 
   /**
    * @param getMainWindow  Getter that returns the current BrowserWindow
    *                       (or null if none exists yet).
    */
-  constructor(getMainWindow: () => BrowserWindow | null) {
+  /**
+   * @param answersQueries  True while the main process, not the window, answers the program's
+   *                        questions to the terminal: while an agent drives the session, the
+   *                        window's input (its replies included) is refused.
+   */
+  constructor(
+    getMainWindow: () => BrowserWindow | null,
+    private readonly answersQueries: (sessionId: string) => boolean = () => false,
+  ) {
     this.getMainWindow = getMainWindow;
+  }
+
+  /** Hears a terminal chat start, close, or start or stop working. Returns a function that stops listening. */
+  onTerminalChatsChanged(listener: () => void): () => void {
+    return this.terminalChatList.onChange(listener);
+  }
+
+  /** The terminal chats running here, oldest first. */
+  terminalChats(): TerminalChatInfo[] {
+    return this.terminalChatList.list();
+  }
+
+  /** Hears every session that ends: its shell or command exits, its connection drops, or it is closed. */
+  onSessionEnded(listener: SessionEndedListener): void {
+    this.ends.on(listener);
   }
 
   // ── Local shell ──────────────────────────────────────────────────
@@ -170,11 +190,40 @@ export class TerminalManager {
    * Create a terminal running a specific command (e.g. `claude` or `codex` CLI).
    * Same lifecycle as createLocalShell but spawns a command instead of a shell.
    */
-  createAgentTerminal(opts: { command: string; args?: string[]; cwd?: string }): string {
+  createAgentTerminal(opts: {
+    command: string;
+    args?: string[];
+    cwd?: string;
+    /** The program's whole environment: an agent's is built by hand, never copied from the app's. */
+    env?: Readonly<Record<string, string>>;
+    /** Runs once, when the program exits or the terminal closes, whichever comes first. */
+    onExit?: () => void;
+    /** The provider of the terminal chat this terminal is; a paired phone lists it. */
+    chatProvider?: ChatProvider;
+    /**
+     * `agentTerminalsEpoch` read before the terminal was asked for: when agent terminals were all
+     * closed since (the account ended), nothing starts and this throws.
+     */
+    startedIn?: number;
+  }): string {
+    if (opts.startedIn !== undefined && opts.startedIn !== this.agentEpoch) throw new Error(AGENT_TERMINALS_CLOSED);
     const id = randomUUID();
-    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd });
-    this.attachLocal(id, pty, 'unknown');
+    const pty = createLocalPty({ command: opts.command, args: opts.args, cwd: opts.cwd, env: opts.env, inheritEnv: false });
+    const entry = this.attachLocal(id, pty, 'unknown');
+    if (opts.onExit) {
+      const onExit = opts.onExit;
+      let ran = false;
+      // A program that ignores the hangup keeps running after close, but its token ends with the terminal.
+      const once = () => {
+        if (ran) return;
+        ran = true;
+        onExit();
+      };
+      pty.pty.onExit(once);
+      entry.closeListeners.add(once);
+    }
     this.agentSessionIds.add(id);
+    if (opts.chatProvider) this.terminalChatList.add(id, opts.chatProvider, entry);
     return id;
   }
 
@@ -185,8 +234,12 @@ export class TerminalManager {
       ...this.newState(shellKind),
       display: new DisplayFilter((text) => this.show(id, entry, text)),
     };
-    pty.pty.onData((data: string) => this.ingest(entry, data));
-    pty.pty.onExit(() => this.notifyClosed(entry));
+    pty.pty.onData((data: string) => {
+      this.ingest(entry, data);
+      this.terminalChatList.printed(id);
+    });
+    pty.pty.onExit(() => this.ended(id, entry));
+    this.answerQueries(id, entry);
     this.sessions.set(id, entry);
     return entry;
   }
@@ -216,13 +269,21 @@ export class TerminalManager {
     // Attached BEFORE connect() so MOTD/banner data is never lost. The decoder
     // keeps multi-byte characters intact across chunk boundaries.
     session.on('data', (data: Buffer) => this.ingest(entry, decoder.write(data)));
-    session.on('close', () => this.notifyClosed(entry));
+    session.on('close', () => this.ended(id, entry));
+    this.answerQueries(id, entry);
 
+    this.connecting.add(session);
     try {
       await session.connect();
+      if (!this.connecting.has(session)) {
+        session.close();
+        throw new Error(CLOSED_WHILE_CONNECTING);
+      }
     } catch (err) {
       this.disposeState(entry);
       throw err;
+    } finally {
+      this.connecting.delete(session);
     }
 
     this.sessions.set(id, entry);
@@ -250,7 +311,7 @@ export class TerminalManager {
     } else {
       entry.session.on('close', () => {
         this.removeSession(sessionId, entry);
-        this.sendStatus(sessionId, entry.lastError, !entry.lastError && entry.session.endedByRemote);
+        this.sendStatus(sessionId, entry.lastError);
       });
     }
 
@@ -268,10 +329,13 @@ export class TerminalManager {
     if (!entry) throw new Error(`Session ${sessionId} not found`);
 
     // Ctrl+C from anyone (user or agent) may end a running terminal_execute command.
-    if (data.includes(0x03)) entry.exec?.interrupt();
+    if (data.includes(CTRL_C)) entry.exec?.interrupt();
 
     const text = Buffer.from(data).toString('utf-8');
-    if (!FOCUS_REPORTS.has(text)) entry.lastInputAt = Date.now();
+    if (!FOCUS_REPORTS.has(text)) {
+      entry.lastInputAt = Date.now();
+      this.terminalChatList.touched(sessionId);
+    }
     if (entry.kind === 'local') {
       entry.pty.pty.write(text);
     } else {
@@ -291,18 +355,22 @@ export class TerminalManager {
     entry.mirror.resize(cols, rows);
   }
 
-  /** Raw line buffer tail (unfiltered, with escape sequences). Kept for older MCP clients. */
+  /** Tail of the raw output (unfiltered, with escape sequences). Kept for older MCP clients. */
   readBuffer(sessionId: string, lines: number): string {
     const entry = this.sessions.get(sessionId);
     if (!entry) throw new Error(`Session ${sessionId} not found`);
 
-    const buf = entry.buffer;
-    // Include currentLine so the latest partial line (e.g. prompt, marker) is visible
-    const allLines = buf.currentLine
-      ? [...buf.lines, buf.currentLine]
-      : buf.lines;
-    const start = Math.max(0, allLines.length - lines);
-    return allLines.slice(start).join('\n');
+    return entry.rawOutput.read(lines);
+  }
+
+  /** Whether a full-screen program (a pager, an editor) has the terminal's screen now. */
+  isFullScreen(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.mirror.alternateScreen ?? false;
+  }
+
+  /** Whether an agent's command was asked for and the shell has not begun it: it waits for the shell or is being typed. */
+  isCommandGoingOut(sessionId: string): boolean {
+    return this.sessions.get(sessionId)?.exec?.goingOut ?? false;
   }
 
   /** Plain-text view of what the user's terminal currently shows. */
@@ -329,7 +397,7 @@ export class TerminalManager {
    * One command at a time per session; a timed-out command keeps the session
    * busy until it prints its end marker or is interrupted with Ctrl+C.
    */
-  async execute(sessionId: string, request: ExecuteRequest): Promise<ExecuteResponse> {
+  async execute(sessionId: string, request: ExecuteRequest, hide = HIDE_NOTHING): Promise<ExecuteResponse> {
     const entry = this.requireSession(sessionId);
     if (entry.exec?.active) throw this.busyError(entry.exec);
     const family = resolveShellFamily(request.shell, entry.shellKind);
@@ -354,8 +422,8 @@ export class TerminalManager {
       await this.waitForShellReady(entry, deadline);
 
       const input = planCommandInput(family, request.command, id, entry.mirror.bracketedPasteMode);
-      entry.display.beginExec(id, request.command);
-      const result = await execution.run(input, Math.max(1_000, deadline - Date.now()));
+      entry.display.beginExec(id, request.shown ?? request.command);
+      const result = await execution.run(input, Math.max(1_000, deadline - Date.now()), hide);
 
       if (result.started || result.status === 'session_closed') return result;
       entry.display.endExec(id);
@@ -369,15 +437,18 @@ export class TerminalManager {
   }
 
   /**
-   * Send raw input. With `waitMs > 0`, also wait for the output to settle and
-   * return what the session printed in response.
+   * Send an agent's keys. With `waitMs > 0`, also wait for the output to settle and
+   * return what the session printed in response. Refused while a command goes out: the
+   * keys would join its line, which was checked without them. The user's typing takes `write`.
    */
   async sendKeys(
     sessionId: string,
     data: Uint8Array,
     opts: { waitMs: number; idleMs?: number },
+    hide = HIDE_NOTHING,
   ): Promise<SendKeysResult> {
     const entry = this.requireSession(sessionId);
+    if (entry.exec?.goingOut && data.some((byte) => byte !== CTRL_C)) throw new TerminalError('SESSION_BUSY', COMMAND_GOING_OUT);
     if (opts.waitMs <= 0) {
       this.write(sessionId, data);
       return { bytes_sent: data.length };
@@ -409,7 +480,7 @@ export class TerminalManager {
       entry.closeListeners.delete(onClose);
     }
 
-    const captured = capture.render();
+    const captured = capture.render(hide);
     const result: SendKeysResult = {
       bytes_sent: data.length,
       output: captured.text.replace(/^\n/, '').trimEnd(),
@@ -440,6 +511,20 @@ export class TerminalManager {
     return Array.from(this.sessions.keys());
   }
 
+  /**
+   * Ends every CLI agent terminal (terminal chats among them): their programs and what they printed.
+   * One asked for before this and not yet started never starts (createAgentTerminal's `startedIn`).
+   */
+  closeAgentTerminals(): void {
+    this.agentEpoch += 1;
+    for (const id of [...this.agentSessionIds]) this.close(id);
+  }
+
+  /** Changes each time every agent terminal is closed; see createAgentTerminal's `startedIn`. */
+  get agentTerminalsEpoch(): number {
+    return this.agentEpoch;
+  }
+
   isAgentTerminal(sessionId: string): boolean {
     return this.agentSessionIds.has(sessionId);
   }
@@ -463,7 +548,7 @@ export class TerminalManager {
   private newState(shellKind: ShellKind): Omit<SessionState, 'display'> {
     const now = Date.now();
     return {
-      buffer: { lines: [], currentLine: '' },
+      rawOutput: new RawOutput(),
       started: false,
       preStartDisplay: [],
       mirror: new ScreenMirror(),
@@ -477,6 +562,14 @@ export class TerminalManager {
       exec: null,
       closed: false,
     };
+  }
+
+  private answerQueries(sessionId: string, entry: SessionEntry): void {
+    entry.mirror.onReply((reply) => {
+      if (entry.closed || !this.answersQueries(sessionId)) return;
+      if (entry.kind === 'local') entry.pty.pty.write(reply);
+      else entry.session.write(Buffer.from(reply, 'utf-8'));
+    });
   }
 
   private requireSession(sessionId: string): SessionEntry {
@@ -509,18 +602,17 @@ export class TerminalManager {
 
   private busyError(exec: CommandExecution): TerminalError {
     const seconds = Math.round((Date.now() - exec.startedAt) / 1000);
-    const preview = commandPreview(exec.command);
     if (exec.detached) {
       return new TerminalError(
         'SESSION_BUSY',
-        `The previous command (\`${preview}\`) timed out and is still running (started ${seconds}s ago). ` +
+        `The previous command timed out and is still running (started ${seconds}s ago). ` +
           'Check it with terminal_read_pane, answer any prompt with terminal_send_keys, ' +
           'or interrupt it by sending "\\x03" with terminal_send_keys.',
       );
     }
     return new TerminalError(
       'SESSION_BUSY',
-      `Another terminal_execute call (\`${preview}\`) is still running in this session ` +
+      'Another terminal_execute call is still running in this session ' +
         `(started ${seconds}s ago). Wait for it to return before running the next command.`,
     );
   }
@@ -537,7 +629,7 @@ export class TerminalManager {
 
   private ingest(entry: SessionEntry, text: string, synthetic = false): void {
     if (!text || entry.closed) return;
-    this.processData(entry.buffer, text);
+    entry.rawOutput.append(text);
     if (!synthetic) {
       entry.lastOutputAt = Date.now();
       entry.outputChars += text.length;
@@ -558,10 +650,18 @@ export class TerminalManager {
     for (const listener of [...entry.closeListeners]) listener();
   }
 
+  /** The shell or connection is gone, whether or not the window started reading it. */
+  private ended(sessionId: string, entry: SessionEntry): void {
+    this.notifyClosed(entry);
+    if (this.sessions.get(sessionId) === entry) this.ends.report(sessionId, entry);
+  }
+
   private removeSession(sessionId: string, entry: SessionEntry): void {
     if (this.sessions.get(sessionId) === entry) {
+      this.ends.report(sessionId, entry);
       this.sessions.delete(sessionId);
       this.agentSessionIds.delete(sessionId);
+      this.terminalChatList.remove(sessionId);
     }
     this.disposeState(entry);
   }
@@ -574,35 +674,14 @@ export class TerminalManager {
     entry.mirror.dispose();
   }
 
-  private sendStatus(sessionId: string, error: string | null, ended = false): void {
+  private sendStatus(sessionId: string, error: string | null): void {
     const win = this.getMainWindow();
     if (win && !win.isDestroyed()) {
       win.webContents.send('terminal:status', {
         sessionId,
         status: 'disconnected',
         error,
-        ended,
       });
-    }
-  }
-
-  /** Append data to a line buffer (matches Rust process_data logic). */
-  private processData(buf: LineBuffer, data: string): void {
-    // Normalize \r\n to \n so carriage-return doesn't clear the line content
-    const text = data.replace(/\r\n/g, '\n');
-    for (const ch of text) {
-      if (ch === '\n') {
-        buf.lines.push(buf.currentLine);
-        buf.currentLine = '';
-        if (buf.lines.length > MAX_BUFFER_LINES) {
-          buf.lines.splice(0, DRAIN_AMOUNT);
-        }
-      } else if (ch === '\r') {
-        // Standalone \r (not \r\n) — carriage return overwrites from line start
-        buf.currentLine = '';
-      } else {
-        buf.currentLine += ch;
-      }
     }
   }
 
@@ -610,14 +689,12 @@ export class TerminalManager {
   private emitRaw(sessionId: string, text: string): void {
     const win = this.getMainWindow();
     if (!win || win.isDestroyed()) return;
-    win.webContents.send('terminal:data', {
-      sessionId,
-      data: Array.from(Buffer.from(text, 'utf-8')),
-    });
+    win.webContents.send('terminal:data', { sessionId, data: text });
   }
 
-  /** Clean up all sessions (call on app quit). */
+  /** Closes every session, also one that is still connecting (the last vault locked, or the app quits). */
   dispose(): void {
+    this.connecting.clear();
     for (const [id] of this.sessions) {
       this.close(id);
     }

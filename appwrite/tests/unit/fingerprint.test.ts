@@ -36,6 +36,26 @@ describe('submit_fingerprint (conduit-backend /api/fingerprint)', () => {
   });
 });
 
+describe('a suspended account', () => {
+  const profile = (w: World) => w.row('user_profiles', { id: u('d') });
+
+  it.each([
+    ['a device nobody else uses', 'hw-new', 0],
+    ['a device one other account uses', 'hw-b', 15],
+    ['a device that would suspend it again', 'hw-1', 100],
+  ])('stays suspended, for the same reason, on %s', async (_, device, score) => {
+    const w = await World.create();
+    for (const n of ['a', 'b', 'c', 'd', 'e']) await w.mkUser(n);
+    for (const n of ['a', 'b', 'c']) await submit(w, n, '9.9.9.9', `fp-${n}`, 'hw-1');
+    await submit(w, 'e', '8.8.8.8', 'fp-e', 'hw-b');
+    await w.update('user_profiles', { is_suspended: true, suspended_reason: 'Chargeback' }, [{ column: 'id', op: 'eq', value: u('d') }]);
+
+    const answer = await submit(w, 'd', '9.9.9.9', 'fp-d', device);
+    expect(answer.body.data).toMatchObject({ abuse_score: score, suspended: true });
+    expect(await profile(w)).toMatchObject({ is_suspended: true, suspended_reason: 'Chargeback' });
+  });
+});
+
 describe('abuse scoring switch', () => {
   it('still records devices but scores nothing when off (local stack)', async () => {
     const w = await World.create();

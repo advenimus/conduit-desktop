@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "releases": [
+    {
+      "version": "1.1.0",
+      "betaVersions": [
+        "1.1.0-beta.3"
+      ],
+      "date": "2026-12-29",
+      "title": "A new look, and quick with many chats",
+      "summary": "Every screen is redrawn, Home and the Vaults pane are new, and chats and terminals stay quick while your agents work.",
+      "hasMedia": true,
+      "hasLightMedia": true,
+      "highlights": [
+        {
+          "text": "**A new look on every screen**, in light and dark. Pick your colors and icons in [Appearance](conduit://settings/appearance).",
+          "category": "feature"
+        },
+        {
+          "text": "**See your open sessions on Home**, each with a live picture of its screen.",
+          "category": "feature"
+        },
+        {
+          "text": "**Find entries faster in the Vaults pane**, with addresses, folder counts and a green dot on what is open.",
+          "category": "feature"
+        },
+        {
+          "text": "**Work in many chats at once.** Switching, scrolling and typing stay quick while agents are busy.",
+          "category": "improvement"
+        },
+        {
+          "text": "**Risky commands ask first** in every mode, and Full auto is something you allow yourself in [Chats and agents](conduit://settings/ai/agent).",
+          "category": "feature"
+        },
+        {
+          "text": "**Safer web tabs and shared vaults.** If you use a team, update Conduit on every computer.",
+          "category": "improvement"
+        }
+      ]
+    }
+  ]
+}

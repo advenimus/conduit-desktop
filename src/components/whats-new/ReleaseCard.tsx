@@ -1,11 +1,9 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { useAppIcon } from '../../hooks/useAppIcon';
 import { getMediaUrl } from './useReleaseNotes';
-import type { ReleaseEntry, ReleaseHighlight } from '../../types/whats-new';
-import { ArrowUpIcon, BugIcon, CheckIcon, RocketIcon, SparklesIcon } from "../../lib/icons";
-import { Button, Spinner, cx } from "../ui";
-
-const LINK = "text-link underline underline-offset-2 transition-colors hover:text-link-hover";
+import ReleaseCapture from './ReleaseCapture';
+import type { ReleaseEntry } from '../../types/whats-new';
+import { Button, Card, DialogBody, DialogFooter, Spinner, TextLink, cx } from "@conduit/design-system";
+import { useResolvedMode } from "../onboarding/useResolvedMode";
 
 /**
  * Parse inline markdown: `**bold**`, `[label](conduit://settings/tab)` for
@@ -24,17 +22,15 @@ function renderHighlightText(text: string): ReactNode {
       parts.push(text.slice(lastIndex, match.index));
     }
     if (match[1] !== undefined) {
-      parts.push(<strong key={key++} className="font-semibold text-ink">{match[1]}</strong>);
+      parts.push(<strong key={key++} className="font-medium text-ink">{match[1]}</strong>);
     } else {
       const label = match[2];
       const href = match[3];
       if (href.startsWith('conduit://settings/')) {
         const tab = href.slice('conduit://settings/'.length);
         parts.push(
-          <button
+          <TextLink
             key={key++}
-            type="button"
-            className={LINK}
             onClick={() => {
               document.dispatchEvent(
                 new CustomEvent("conduit:settings", { detail: { tab } })
@@ -42,13 +38,13 @@ function renderHighlightText(text: string): ReactNode {
             }}
           >
             {label}
-          </button>
+          </TextLink>
         );
       } else {
         parts.push(
-          <a key={key++} href={href} target="_blank" rel="noopener noreferrer" className={LINK}>
+          <TextLink key={key++} href={href}>
             {label}
-          </a>
+          </TextLink>
         );
       }
     }
@@ -60,126 +56,72 @@ function renderHighlightText(text: string): ReactNode {
   return parts;
 }
 
-function categoryIcon(category?: ReleaseHighlight['category']) {
-  switch (category) {
-    case 'feature':
-      return <SparklesIcon size={12} />;
-    case 'improvement':
-      return <ArrowUpIcon size={12} />;
-    case 'fix':
-      return <BugIcon size={12} />;
-    default:
-      return <CheckIcon size={12} />;
-  }
-}
-
-function dotClass(index: number, current: number): string {
-  if (index === current) return 'w-6 bg-accent';
-  return index < current ? 'w-1.5 bg-accent/40' : 'w-1.5 bg-ink-faint/30';
-}
-
 interface ReleaseCardProps {
   release: ReleaseEntry;
-  step: number;
-  count: number;
-  direction: 'left' | 'right';
-  isAnimating: boolean;
-  onGoTo: (step: number) => void;
+  /** The slide from one version to the next. */
+  slideStyle: CSSProperties;
   onClose: () => void;
 }
 
-/** One release of the What's New carousel: media and title on the left, highlights on the right. */
-export default function ReleaseCard({ release, step, count, direction, isAnimating, onGoTo, onClose }: ReleaseCardProps) {
-  const appIcon = useAppIcon();
-  const [gifLoaded, setGifLoaded] = useState<Record<number, boolean>>({});
-  const [gifError, setGifError] = useState<Record<number, boolean>>({});
+/** One release of the What's New carousel: the capture and title on the left, the highlights as a plain list on the right. */
+export default function ReleaseCard({ release, slideStyle, onClose }: ReleaseCardProps) {
+  const mode = useResolvedMode();
+  const [gifLoaded, setGifLoaded] = useState<Record<string, boolean>>({});
+  const [gifError, setGifError] = useState<Record<string, boolean>>({});
+  const mediaUrl = getMediaUrl(release, mode);
 
-  const slideStyle: CSSProperties = {
-    ...(isAnimating
-      ? { transform: `translateX(${direction === 'right' ? '-40px' : '40px'})`, opacity: 0 }
-      : { transform: 'translateX(0)', opacity: 1 }),
-    transition: 'transform 200ms ease-out, opacity 200ms ease-out',
-  };
+  const hasMedia = release.hasMedia && !gifError[mediaUrl];
 
   return (
-    <div className="flex h-[480px]">
-      {/* Left panel: media and title */}
-      <div className="flex w-[55%] shrink-0 flex-col px-8 pb-8">
-        <div className="flex flex-1 flex-col justify-center" style={slideStyle}>
-          {release.hasMedia && !gifError[step] && (
-            <div className="relative mb-5 aspect-video w-full shrink-0 overflow-hidden rounded-lg border border-card-border bg-well">
-              {!gifLoaded[step] && (
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <Spinner size={24} className="text-link" />
-                </div>
+    <>
+      {/* The same height and lines for every version, so the pager stays under the pointer. A body of its own for each starts it at its top. */}
+      <div className="flex h-102.5 min-h-0 flex-col border-y border-hairline">
+        <DialogBody key={release.version} divided>
+          {/* Without a capture the title and the version share a baseline. */}
+          <div className={cx("grid grid-cols-[minmax(0,11fr)_minmax(0,9fr)] gap-8", hasMedia ? "items-start" : "items-baseline")}>
+            <div className="sticky top-0 flex flex-col gap-5" style={slideStyle}>
+              {hasMedia && (
+                <Card inset="none" className="relative aspect-video w-full shrink-0">
+                  {!gifLoaded[mediaUrl] && (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Spinner size={16} className="text-ink-muted" />
+                    </div>
+                  )}
+                  <ReleaseCapture
+                    key={mediaUrl}
+                    src={mediaUrl}
+                    alt={`${release.title} demo`}
+                    className={cx("h-full w-full object-cover transition-opacity duration-(--c-motion-slide)", gifLoaded[mediaUrl] ? "opacity-100" : "opacity-0")}
+                    onLoad={() => setGifLoaded((prev) => ({ ...prev, [mediaUrl]: true }))}
+                    onError={() => setGifError((prev) => ({ ...prev, [mediaUrl]: true }))}
+                  />
+                </Card>
               )}
-              <img
-                key={release.version}
-                src={getMediaUrl(release.version)}
-                alt={`${release.title} demo`}
-                className={cx('h-full w-full object-cover transition-opacity duration-300', gifLoaded[step] ? 'opacity-100' : 'opacity-0')}
-                onLoad={() => setGifLoaded((prev) => ({ ...prev, [step]: true }))}
-                onError={() => setGifError((prev) => ({ ...prev, [step]: true }))}
-              />
+              <div>
+                <h3 className="text-title font-semibold text-ink">{release.title}</h3>
+                <p className="mt-2 text-body text-ink-secondary">{release.summary}</p>
+              </div>
             </div>
-          )}
 
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-info-bg text-info">
-              <RocketIcon size={20} />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-title leading-tight text-ink">{release.title}</h3>
-              <p className="mt-1 text-body leading-relaxed text-ink-muted">{release.summary}</p>
+            <div style={slideStyle}>
+              <p className="mb-3 text-meta text-ink-muted">
+                v{release.version}
+                {release.date && <> &middot; {release.date}</>}
+              </p>
+              <ul className="list-disc space-y-2 pl-4 text-body text-ink-secondary marker:text-ink-muted">
+                {release.highlights.map((h, i) => (
+                  <li key={i}>{renderHighlightText(h.text)}</li>
+                ))}
+              </ul>
             </div>
           </div>
-        </div>
+        </DialogBody>
       </div>
-
-      <div className="my-8 w-px bg-divider" />
-
-      {/* Right panel: highlights */}
-      <div className="flex min-h-0 flex-1 flex-col px-8 pb-8">
-        <div className="flex min-h-0 flex-1 flex-col" style={slideStyle}>
-          <div className="mb-4 flex shrink-0 items-center gap-2 pt-2">
-            <img src={appIcon} alt="Conduit" className="h-7 w-7 rounded-md" />
-            <span className="text-meta font-semibold text-ink-muted">v{release.version}</span>
-            {release.date && <span className="text-label text-ink-faint">&middot; {release.date}</span>}
-          </div>
-
-          <ul className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-            {release.highlights.map((h, i) => (
-              <li key={i} className="flex items-start gap-2.5">
-                <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-info-bg text-info">
-                  {categoryIcon(h.category)}
-                </div>
-                <span className="text-body leading-relaxed text-ink-secondary">{renderHighlightText(h.text)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="shrink-0 pt-5">
-          {count > 1 && (
-            <div className="mb-5 flex items-center gap-1.5">
-              {Array.from({ length: count }, (_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => onGoTo(i)}
-                  className={cx('h-1.5 rounded-full transition-all duration-300', dotClass(i, step))}
-                />
-              ))}
-            </div>
-          )}
-
-          <div className="flex justify-end">
-            <Button variant="primary" onClick={onClose}>
-              Close
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
+      <DialogFooter divided>
+        <Button variant="primary" onClick={onClose}>
+          Done
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

@@ -1,31 +1,70 @@
-/* Pane tab bars (spec 3.4): rounded pill tabs, the same look as the iPad app's tab strip */
+/* Pane tab bars: every tab lies on one quiet track, and the open tab is a plate on it. */
 @layer components {
   .cv-tabstrip { position: relative; display: flex; align-items: stretch; height: var(--c-tabstrip-h);
-                 min-width: 0; overflow: hidden; background: var(--c-tabstrip);
-                 box-shadow: inset 0 -1px 0 var(--c-divider); }
+                 min-width: 0; overflow: hidden; background: var(--c-canvas);
+                 box-shadow: inset 0 -1px 0 var(--c-hairline); }
   .cv-tabstrip-slot { display: flex; flex: none; align-items: center; }
-  .cv-tabs { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; padding: 0 4px;
+  /* All the room there is for tabs. The track in it ends where they end, and what is left moves the window. */
+  .cv-tabs-room { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; padding: 0 4px 0 12px; }
+  /* The track keeps its round ends while the row of tabs scrolls and fades inside it. */
+  .cv-tabs-track { position: relative; flex: 0 1 auto; min-width: 0; overflow: hidden; background: var(--c-well); border-radius: var(--c-radius-lg); }
+  .cv-tabs-track[data-empty] { visibility: hidden; }
+  .cv-tabs { display: flex; align-items: center; gap: 2px; padding: 3px;
              overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-  /* Tabs shrink to fit as today; the label gives way first and a tab keeps its icon, dot and close whole. */
-  .cv-tab { position: relative; flex: 0 1 auto; min-width: var(--c-tab-min-w); display: flex; align-items: center;
-            gap: 6px; box-sizing: border-box; height: var(--c-tab-h); padding: 0 4px 0 10px;
-            font: 400 13px/18px var(--c-font-ui); color: var(--c-tab-fg); cursor: pointer; user-select: none; }
+  /* Tabs shrink to fit; the label gives way first and a tab keeps its icon, dot and close whole. A cut tab keeps room
+     for about six letters and a longer row scrolls; what is then empty after the last tab goes to cut names too
+     (--cv-tab-room, useTabRow.ts). A short name takes what it needs, with no empty room after its close. */
+  .cv-tab { position: relative; flex: 0 1 auto; min-width: calc-size(max-content, min(size, var(--c-tab-min-w) + var(--cv-tab-room, 0px)));
+            display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: var(--c-tab-h); padding: 0 2px 0 8px;
+            font: var(--c-weight-medium) var(--c-text-body)/var(--c-text-body-lh) var(--c-font-ui); color: var(--c-tab-fg); border-radius: var(--c-radius-chip); cursor: pointer; user-select: none; }
+  /* Home and the chat never shrink. They have no close, so their words end further from the edge. */
+  .cv-tab[data-cv-home-tab], .cv-tab[data-cv-chat-tab] { flex: none; min-width: 0; padding-right: 10px; }
+  /* The mark of who opened a session comes on top of the room its name has: 12px and a gap. */
+  .cv-tab[data-cv-marked] { min-width: calc-size(max-content, min(size, var(--c-tab-min-w) + 18px + var(--cv-tab-room, 0px))); }
   .cv-tab > * { flex: none; }
   .cv-tab > .cv-tab-label, .cv-tab > .cv-tab-rename { flex: 0 1 auto; min-width: 0; max-width: 140px; }
+  /* A name that is being changed has its whole box, also in a full row. */
+  .cv-tab[data-cv-renaming] { flex: none; }
   .cv-tab > :not(.cv-tab-fill) { position: relative; z-index: 1; }
-  .cv-tab-fill { position: absolute; inset: 0; border: 1px solid transparent; border-radius: var(--c-radius-md);
+  /* The word of a failed session takes no room, and only screen readers have it, until the whole row has room for every
+     such word (useTabRow.ts). */
+  .cv-tab > .cv-tab-failed { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+                             color: var(--c-danger); font-size: var(--c-text-meta); }
+  .cv-tabs[data-cv-failed-words] > .cv-tab > .cv-tab-failed { position: relative; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .cv-tab-fill { position: absolute; inset: 0; border: 1px solid transparent; border-radius: var(--c-radius-chip);
                  pointer-events: none; }
   .cv-tab:not([data-active]):hover { color: var(--c-tab-fg-hover); }
-  .cv-tab:not([data-active]):hover > .cv-tab-fill { background: var(--c-tab-hover-bg); }
-  .cv-tab[data-active] { color: var(--c-accent-text); }
-  .cv-tab[data-active] > .cv-tab-fill {
-    background: color-mix(in srgb, var(--c-accent) 16%, transparent);
-    border-color: color-mix(in srgb, var(--c-accent) 35%, transparent); }
+  .cv-tab:not([data-active]):hover > .cv-tab-fill { background: var(--c-hover); }
+  .cv-tab[data-active] { color: var(--c-tab-fg-active); }
+  .cv-tab[data-active] > .cv-tab-fill { background: var(--c-btn-secondary-bg); border-color: var(--c-btn-secondary-border);
+                                        box-shadow: var(--c-shadow-raised); }
+  /* The plate comes from the tab that was open before (tabSlide.ts), only moved and scaled, under every tab's words. */
+  .cv-tab[data-cv-tab-slide] > .cv-tab-fill { transform-origin: left; animation: cv-tab-slide var(--c-motion-slide) var(--c-ease-out); }
+  @keyframes cv-tab-slide { from { transform: translateX(var(--cv-slide-x)) scaleX(var(--cv-slide-scale)); } }
+  /* With several panes only the one in front has the track and the plate; in the others the open tab lies flat on the bar. */
+  .cv-tabstrip[data-cv-pane-behind] .cv-tabs-track { background: transparent; }
+  .cv-tabstrip[data-cv-pane-behind] .cv-tab[data-active] { color: var(--c-tab-fg); }
+  .cv-tabstrip[data-cv-pane-behind] .cv-tab[data-active] > .cv-tab-fill { background: var(--c-well); border-color: transparent; box-shadow: none; }
   .cv-tab-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Close buttons stay visible on every tab (D-3); IconButton tone="inherit" leaves the color to these rules. */
+  /* Close buttons stay visible on every tab; IconButton tone="inherit" leaves the color to these rules. */
   .cv-tab .cv-tab-close { color: var(--c-tab-fg); }
   .cv-tab[data-active] .cv-tab-close, .cv-tab:hover .cv-tab-close { color: var(--c-tab-fg-active); }
-  .cv-tab[data-drop-target]::before { content: ""; position: absolute; left: -3px; top: 4px; bottom: 4px; width: 2px;
-    border-radius: 1px; background: var(--c-accent); z-index: 2; }
+  /* Where a dragged tab lands. One from another pane lands after the last. */
+  .cv-tab[data-drop-target]::before, .cv-tabs-track[data-drop-end]::after { content: ""; position: absolute; width: 2px;
+    border-radius: var(--c-radius-full); background: var(--c-accent); z-index: 2; }
+  .cv-tab[data-drop-target]::before { left: -2px; top: 3px; bottom: 3px; }
+  .cv-tabs-track[data-drop-end]::after { right: 1px; top: 6px; bottom: 6px; }
   .cv-tab[data-dragging] { opacity: .5; }
+  /* A tab mostly hidden past the row's start says that more tabs lie that way, and a click brings it back. Its tail would
+     be loose letters or a lone close, so three dots stand there instead. */
+  .cv-tab[data-cv-tab-peek] :is(.cv-tab-label, .cv-tab-close) { visibility: hidden; }
+  .cv-tab[data-cv-tab-peek]::after { content: "..." / ""; position: absolute; right: 8px; }
+
+  /* Windows' contrast themes take every fill away and make a clear line solid, so the open tab would look like the others. */
+  @media (forced-colors: active) {
+    .cv-tab-fill { border-color: Canvas; }
+    .cv-tab[data-active] > .cv-tab-fill { border: 2px solid Highlight; }
+    .cv-tabstrip[data-cv-pane-behind] .cv-tab[data-active] > .cv-tab-fill { border: 1px solid CanvasText; }
+    .cv-tab[data-drop-target]::before, .cv-tabs-track[data-drop-end]::after { background: Highlight; }
+  }
 }

@@ -1,5 +1,5 @@
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
-import { Button, Callout, Checkbox } from "../ui";
+import { Button, Callout, Checkbox } from "@conduit/design-system";
 
 /** The note that replaces the status line when the saved unlock did not work (docs/AUTO_UNLOCK.md 2.1). */
 export function AutoUnlockFallbackNote({ onTurnOff }: { onTurnOff: () => void }) {
@@ -18,7 +18,7 @@ export function AutoUnlockFallbackNote({ onTurnOff }: { onTurnOff: () => void })
         tone="warning"
         actions={
           <Button variant="link" size="sm" onClick={onTurnOff}>
-            Turn Off Automatic Unlock
+            Turn off automatic unlock
           </Button>
         }
       >
@@ -42,7 +42,7 @@ export function AutoUnlockCheckbox({ keepMode, checked, onChange }: AutoUnlockCh
       onChange={onChange}
       description={keepMode ? "Saves the password you enter now." : "Opens this vault when Conduit starts, without the password."}
     >
-      <span className="font-medium text-ink">{keepMode ? "Keep unlocking automatically at startup" : "Unlock automatically at startup"}</span>
+      {keepMode ? "Keep unlocking automatically at startup" : "Unlock automatically at startup"}
     </Checkbox>
   );
 }

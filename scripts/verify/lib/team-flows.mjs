@@ -8,7 +8,7 @@ import path from 'node:path';
 import { waitForScreen } from './flows.mjs';
 import { rows } from './backend.mjs';
 import { syncRootOf } from './vault-files.mjs';
-import { clickText, dispatchDocumentEvent, invoke, waitFor } from './ui.mjs';
+import { dispatchDocumentEvent, invoke, vaultTypeInFront, waitFor } from './ui.mjs';
 import { SELECTORS, clickIn, existsIn } from './selectors.mjs';
 
 const OPEN_TIMEOUT_MS = 60_000;
@@ -20,9 +20,9 @@ export async function recoverIdentityKey(device, passphrase) {
   if (!(await invoke(device, 'identity_key_exists'))) throw new Error(`${device.name}: identity key still missing after recovery`);
 }
 
-/** vault_get_type: 'team' while a team vault is the active vault, else 'personal'. */
+/** 'team' while a team vault is the vault in front, else 'personal'. */
 export function activeVaultType(device) {
-  return invoke(device, 'vault_get_type');
+  return vaultTypeInFront(device);
 }
 
 /**
@@ -41,11 +41,10 @@ export async function openSidebar(device) {
   await waitFor(() => existsIn(device, SELECTORS.sidebarOpen), { timeoutMs: 10_000, label: `${device.name}: sidebar open` });
 }
 
-/** The sidebar's vault menu (its button shows the vault name) > "Lock Current Vault", then the hub. */
-export async function lockFromVaultMenu(device, vaultName) {
+/** The Lock button of the vault's own section in the Vaults panel; with no other vault open, the hub follows. */
+export async function lockFromVaultPanel(device, vaultName) {
   await openSidebar(device);
-  await clickIn(device, vaultName, SELECTORS.vaultSwitcher);
-  await clickText(device, 'Lock Current Vault', { exact: true, selector: 'button' });
+  await clickIn(device, null, SELECTORS.vaultLock, { scope: `${SELECTORS.vaultSection.hook}[data-cv-vault-name=${JSON.stringify(vaultName)}]` });
   await waitForScreen(device, 'hub');
 }
 

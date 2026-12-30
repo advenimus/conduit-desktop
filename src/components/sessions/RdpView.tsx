@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { invoke, listen, type UnlistenFn } from "../../lib/electron";
+import { isTypingInField } from "../../lib/typingFocus";
+import { invoke } from "../../lib/electron";
+import { onSessionEvent } from "../../lib/sessionEvents";
+import { reportOnScreen } from "../../lib/sessionPreview";
 import { useRemoteClipboard, type ClipboardFileInfo, type ClipboardFileProgress } from "../../hooks/useRemoteClipboard";
 import { useSessionStore, type ConnectionStatus } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { toast } from "../common/Toast";
 import { formatFileSize } from "../../lib/format";
-import { connectionErrorText, friendlyConnectionError } from "../../lib/errorMessages";
-import { Button } from "../ui";
-import { SessionConnecting, SessionError, SessionStatePanel } from "./SessionStates";
 import { errorText } from "../../lib/errorText";
+import { Button } from "@conduit/design-system";
+import ConnectionError from "./ConnectionError";
+import { SessionConnecting, SessionPage, SessionPageTitle } from "./SessionStates";
 
 interface DirtyRegion {
   x: number;
@@ -28,6 +31,15 @@ interface RdpFramePayload {
   width?: number;
   height?: number;
   regions: DirtyRegion[];
+}
+
+interface RdpCursorPayload {
+  sessionId: string;
+  type: string;
+  dataUrl?: string;
+  hotspotX?: number;
+  hotspotY?: number;
+  scale?: number;
 }
 
 interface RdpViewProps {
@@ -51,7 +63,7 @@ interface RdpViewProps {
  * Renders the remote desktop display on a canvas and handles
  * mouse and keyboard input forwarding to the RDP session.
  */
-export default function RdpView({ sessionId, entryId: _entryId, isActive = true, width: initialWidth, height: initialHeight, rdpMode, enableHighDpi, enableClipboard, reconnecting, status = "connected", connectionError, onClose }: RdpViewProps) {
+export default function RdpView({ sessionId, entryId, isActive = true, width: initialWidth, height: initialHeight, rdpMode, enableHighDpi, enableClipboard, reconnecting, status = "connected", connectionError, onClose }: RdpViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [rdpWidth, setRdpWidth] = useState(initialWidth);
@@ -63,10 +75,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
   // (triggered by framebuffer/canvas drift) is still propagating through React.
   const resyncTargetRef = useRef<string>("");
   const [cursorStyle, setCursorStyle] = useState<string>("default");
-  const isConnected = useRef(status === "connected");
-  const [error, setError] = useState<string | null>(connectionError ?? null);
   const sessionMetadata = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId)?.metadata);
-  const gatewayId = sessionMetadata?.gatewayId as string | null | undefined;
   const gatewayName = sessionMetadata?.gatewayName as string | null | undefined;
   const gatewayHost = sessionMetadata?.gatewayHost as string | null | undefined;
 
@@ -105,7 +114,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
               lastProgressTimeRef.current = 0;
               lastSpeedRef.current = undefined;
               invoke("rdp_clipboard_files_request", { sessionId }).catch((err) => {
-                toast.error("Download failed", String(err));
+                toast.error("Download failed", errorText(err, "Try the download again"));
               });
             },
           },
@@ -204,7 +213,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     const fileLabel = progress.totalFiles > 1
       ? `File ${progress.fileIndex + 1}/${progress.totalFiles}`
       : undefined;
-    const leftLabel = fileLabel ? `${fileLabel} — ${dirLabel}` : dirLabel;
+    const leftLabel = fileLabel ? `${fileLabel}: ${dirLabel}` : dirLabel;
 
     const title = progress.direction === "download"
       ? "Downloading from remote"
@@ -239,14 +248,6 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
       if (progressToastIdRef.current) toast.dismiss(progressToastIdRef.current);
     };
   }, []);
-
-  // Reset local error state when reconnecting (status transitions to "connecting")
-  useEffect(() => {
-    if (status === "connecting") {
-      setError(null);
-      isConnected.current = false;
-    }
-  }, [status]);
 
   useRemoteClipboard({
     sessionId,
@@ -289,14 +290,6 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     return { width: w, height: h, desktopScaleFactor, deviceScaleFactor };
   }, [enableHighDpi]);
 
-  // Sync status prop to internal refs/state
-  useEffect(() => {
-    isConnected.current = status === "connected";
-    if (status === "disconnected" && connectionError) {
-      setError(connectionError);
-    }
-  }, [status, connectionError]);
-
   // Sync dimensions when props change (e.g. connecting→connected transition)
   useEffect(() => {
     setRdpWidth(initialWidth);
@@ -305,152 +298,90 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
 
   // Handle frame updates from the RDP session
   useEffect(() => {
-    let unlisten: UnlistenFn | undefined;
+    const unlisten = onSessionEvent<RdpFramePayload>("rdp:frame", sessionId, ({ width: pw, height: ph, regions }) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
 
-    const setupListener = async () => {
-      try {
-        unlisten = await listen<RdpFramePayload>(
-          "rdp:frame",
-          (event) => {
-            if (event.payload.sessionId !== sessionId || !canvasRef.current) return;
-            const canvas = canvasRef.current;
-
-            // The backend stamps every frame with the framebuffer's true
-            // resolution. If the canvas intrinsic size has drifted from it
-            // (a dropped/raced rdp:resize, or a server-side GFX surface resize),
-            // painting native-coordinate regions into a too-small canvas clips
-            // them to the top-left — the zoomed crop. Re-sync the canvas to the
-            // authoritative size and pull one clean full frame instead of
-            // clipping. This both grows and shrinks the canvas correctly.
-            const pw = event.payload.width;
-            const ph = event.payload.height;
-            if (pw && ph && (pw !== canvas.width || ph !== canvas.height)) {
-              const target = `${pw}x${ph}`;
-              if (resyncTargetRef.current !== target) {
-                resyncTargetRef.current = target;
-                setRdpWidth(pw);
-                setRdpHeight(ph);
-                useSessionStore.getState().updateSessionMetadata(sessionId, {
-                  rdpWidth: pw,
-                  rdpHeight: ph,
-                });
-                invoke("rdp_request_frame", { sessionId }).catch(() => {});
-              }
-              return;
-            }
-            resyncTargetRef.current = "";
-
-            const ctx = canvas.getContext("2d", {
-              willReadFrequently: false,
-              alpha: false,
-            });
-            if (ctx) {
-              for (const region of event.payload.regions) {
-                const bytes = region.data as Uint8Array;
-                const clamped = new Uint8ClampedArray(
-                  bytes.buffer as ArrayBuffer,
-                  bytes.byteOffset,
-                  bytes.byteLength
-                );
-                const imageData = new ImageData(clamped, region.width, region.height);
-                ctx.putImageData(imageData, region.x, region.y);
-              }
-            }
-          }
-        );
-        isConnected.current = true;
-
-        // Request a full frame for initial paint
-        if (status === "connected") {
+      // The backend stamps every frame with the framebuffer's true
+      // resolution. If the canvas intrinsic size has drifted from it
+      // (a dropped/raced rdp:resize, or a server-side GFX surface resize),
+      // painting native-coordinate regions into a too-small canvas clips
+      // them to the top-left — the zoomed crop. Re-sync the canvas to the
+      // authoritative size and pull one clean full frame instead of
+      // clipping. This both grows and shrinks the canvas correctly.
+      if (pw && ph && (pw !== canvas.width || ph !== canvas.height)) {
+        const target = `${pw}x${ph}`;
+        if (resyncTargetRef.current !== target) {
+          resyncTargetRef.current = target;
+          setRdpWidth(pw);
+          setRdpHeight(ph);
+          useSessionStore.getState().updateSessionMetadata(sessionId, {
+            rdpWidth: pw,
+            rdpHeight: ph,
+          });
           invoke("rdp_request_frame", { sessionId }).catch(() => {});
         }
-      } catch (err) {
-        console.error("Failed to set up RDP frame listener:", err);
-        setError(errorText(err, "Failed to connect"));
+        return;
       }
-    };
+      resyncTargetRef.current = "";
 
-    setupListener();
+      const ctx = canvas.getContext("2d", {
+        willReadFrequently: false,
+        alpha: false,
+      });
+      if (!ctx) return;
+      for (const { data, width, height, x, y } of regions) {
+        const clamped = new Uint8ClampedArray(data.buffer as ArrayBuffer, data.byteOffset, data.byteLength);
+        ctx.putImageData(new ImageData(clamped, width, height), x, y);
+      }
+    });
 
-    return () => {
-      if (unlisten) unlisten();
-    };
+    return unlisten;
   }, [sessionId]);
 
-  // A mid-session drop reaches this view as status/connectionError props (applyRdpStatus in App.tsx).
+  // The whole picture comes when the view opens or is seen again, and none while it is out of sight.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (status === "connected" && container) return reportOnScreen("rdp", sessionId, container);
+  }, [sessionId, status]);
 
   // Listen for server-initiated resize events (RDPEDISP)
-  useEffect(() => {
-    let unlisten: UnlistenFn | undefined;
-
-    listen<{ sessionId: string; width: number; height: number }>(
-      "rdp:resize",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          console.log(`[RdpView] server resize event: ${event.payload.width}x${event.payload.height}`);
-          setRdpWidth(event.payload.width);
-          setRdpHeight(event.payload.height);
-          // Persist to session metadata so remounted views start with correct dims
-          useSessionStore.getState().updateSessionMetadata(sessionId, {
-            rdpWidth: event.payload.width,
-            rdpHeight: event.payload.height,
-          });
-          // Request full frame at new resolution for clean rendering
-          invoke("rdp_request_frame", { sessionId }).catch(() => {});
-        }
-      }
-    ).then((fn) => { unlisten = fn; });
-
-    return () => { if (unlisten) unlisten(); };
-  }, [sessionId]);
+  useEffect(() => onSessionEvent<{ sessionId: string; width: number; height: number }>("rdp:resize", sessionId, ({ width, height }) => {
+    console.log(`[RdpView] server resize event: ${width}x${height}`);
+    setRdpWidth(width);
+    setRdpHeight(height);
+    // Persist to session metadata so remounted views start with correct dims
+    useSessionStore.getState().updateSessionMetadata(sessionId, {
+      rdpWidth: width,
+      rdpHeight: height,
+    });
+    // Request full frame at new resolution for clean rendering
+    invoke("rdp_request_frame", { sessionId }).catch(() => {});
+  }), [sessionId]);
 
   // Listen for cursor updates from the RDP session
-  useEffect(() => {
-    let unlisten: UnlistenFn | undefined;
+  useEffect(() => onSessionEvent<RdpCursorPayload>("rdp:cursor", sessionId, ({ type, dataUrl, hotspotX = 0, hotspotY = 0, scale: dprScale = 1 }) => {
+    switch (type) {
+      case "set":
+        if (!dataUrl) break;
+        // Use -webkit-image-set for crisp Retina cursors: the browser
+        // renders the full-res image at 1/dprScale CSS size using native pixels
+        setCursorStyle(dprScale > 1
+          ? `-webkit-image-set(url(${dataUrl}) ${dprScale}x) ${hotspotX} ${hotspotY}, auto`
+          : `url(${dataUrl}) ${hotspotX} ${hotspotY}, auto`);
+        break;
+      case "null":
+        setCursorStyle("none");
+        break;
+      case "default":
+        setCursorStyle("default");
+        break;
+    }
+  }), [sessionId]);
 
-    listen<{ sessionId: string; type: string; dataUrl?: string; hotspotX?: number; hotspotY?: number; scale?: number }>(
-      "rdp:cursor",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          switch (event.payload.type) {
-            case "set":
-              if (event.payload.dataUrl) {
-                const hotX = event.payload.hotspotX ?? 0;
-                const hotY = event.payload.hotspotY ?? 0;
-                const dprScale = event.payload.scale ?? 1;
-
-                if (dprScale > 1) {
-                  // Use -webkit-image-set for crisp Retina cursors: the browser
-                  // renders the full-res image at 1/dprScale CSS size using native pixels
-                  setCursorStyle(
-                    `-webkit-image-set(url(${event.payload.dataUrl}) ${dprScale}x) ${hotX} ${hotY}, auto`
-                  );
-                } else {
-                  setCursorStyle(
-                    `url(${event.payload.dataUrl}) ${hotX} ${hotY}, auto`
-                  );
-                }
-              }
-              break;
-            case "null":
-              setCursorStyle("none");
-              break;
-            case "default":
-              setCursorStyle("default");
-              break;
-          }
-        }
-      }
-    ).then((fn) => { unlisten = fn; });
-
-    return () => { if (unlisten) unlisten(); };
-  }, [sessionId]);
-
-  // Request full frame when tab becomes active or status changes to connected
-  // Also trigger a resize check — container may have changed size while hidden
+  // Trigger a resize check when the tab becomes active — container may have changed size while hidden
   useEffect(() => {
     if (isActive && status === "connected") {
-      invoke("rdp_request_frame", { sessionId }).catch(() => {});
       // Trigger resize checks after DOM settles — container may have expanded while we were hidden
       const timers = [
         setTimeout(() => document.dispatchEvent(new CustomEvent("conduit:layout-changed")), 50),
@@ -613,6 +544,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
       if (!containerRef.current) return;
       const cw = containerRef.current.clientWidth;
       const ch = containerRef.current.clientHeight;
+      if (cw === 0 || ch === 0) return;
       const params = computeResizeParams(cw, ch);
       console.log(`[RdpView] DPR changed to ${window.devicePixelRatio}, resizing to ${params.width}x${params.height}`);
       invoke("rdp_resize", {
@@ -792,52 +724,39 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
 
   // Re-focus when tab becomes active
   useEffect(() => {
-    if (isActive) {
+    if (isActive && !isTypingInField()) {
       containerRef.current?.focus();
     }
   }, [isActive]);
 
   if (rdpMode === "xfreerdp") {
     return (
-      <SessionStatePanel className="h-full w-full">
-        <div className="mb-2 text-title">RDP Session Active</div>
-        <div className="mb-1 text-body text-ink-faint">Connected via FreeRDP (external window)</div>
-        <div className="text-label text-ink-faint">Server requires NLA — using xfreerdp subprocess</div>
+      <SessionPage sessionId={sessionId}>
+        <SessionPageTitle tone="neutral">RDP session open in its own window</SessionPageTitle>
+        <div className="max-w-md text-body text-balance text-ink-secondary">This server needs Network Level Authentication, so it opened in a FreeRDP window.</div>
         {onClose && (
-          <Button className="mt-4" onClick={onClose}>
+          <Button className="mt-5" onClick={onClose}>
             Disconnect
           </Button>
         )}
-      </SessionStatePanel>
+      </SessionPage>
     );
   }
 
   if (status === "connecting") {
-    return (
-      <SessionConnecting
-        text={reconnecting ? "Reconnecting..." : gatewayName ? `Connecting through gateway ${gatewayName}` : "Connecting to RDP session..."}
-        detail={reconnecting ? "Waiting for server to release previous session" : gatewayName ? gatewayHost ?? undefined : undefined}
-      />
-    );
+    if (reconnecting) return <SessionConnecting sessionId={sessionId} text="Reconnecting..." detail="Waiting for server to release previous session" />;
+    return <SessionConnecting sessionId={sessionId} text={gatewayName ? `Connecting through gateway ${gatewayName}` : undefined} detail={gatewayName ? gatewayHost ?? undefined : undefined} />;
   }
 
-  if (error || status === "disconnected") {
-    const friendly = error ? friendlyConnectionError(error, "rdp", { gateway: !!gatewayId }) : "Disconnected";
-    const rawText = error ? connectionErrorText(error) : null;
-    return (
-      <SessionError
-        message={friendly}
-        raw={rawText && friendly !== rawText ? rawText : null}
-        actions={onClose && <Button onClick={onClose}>Close</Button>}
-      />
-    );
+  if (status === "disconnected" || connectionError) {
+    return <ConnectionError sessionId={sessionId} entryId={entryId} error={connectionError ?? "Session disconnected"} sessionType="rdp" onClose={onClose} />;
   }
 
   return (
     <div
       ref={containerRef}
       data-session-keyboard
-      className="h-full w-full flex items-center justify-center bg-editor overflow-hidden outline-none relative"
+      className="h-full w-full flex items-center justify-center bg-sheet overflow-hidden outline-none relative"
       tabIndex={0}
       onClick={handleContainerClick}
       onKeyDown={handleKeyDown}
@@ -845,6 +764,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     >
       <canvas
         ref={canvasRef}
+        data-cv-session-screen={sessionId}
         width={rdpWidth}
         height={rdpHeight}
         style={{
@@ -859,7 +779,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
         onContextMenu={handleContextMenu}
       />
       {rdpMode && (
-        <div className="absolute bottom-1 right-2 text-badge text-white/20 pointer-events-none select-none">
+        <div className="absolute bottom-1 right-2 text-meta text-ink-muted opacity-40 pointer-events-none select-none">
           FreeRDP
         </div>
       )}

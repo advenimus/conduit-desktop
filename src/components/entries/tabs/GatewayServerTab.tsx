@@ -2,9 +2,9 @@ import { useId, useState } from "react";
 import { RDP_GATEWAY_DEFAULT_PORT, type RdGatewayConfig, type RdpGatewayTransport } from "../../../lib/rdpGateway";
 import Field from "../Field";
 import { GATEWAY_TRANSPORT_OPTIONS, describeGatewayUsage, splitGatewayHostInput } from "../gatewayForm";
-import { Button, Checkbox, FormField, Select, TextInput } from "../../ui";
+import { Button, Checkbox, FormField, Select, TextInput, HINT_CLASS } from "@conduit/design-system";
+import { useFieldError } from "../useFieldError";
 
-const HINT = "text-meta text-ink-muted";
 
 interface GatewayServerTabProps {
   config: Partial<RdGatewayConfig>;
@@ -19,6 +19,7 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
   const [showAdvanced, setShowAdvanced] = useState(config.gatewayTransport !== undefined && config.gatewayTransport !== "auto");
   const transportId = useId();
   const update = (partial: Partial<RdGatewayConfig>) => onChange({ ...config, ...partial });
+  const hostError = useFieldError(showErrors, !config.gatewayHostname?.trim());
 
   const commitHost = () => {
     if (config.gatewayHostname === undefined) return;
@@ -33,7 +34,7 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
 
   return (
     <div className="space-y-4">
-      <p className={HINT}>
+      <p className={HINT_CLASS}>
         A Remote Desktop Gateway lets you reach computers on a private network over HTTPS. RDP entries pick it in their Gateway settings.
       </p>
 
@@ -41,16 +42,19 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
         <FormField
           label="Gateway server"
           className="min-w-0 flex-1"
-          error={showErrors && !config.gatewayHostname?.trim() ? "Enter a gateway server." : null}
+          error={hostError.shown ? "Enter a gateway server." : null}
         >
           <TextInput
             value={config.gatewayHostname ?? ""}
             onChange={(e) => update({ gatewayHostname: e.target.value })}
-            onBlur={commitHost}
+            onBlur={() => {
+              commitHost();
+              hostError.onBlur();
+            }}
             placeholder="gateway.example.com"
           />
         </FormField>
-        <Field label="Port" className="w-28">
+        <Field label="Port" className="w-24">
           <TextInput
             type="number"
             min={1}
@@ -77,6 +81,8 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
           icon={showAdvanced ? "chevronDown" : "chevronRight"}
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((v) => !v)}
+          // A quiet button has its own inset: pulled back, the drawing starts on the fields' edge.
+          className="-ml-1.5"
         >
           Advanced
         </Button>
@@ -103,7 +109,7 @@ export default function GatewayServerTab({ config, onChange, usageCount, showErr
         )}
       </div>
 
-      {usageCount !== null && <p className={HINT}>{describeGatewayUsage(usageCount)}</p>}
+      {usageCount !== null && <p className={HINT_CLASS}>{describeGatewayUsage(usageCount)}</p>}
     </div>
   );
 }

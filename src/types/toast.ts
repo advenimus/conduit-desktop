@@ -6,7 +6,7 @@ export interface SerializedToastAction {
 
 export interface SerializedToast {
   id: string;
-  type: 'success' | 'error' | 'warning' | 'info';
+  type: 'success' | 'error' | 'warning' | 'waiting' | 'info';
   title: string;
   message?: string;
   actions?: SerializedToastAction[];
@@ -25,4 +25,6 @@ export interface UpdateState {
 export interface OverlayState {
   toasts: SerializedToast[];
   update: UpdateState | null;
+  /** A dialog is open in the window: the stack moves to the left, away from the dialog's footer buttons. */
+  dialogOpen?: boolean;
 }

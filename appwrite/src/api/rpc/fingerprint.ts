@@ -9,6 +9,7 @@ import type { Row } from '../filters.ts';
 const FPS = tableSpec('device_fingerprints');
 const FLAGS = tableSpec('abuse_flags');
 const PROFILES = tableSpec('user_profiles');
+const SUSPEND_AT = 100;
 
 interface Signal {
   type: string;
@@ -77,19 +78,18 @@ export async function submitFingerprint(ctx: Ctx, engine: Engine, args: Record<s
     : 0;
 
   const signals = scoring ? scoreAbuse({ sharedPrimaryHash: samePrimary, sameIpUsers: sameIp, recentRegistrations: recent, ip }) : [];
-  let total = 0;
-  let suspended = false;
+  const total = signals.reduce((sum, s) => sum + s.score, 0);
   const profile = await ctx.uow.get(PROFILES, uid);
+  const alreadySuspended = profile?.is_suspended === true;
+  const suspended = alreadySuspended || total >= SUSPEND_AT;
   if (signals.length > 0) {
     for (const s of signals) await engine.insertRow(FLAGS, { user_id: uid, flag_type: s.type, severity: s.severity, details: s.details });
-    total = signals.reduce((sum, s) => sum + s.score, 0);
-    suspended = total >= 100;
     if (profile) {
-      await engine.updateRow(PROFILES, profile, {
-        abuse_score: total,
-        is_suspended: suspended,
-        suspended_reason: suspended ? 'Account suspended due to abuse detection. Contact support for assistance.' : null,
-      });
+      // Only support lifts a suspension or changes its reason.
+      const suspension = suspended && !alreadySuspended
+        ? { is_suspended: true, suspended_reason: 'Account suspended due to abuse detection. Contact support for assistance.' }
+        : {};
+      await engine.updateRow(PROFILES, profile, { abuse_score: total, ...suspension });
     }
   }
   if (args.event_type === 'registration' && ip) {

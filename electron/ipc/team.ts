@@ -8,6 +8,19 @@
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
 import { logAudit } from '../services/audit.js';
+import { teamTrust } from './team-trust-ipc.js';
+
+/** The team an invitation is for, so its answer reaches that team's audit log; null (logged) when it cannot be read. */
+async function invitationTeamId(state: AppState, invitationId: string): Promise<string | null> {
+  try {
+    const { data, error } = await state.authService.getDb().from('team_invitations').select('team_id').eq('id', invitationId).single();
+    if (error) console.warn('[team] the invitation\'s team could not be read for the audit log', { code: error.code });
+    return typeof data?.team_id === 'string' ? data.team_id : null;
+  } catch (err) {
+    console.warn('[team] the invitation\'s team could not be read for the audit log', { name: err instanceof Error ? err.name : 'Error' });
+    return null;
+  }
+}
 
 export function registerTeamHandlers(): void {
   const state = AppState.getInstance();
@@ -15,6 +28,7 @@ export function registerTeamHandlers(): void {
   // ── Team info ────────────────────────────────────────────────
 
   ipcMain.handle('team_get', async () => {
+    void teamTrust().refresh();
     return state.teamService.getTeam();
   });
 
@@ -35,12 +49,7 @@ export function registerTeamHandlers(): void {
   ipcMain.handle('team_accept_invitation', async (_e, args) => {
     const { invitationId } = args as { invitationId: string };
 
-    let teamId: string | undefined;
-    try {
-      const { data } = await state.authService.getDb()
-        .from('team_invitations').select('team_id').eq('id', invitationId).single();
-      teamId = data?.team_id;
-    } catch {}
+    const teamId = await invitationTeamId(state, invitationId);
 
     await state.teamService.acceptInvitation(invitationId);
 
@@ -55,12 +64,7 @@ export function registerTeamHandlers(): void {
   ipcMain.handle('team_decline_invitation', async (_e, args) => {
     const { invitationId } = args as { invitationId: string };
 
-    let teamId: string | undefined;
-    try {
-      const { data } = await state.authService.getDb()
-        .from('team_invitations').select('team_id').eq('id', invitationId).single();
-      teamId = data?.team_id;
-    } catch {}
+    const teamId = await invitationTeamId(state, invitationId);
 
     await state.teamService.declineInvitation(invitationId);
 

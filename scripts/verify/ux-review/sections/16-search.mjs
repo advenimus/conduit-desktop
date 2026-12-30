@@ -1,0 +1,24 @@
+import { shot } from '../shotlib.mjs';
+import { clickSelector, typeInto, sleep } from '../../lib/ui.mjs';
+const text = (d) => d.page.evaluate(() => document.querySelector('[data-sidebar-panel]').innerText.slice(0, 600));
+export default async (h) => {
+  const { d } = h;
+  const out = {};
+  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search all open vaults"]', 'contoso');
+  await sleep(700);
+  await shot(h, 'search-hits');
+  out.hits = await text(d);
+  await typeInto(d, '[data-sidebar-panel] input[placeholder="Search all open vaults"]', 'zzzz-nothing');
+  await sleep(700);
+  await shot(h, 'search-none');
+  out.none = await text(d);
+  await clickSelector(d, '[data-sidebar-panel] button[title="Clear search"]').catch((e) => out.clearErr = e.message);
+  await sleep(400);
+  await clickSelector(d, '[data-sidebar-panel] button[title="Show favorites only"]');
+  await sleep(700);
+  await shot(h, 'favorites-only');
+  out.fav = await text(d);
+  await clickSelector(d, '[data-sidebar-panel] button[title="Show all entries"]');
+  await sleep(500);
+  return out;
+};

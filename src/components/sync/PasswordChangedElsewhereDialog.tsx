@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { OpenErrorPayload } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { InlineError, PasswordField } from "./PasswordFields";
-import { Checkbox } from "../ui";
+import { Checkbox } from "@conduit/design-system";
 import { deviceNameOr, formatAgo } from "./sync-copy";
 
 type PasswordChanged = Extract<OpenErrorPayload, { code: "VAULT_PASSWORD_CHANGED_ELSEWHERE" }>;
@@ -68,14 +68,16 @@ export default function PasswordChangedElsewhereDialog({
           ? "Enter the new password and your previous one, so changes made on this device are kept."
           : "Enter the new password to unlock."}
       </p>
-      <PasswordField label="New master password" value={password} onChange={setPassword} autoFocus />
-      {needsPrevious && <PasswordField label="Previous master password" value={previous} onChange={setPrevious} />}
+      <div className="space-y-4">
+        <PasswordField label="New master password" value={password} onChange={setPassword} autoFocus />
+        {needsPrevious && <PasswordField label="Previous master password" value={previous} onChange={setPrevious} />}
+      </div>
       {payload.deleteBiometric && (
-        <p className="text-label text-ink-muted">Quick Unlock was turned off for this vault. Turn it on again in Settings.</p>
+        <p className="text-meta text-ink-muted">Quick Unlock was turned off for this vault. Turn it on again in Settings.</p>
       )}
       {fromSavedUnlock && (
         <Checkbox checked={keep} onChange={setKeep} description="Saves the password you enter now.">
-          <span className="font-medium text-ink">Keep unlocking automatically at startup</span>
+          <span className="text-ink">Keep unlocking automatically at startup</span>
         </Checkbox>
       )}
       <InlineError message={error} />

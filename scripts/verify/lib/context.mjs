@@ -5,6 +5,7 @@ import { isLive, killDevice, launchDevice, quitDevice } from './app.mjs';
 import * as flows from './flows.mjs';
 import { connectMcp } from './mcp.mjs';
 import { startNetProxy } from './net-proxy.mjs';
+import { prepareProviderStandIns, providerSpawns } from './provider-stand-ins.mjs';
 import { createTestUser, db, insertRows, leaseRows, rows, setTier, shiftBack, updateRows, userDb } from './backend.mjs';
 import { createTeam } from './team.mjs';
 import * as ui from './ui.mjs';
@@ -21,7 +22,7 @@ const APPWRITE_PORT = Number(new URL(process.env.CONDUIT_VERIFY_APPWRITE_ENDPOIN
 /**
  * Devices and MCP clients opened through ctx are closed when the scenario ends (devices quit
  * normally, so leases are released), pass or fail. onClose hooks run after that, newest first.
- * `options` are the run's command-line options for suites ({strict, before}).
+ * `options` are the run's command-line options for suites ({strict, before, record, match}).
  */
 export function scenarioContext({ run, env, step, scenario = null, options = {} }) {
   const devices = [];
@@ -34,7 +35,7 @@ export function scenarioContext({ run, env, step, scenario = null, options = {} 
 
   const ctx = {
     run,
-    options: Object.freeze({ strict: options.strict === true, before: options.before ?? null }),
+    options: Object.freeze({ strict: options.strict === true, before: options.before ?? null, record: options.record, match: options.match }),
     runId: run.runId,
     cloudDir: run.cloudDir,
     step,
@@ -69,6 +70,16 @@ export function scenarioContext({ run, env, step, scenario = null, options = {} 
       step(`Appwrite proxy on ${proxy.url}`);
       return proxy;
     },
+    /**
+     * Fake Claude Code and Codex replaying recordings: launchDevice(name, {env: standIns.env}). The
+     * folder lives in the run's temp root, removed at cleanup. See docs/PROVIDER_STAND_INS.md.
+     */
+    providerStandIns(recordings) {
+      const standIns = prepareProviderStandIns(run, recordings);
+      step(`provider stand-ins in ${standIns.dir} (claude: ${recordings.claude?.join(', ') ?? 'none'}; codex: ${recordings.codex?.join(', ') ?? 'none'})`);
+      return standIns;
+    },
+    providerSpawns: (device) => providerSpawns(ui, device),
     setTier,
     /** The api function as the trusted service (row rules off, triggers on). */
     db,

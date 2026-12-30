@@ -29,7 +29,7 @@ const FOUR: OverlayState = {
   update: null,
   toasts: [
     { id: "a", type: "success", title: "Username copied" },
-    { id: "b", type: "info", title: "Sidebar pinned." },
+    { id: "b", type: "info", title: "Sidebar pinned" },
     { id: "c", type: "warning", title: "Sync paused", actions: [{ id: "c:0", label: "Retry" }] },
     { id: "d", type: "error", title: "No password available" },
   ],
@@ -41,13 +41,40 @@ describe("OverlayApp", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("keeps today's container geometry and stacks the update above the toasts in order", () => {
+  it("stacks the update above the toasts in order, from the foot of the window up", () => {
     const { container } = render(<OverlayApp />);
     push({ ...FOUR, update: { state: "downloading", version: "2.4.0", progress: 3 } });
-    const stack = container.firstChild as HTMLElement;
-    expect(stack.className).toBe("flex flex-col justify-end items-stretch gap-2 w-full h-screen p-4");
+    const scroller = container.firstChild as HTMLElement;
+    expect(scroller).toHaveClass("h-screen", "flex-col-reverse", "overflow-y-auto");
+    const stack = scroller.firstElementChild as HTMLElement;
+    // The room for a message's shadow, which OverlayManager counts with.
+    expect(stack).toHaveClass("px-3", "pb-5");
     const ids = [...stack.children].map((c) => c.getAttribute("data-toast"));
     expect(ids).toEqual(["update-notification", "a", "b", "c", "d"]);
+  });
+
+  it("slides the messages above one that left to their new place, and leaves the ones below alone", () => {
+    const heights = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.toast === undefined ? this.children.length * 50 : 50;
+    });
+    const tops = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return [...(this.parentElement?.children ?? [])].indexOf(this) * 50;
+    });
+    const card = (id: string) => document.querySelector(`[data-toast="${id}"]`) as HTMLElement;
+    const started = new Map<string, string>();
+    render(<OverlayApp />);
+    push(FOUR);
+    for (const id of ["a", "b", "d"]) {
+      const { style } = card(id);
+      const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(style), "translate");
+      let value = "";
+      Object.defineProperty(style, "translate", { configurable: true, get: () => value, set: (v: string) => { if (v !== "") started.set(id, v); value = v; set?.set?.call(style, v); } });
+    }
+    push({ ...FOUR, toasts: FOUR.toasts.filter((t) => t.id !== "c") });
+    expect(Object.fromEntries(started)).toEqual({ a: "0 -50px", b: "0 -50px" });
+    expect(card("a").style.translate).toBe("");
+    heights.mockRestore();
+    tops.mockRestore();
   });
 
   it("sends dismiss, toast action and update action messages", () => {
@@ -58,7 +85,7 @@ describe("OverlayApp", () => {
     const dismiss = document.querySelector('[data-toast="d"]')?.querySelector('button[aria-label="Dismiss"]') as HTMLElement;
     fireEvent.click(dismiss);
     expect(send).toHaveBeenCalledWith("overlay:dismiss-toast", { toastId: "d" });
-    fireEvent.click(screen.getByRole("button", { name: "Download from Website" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download from the website" }));
     expect(send).toHaveBeenCalledWith("overlay:update-action", { action: "website" });
   });
 

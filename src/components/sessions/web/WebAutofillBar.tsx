@@ -1,5 +1,6 @@
-import { CheckIcon, CloseIcon, FloppyIcon, PlayerSkipForwardIcon } from "../../../lib/icons";
-import { Button, IconButton, cx } from "../../ui";
+import { CheckIcon, CloseIcon, FloppyIcon, PlayerSkipForwardIcon } from "@conduit/design-system/icons";
+import { Button, IconButton, InlineCode, SessionBar } from "@conduit/design-system";
+
 export type PickerStep = "username" | "password" | "submit" | "review";
 
 export interface PickedSelectors {
@@ -9,9 +10,9 @@ export interface PickedSelectors {
 }
 
 const PICKER_STEP_LABELS: Record<Exclude<PickerStep, "review">, string> = {
-  username: "Click the username / email field",
+  username: "Click the username or email field",
   password: "Click the password field",
-  submit: "Click the submit / login button",
+  submit: "Click the sign-in button",
 };
 
 interface WebAutofillBarProps {
@@ -25,9 +26,9 @@ interface WebAutofillBarProps {
 }
 
 const SELECTOR_LABELS: ReadonlyArray<{ key: keyof PickedSelectors; label: string }> = [
-  { key: "usernameSelector", label: "User:" },
-  { key: "passwordSelector", label: "Pass:" },
-  { key: "submitSelector", label: "Submit:" },
+  { key: "usernameSelector", label: "Username" },
+  { key: "passwordSelector", label: "Password" },
+  { key: "submitSelector", label: "Sign in" },
 ];
 
 export default function WebAutofillBar({
@@ -43,19 +44,19 @@ export default function WebAutofillBar({
   if (pickerStep === "review") {
     const hasAny = pickedSelectors.usernameSelector || pickedSelectors.passwordSelector || pickedSelectors.submitSelector;
     return (
-      <div className="flex-none h-8 bg-editor border-b border-divider flex items-center px-3 gap-2">
-        <span className="text-label text-ink-faint truncate flex-1">
-          {SELECTOR_LABELS.map(({ key, label }, i) =>
-            pickedSelectors[key] ? (
-              <span key={key} className={cx("inline-flex items-center gap-1", i < SELECTOR_LABELS.length - 1 && "mr-2")}>
-                <span className="text-info">{label}</span>
-                <code className="text-badge bg-code px-1 rounded max-w-[120px] truncate inline-block align-middle">
-                  {pickedSelectors[key]}
-                </code>
+      <SessionBar>
+        <span className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
+          {SELECTOR_LABELS.map(({ key, label }) => {
+            const selector = pickedSelectors[key];
+            return selector ? (
+              <span key={key} title={selector} className="flex min-w-0 items-center gap-1.5">
+                <CheckIcon size={16} className="shrink-0 text-success @xl:hidden" />
+                <span className="shrink-0 text-ink-secondary">{label}</span>
+                <InlineCode className="hidden min-w-0 max-w-40 truncate @xl:block">{selector}</InlineCode>
               </span>
-            ) : null,
-          )}
-          {!hasAny && <span className="text-ink-faint">No selectors picked — skip all to cancel</span>}
+            ) : null;
+          })}
+          {!hasAny && <span className="truncate text-ink-muted">No fields picked yet</span>}
         </span>
         <Button
           size="sm"
@@ -63,12 +64,12 @@ export default function WebAutofillBar({
           icon={FloppyIcon}
           onClick={onSave}
           disabled={!hasAny || pickerSaving}
-          title="Save selectors to entry"
+          title="Save the fields to this entry"
         >
           {pickerSaving ? "Saving..." : "Save"}
         </Button>
-        <IconButton size="sm" icon={CloseIcon} label="Cancel" onClick={onCancel} />
-      </div>
+        <IconButton size="sm" icon={CloseIcon} label="Cancel" onClick={onCancel} className="-mr-1" />
+      </SessionBar>
     );
   }
 
@@ -77,22 +78,22 @@ export default function WebAutofillBar({
   const hasPicked = pickedSelectors.usernameSelector || pickedSelectors.passwordSelector;
 
   return (
-    <div className="flex-none h-8 bg-info-bg border-b border-info-border flex items-center px-3 gap-2">
-      <span className="text-label font-semibold text-info">
+    <SessionBar>
+      <span className="shrink-0 text-ink-muted tabular-nums">
         {stepNum}/3
       </span>
-      <span className="text-label text-ink-secondary truncate flex-1">
+      <span className="min-w-0 flex-1 truncate text-ink">
         {PICKER_STEP_LABELS[pickerStep as Exclude<PickerStep, "review">]}
       </span>
       {hasPicked && (
-        <Button size="sm" variant="secondary" icon={CheckIcon} onClick={onFinish} title="Skip remaining steps and review">
+        <Button size="sm" icon={CheckIcon} onClick={onFinish} title="Skip remaining steps and review">
           Done
         </Button>
       )}
       <Button size="sm" variant="ghost" icon={PlayerSkipForwardIcon} onClick={onSkip} title="Skip this step">
         Skip
       </Button>
-      <IconButton size="sm" icon={CloseIcon} label="Cancel picker" onClick={onCancel} />
-    </div>
+      <IconButton size="sm" icon={CloseIcon} label="Cancel picker" onClick={onCancel} className="-mr-1" />
+    </SessionBar>
   );
 }

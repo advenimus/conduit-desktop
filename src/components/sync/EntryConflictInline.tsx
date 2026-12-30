@@ -1,10 +1,12 @@
 import { useMemo } from "react";
-import { IconSlot } from "../ui";
+import { Button, Callout, cx } from "@conduit/design-system";
 import { useSyncStore } from "../../stores/syncStore";
 import { groupsForRow } from "../../stores/sync-reducers";
 import type { FieldConflict } from "../../types/sync";
 import ConflictFieldRow from "./ConflictFieldRow";
-import SmallButton from "./SmallButton";
+
+// The page's own sides (PAGE_X), less the 8px the scrollbar always has at the right, so the notice ends where the head's buttons do.
+const PAGE_SIDES = "pl-4 pr-2 @xl:pl-6 @xl:pr-4 [scrollbar-gutter:stable]";
 
 interface EntryConflictInlineProps {
   entryId: string;
@@ -30,27 +32,34 @@ export default function EntryConflictInline({ entryId, mode }: EntryConflictInli
   if (mode === "editor") {
     const names = fields.map((f) => f.label).join(", ");
     return (
-      <div className="flex items-center gap-2 border-b border-warning-border bg-warning-bg px-4 py-2 text-label text-warning">
-        <IconSlot icon="alertTriangle" className="shrink-0" />
-        <span className="flex-1">
+      // A line of its own under it: the editor's pages drop theirs while this shows.
+      <div className="border-b border-hairline px-4 pb-3">
+        <Callout wide tone="warning" actions={<Button size="sm" onClick={openReview}>Review</Button>}>
           {names ? `Other devices saved different values for: ${names}.` : "Other devices changed this item."} Fields you change here replace the other versions.
-        </span>
-        <SmallButton onClick={openReview}>Review</SmallButton>
+        </Callout>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2 border-b border-stroke bg-warning-bg px-6 py-4">
-      <div className="flex items-center gap-2">
-        <IconSlot icon="alertTriangle" className="text-warning" />
-        <span className="flex-1 text-body font-semibold text-ink">Your devices saved different versions</span>
-        <SmallButton onClick={openReview}>Open review</SmallButton>
-      </div>
-      {fields.map((f) => (
-        <ConflictFieldRow key={`${f.key.rowId}:${f.key.reg}`} field={f} itemTitle={title} compact />
-      ))}
-      {fields.length === 0 && <p className="text-label text-ink-muted">Other devices changed this item in different ways. Open the review to decide.</p>}
+    <div className={cx("max-h-1/2 shrink-0 overflow-y-auto border-b border-hairline py-4", PAGE_SIDES)}>
+      <Callout
+        wide
+        tone="warning"
+        title="Your devices saved different versions"
+        actions={<Button size="sm" onClick={openReview}>Open review</Button>}
+        details={
+          fields.length > 0 && (
+            <div className="mx-2 divide-y divide-hairline *:py-3 *:first:pt-2 *:last:pb-2">
+              {fields.map((f) => (
+                <ConflictFieldRow key={`${f.key.rowId}:${f.key.reg}`} field={f} itemTitle={title} compact />
+              ))}
+            </div>
+          )
+        }
+      >
+        {fields.length === 0 ? "Other devices changed this item in different ways. Open the review to decide." : undefined}
+      </Callout>
     </div>
   );
 }

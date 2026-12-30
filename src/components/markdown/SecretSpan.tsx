@@ -1,17 +1,23 @@
 import { useState } from "react";
-import { CopyIcon, EyeIcon, EyeOffIcon } from "../../lib/icons";
+import { IconButton } from "@conduit/design-system";
 import { toast } from "../common/Toast";
+import { copySecret } from "../../lib/copySecret";
+import { SecretPill, useCopied } from "./SecretChip";
 
 interface SecretSpanProps {
   secret: string;
 }
 
 export default function SecretSpan({ secret }: SecretSpanProps) {
-  const [revealed, setRevealed] = useState(false);
+  // Revealing names the secret it was for, so a span reused for another secret shows that one hidden.
+  const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
+  const [copied, setCopied] = useCopied();
+  const revealed = revealedSecret === secret;
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(secret);
+      await copySecret(secret);
+      setCopied(secret);
       toast.success("Secret copied");
     } catch {
       toast.error("Failed to copy secret");
@@ -19,34 +25,37 @@ export default function SecretSpan({ secret }: SecretSpanProps) {
   };
 
   return (
-    <span className="inline-flex items-center gap-0.5">
-      <span
-        className={
-          revealed
-            ? "text-link font-mono text-label allow-select"
-            : "text-link font-mono text-label blur-sm select-none"
-        }
-      >
-        {secret}
-      </span>
-      <button
-        type="button"
-        onClick={() => setRevealed((r) => !r)}
-        className="inline-flex items-center p-0 border-0 bg-transparent text-ink-muted hover:text-ink cursor-pointer"
-        title={revealed ? "Hide secret" : "Reveal secret"}
-      >
-        {revealed ? <EyeOffIcon size={12} /> : <EyeIcon size={12} />}
-      </button>
-      {revealed && (
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center p-0 border-0 bg-transparent text-ink-muted hover:text-ink cursor-pointer"
-          title="Copy secret"
-        >
-          <CopyIcon size={12} />
-        </button>
+    <SecretPill
+      actions={
+        <>
+          <IconButton
+            size="sm"
+            className="-my-px"
+            icon={revealed ? "eyeOff" : "eye"}
+            label={revealed ? "Hide secret" : "Reveal secret"}
+            onClick={() => setRevealedSecret(revealed ? null : secret)}
+          />
+          {revealed && (
+            <IconButton
+              size="sm"
+              className="-my-px"
+              icon={copied === secret ? "check" : "copy"}
+              tone={copied === secret ? "success" : "default"}
+              label="Copy secret"
+              onClick={() => void handleCopy()}
+            />
+          )}
+        </>
+      }
+    >
+      {revealed ? (
+        <span className="font-mono font-normal allow-select">{secret}</span>
+      ) : (
+        // Clipped outside the blur, so it stays inside the chip.
+        <span className="block max-w-48 overflow-hidden">
+          <span className="block truncate font-mono font-normal blur-sm select-none">{secret}</span>
+        </span>
       )}
-    </span>
+    </SecretPill>
   );
 }

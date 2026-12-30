@@ -4,12 +4,13 @@ import LayoutRenderer from "../LayoutRenderer";
 import { DragProvider } from "../DragContext";
 import { useSessionStore, type Session } from "../../../stores/sessionStore";
 import { useLayoutStore, type LayoutNode } from "../../../stores/layoutStore";
-import { useSidebarStore } from "../../../stores/sidebarStore";
+import { useShellStore } from "../../../stores/shellStore";
 import { useEntryStore } from "../../../stores/entryStore";
 
 vi.mock("../../../lib/electron", () => ({
   invoke: vi.fn(async () => undefined),
   listen: vi.fn(async () => () => undefined),
+  listenSync: vi.fn(() => () => undefined),
 }));
 vi.mock("../../../utils/contextMenu", () => ({ showContextMenu: vi.fn(async () => null) }));
 vi.mock("../../dashboard/DashboardOverview", () => ({ default: () => <div data-testid="home-overview" /> }));
@@ -22,13 +23,13 @@ function split(direction: "horizontal" | "vertical", a: LayoutNode, b: LayoutNod
   return { type: "branch", id: "branch-1", direction, sizes: [50, 50], children: [a, b] } as LayoutNode;
 }
 
-function setup(root: LayoutNode, sessions: Session[] = [], focused = "pane-a") {
+function setup(root: LayoutNode, sessions: Session[] = [], focused = "pane-a", rightSlot?: React.ReactNode) {
   useSessionStore.setState({ sessions });
   useLayoutStore.setState({ root, focusedPaneId: focused });
   useEntryStore.setState({ entries: [], folders: [], selectedEntryId: null });
   return render(
     <DragProvider>
-      <LayoutRenderer node={root} />
+      <LayoutRenderer node={root} rightSlot={rightSlot} />
     </DragProvider>,
   );
 }
@@ -36,7 +37,7 @@ function setup(root: LayoutNode, sessions: Session[] = [], focused = "pane-a") {
 const DOC: Session = { id: "s-doc", type: "document", title: "Runbook", status: "connected", entryId: "missing" };
 
 beforeEach(() => {
-  useSidebarStore.setState({ isExpanded: false, isPinned: false });
+  useShellStore.setState({ chatsOpen: false });
 });
 
 describe("split separators", () => {
@@ -55,6 +56,28 @@ describe("split separators", () => {
     expect(sash.classList.contains("cv-split-sash")).toBe(true);
     expect(sash.classList.contains("h-1")).toBe(true);
     expect(sash.getAttribute("data-orientation")).toBe("horizontal");
+  });
+
+  it("give the keyboard back to what had it when they are dragged, and keep it when it was theirs", () => {
+    const { container } = setup(split("horizontal", leaf("pane-a"), leaf("pane-b")));
+    const sash = container.querySelector("[role=separator]") as HTMLElement;
+    const terminal = container.appendChild(document.createElement("textarea"));
+    // What the split library does on a press beside a line, on the document and on the way down.
+    const takesFocus = () => sash.focus();
+    document.addEventListener("pointerdown", takesFocus, true);
+    try {
+      terminal.focus();
+      fireEvent.pointerDown(sash);
+      expect(document.activeElement).toBe(terminal);
+      terminal.blur();
+      fireEvent.pointerDown(sash);
+      expect(document.activeElement).toBe(document.body);
+      sash.focus();
+      fireEvent.pointerDown(sash);
+      expect(document.activeElement).toBe(sash);
+    } finally {
+      document.removeEventListener("pointerdown", takesFocus, true);
+    }
   });
 });
 
@@ -86,6 +109,16 @@ describe("panes", () => {
     expect(screen.getAllByTestId("home-overview")).toHaveLength(2);
   });
 
+  it("show the chat in one pane while a session fills the one beside it", () => {
+    const chat: Session = { id: "__chat__", type: "chat", title: "Chat", status: "connected" };
+    const { container } = setup(split("horizontal", leaf("pane-a", ["__chat__"]), leaf("pane-b", ["s-doc"])), [chat, DOC]);
+    const areas = [...container.querySelectorAll("[data-cv-session-area]")];
+    expect(areas[0].querySelector("[data-cv-chat]")?.textContent).toContain("Chat with Claude");
+    expect(areas[0].querySelector("[aria-label=Message]")).not.toBeNull();
+    expect(areas[1].querySelector("[data-cv-chat]")).toBeNull();
+    expect(areas[1].querySelector("[data-testid=home-overview]")).toBeNull();
+  });
+
   it("show a Spinner with today's text while a session connects", () => {
     const ssh: Session = { id: "s-ssh", type: "ssh", title: "db-01", status: "connecting" };
     const { container } = setup(leaf("pane-a", ["s-ssh"]), [ssh]);
@@ -93,7 +126,27 @@ describe("panes", () => {
     const area = container.querySelector("[data-cv-session-area]")!;
     expect(area.querySelector(".animate-spin")).not.toBeNull();
     expect(area.querySelector(".border-b-2")).toBeNull();
-    expect(text.parentElement!.className).toContain("bg-editor");
+    expect(text.closest(".bg-sheet")).not.toBeNull();
+  });
+});
+
+describe("the right slot", () => {
+  const slot = <button data-testid="right-slot">Show vaults</button>;
+
+  function slotPane(container: HTMLElement): number {
+    const bars = [...container.querySelectorAll("[data-tabbar]")];
+    return bars.findIndex((bar) => bar.querySelector("[data-testid=right-slot]"));
+  }
+
+  it("sits in the pane at the window's top-right corner, whichever pane has focus", () => {
+    const panes = split("horizontal", leaf("pane-a"), leaf("pane-b"));
+    expect(slotPane(setup(panes, [], "pane-a", slot).container)).toBe(1);
+    expect(screen.getAllByTestId("right-slot")).toHaveLength(1);
+  });
+
+  it("sits in the top pane of a stacked split even when the bottom one has focus", () => {
+    const panes = split("vertical", leaf("pane-a"), leaf("pane-b"));
+    expect(slotPane(setup(panes, [], "pane-b", slot).container)).toBe(0);
   });
 });
 
@@ -111,9 +164,7 @@ describe("drop zones", () => {
 
     fireEvent.dragOver(overlays[1], { dataTransfer });
     const zone = overlays[1].firstElementChild as HTMLElement;
-    expect(zone.className).toContain("bg-(--c-drop-bg)");
-    expect(zone.className).toContain("outline-accent");
-    expect(zone.className).toContain("pointer-events-none");
-    expect(zone.className).not.toMatch(/conduit|border-2/);
+    expect(zone).toHaveClass("pointer-events-none");
+    expect(zone.firstElementChild).toHaveClass("bg-(--c-drop-bg)", "border", "border-accent");
   });
 });

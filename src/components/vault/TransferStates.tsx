@@ -1,35 +1,25 @@
-import { CheckIcon } from "../../lib/icons";
-import { Spinner } from "../ui";
+import { BusyState, Card, EmptyState } from "@conduit/design-system";
 
 /** The busy state of the export and import dialogs while they cannot be closed. */
 export function WorkingState({ text }: { text: string }) {
-  return (
-    <div className="flex flex-col items-center gap-3 py-8">
-      <Spinner size={24} className="text-info" />
-      <p className="text-ink-muted">{text}</p>
-    </div>
-  );
+  return <BusyState text={text} />;
 }
 
-/** The success tick and the two count tiles the export and import dialogs end on. */
+/** The result line and counts the export and import dialogs end on. */
 export function ResultSummary({ title, counts }: { title: string; counts: ReadonlyArray<{ value: number; label: string }> }) {
   return (
     <>
-      <div className="flex flex-col items-center gap-2 py-4">
-        <div className="size-10 rounded-full bg-success-bg flex items-center justify-center">
-          <CheckIcon size={24} className="text-success" />
-        </div>
-        <p className="font-semibold text-ink">{title}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 text-center">
-        {counts.map((count) => (
-          <div key={count.label} className="p-3 rounded-md bg-well">
-            <div className="text-title font-semibold text-info">{count.value}</div>
-            <div className="text-meta text-ink-muted">{count.label}</div>
-          </div>
-        ))}
-      </div>
+      <EmptyState icon="circleCheck" title={title} className="-mb-2" />
+      <Card inset="none">
+        <dl className="divide-y divide-hairline">
+          {counts.map((count) => (
+            <div key={count.label} className="flex h-row-lg items-center justify-between gap-3 px-3">
+              <dt>{count.label}</dt>
+              <dd className="font-medium tabular-nums text-ink">{count.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
     </>
   );
 }

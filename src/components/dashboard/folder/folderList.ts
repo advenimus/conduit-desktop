@@ -1,7 +1,7 @@
 import type { EntryMeta, EntryType, FolderData } from "../../../types/entry";
-import { entryTypeLabel } from "../../entries/entryIcons";
 import type { ReachabilityResult } from "../../../types/dashboard";
 import { STATUS_RANK, UNCHECKED_RANK } from "../reachability/reachabilityCopy";
+import { entryAddress } from "../../entries/entryAddress";
 import { isCheckable } from "../reachability/reachabilityTarget";
 
 export type FolderSort = "name" | "type" | "last-connected" | "status";
@@ -12,6 +12,16 @@ export const FOLDER_SORT_OPTIONS: readonly { readonly value: FolderSort; readonl
   { value: "last-connected", label: "Last connected" },
   { value: "status", label: "Status" },
 ];
+
+export const ENTRY_TYPE_LABELS: Readonly<Record<EntryType, string>> = {
+  ssh: "SSH",
+  rdp: "RDP",
+  vnc: "VNC",
+  web: "Web",
+  command: "Command",
+  document: "Document",
+  credential: "Credential",
+};
 
 const CONNECTION_TYPES: ReadonlySet<EntryType> = new Set(["ssh", "rdp", "vnc", "web"]);
 
@@ -78,7 +88,7 @@ export function sortFolderItems(items: readonly FolderListItem[], sort: FolderSo
       case "name":
         return 0;
       case "type":
-        return entryTypeLabel(a.entry).localeCompare(entryTypeLabel(b.entry));
+        return ENTRY_TYPE_LABELS[a.entry.entry_type].localeCompare(ENTRY_TYPE_LABELS[b.entry.entry_type]);
       case "last-connected":
         return compareLastConnected(ctx, a, b);
       case "status":
@@ -88,12 +98,11 @@ export function sortFolderItems(items: readonly FolderListItem[], sort: FolderSo
   return [...items].sort((a, b) => compare(a, b) || byName(a, b));
 }
 
-/** "{host} · in {Sub / Path}", either part alone, or null. */
-export function rowDescription({ entry, subPath }: FolderListItem): string | null {
-  const host = CONNECTION_TYPES.has(entry.entry_type) && entry.host ? entry.host : null;
+/** The address of a connection entry as the tree and Home show it, and "in {Sub / Path}" for an entry in a subfolder, each null when absent. */
+export function rowDescriptionParts({ entry, subPath }: FolderListItem): { host: string | null; where: string | null } {
+  const host = CONNECTION_TYPES.has(entry.entry_type) ? entryAddress(entry) : null;
   const where = subPath.length > 0 ? `in ${subPath.join(" / ")}` : null;
-  if (host && where) return `${host} · ${where}`;
-  return host ?? where;
+  return { host, where };
 }
 
 /** Open all: connection entries (ssh, rdp, vnc, web) that are not locked, in list order. */

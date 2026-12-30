@@ -43,6 +43,7 @@ function fakeState(): Fake {
     },
     rdpManager: { get: (id) => (rdp.has(id) ? {} : undefined) },
     vncManager: { get: () => undefined },
+    sessionDrivers: { isTakenOver: () => false },
     webManager: { listSessions: () => [] },
   };
 }
@@ -155,6 +156,17 @@ describe('runWithAgentClaims', () => {
       expect(res.type).toBe('Error');
       expect((res.payload as { code: string }).code).toBe('NOT_FOUND');
     }
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['SecretCapture', { connection_id: 'agent-pty', pattern: 'token: (\\S+)' }],
+    ['ConnectionClose', { id: 'agent-pty' }],
+    ['TerminalWrite', { session_id: 'agent-pty', data: [0x6c] }],
+  ])('keeps %s, like every request naming a terminal, out of a CLI agent\'s own terminal', async (type, payload) => {
+    const dispatch = vi.fn(async () => OK);
+    const res = await runWithAgentClaims({ type, payload }, state, A, dispatch);
+    expect(res).toMatchObject({ type: 'Error', payload: { code: 'NOT_FOUND' } });
     expect(dispatch).not.toHaveBeenCalled();
   });
 

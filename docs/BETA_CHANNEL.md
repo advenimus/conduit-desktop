@@ -42,7 +42,7 @@ If a newer beta is downloading or waiting to install when you turn the switch of
 - Before every check, the updater sets `allowPrerelease` to the effective value and `allowDowngrade` to `false`. Both are set every time because electron-updater turns `allowPrerelease` on by itself for a beta build.
 - We never set the updater's `channel`. Setting it also allows downgrades and makes the updater look for `beta-*.yml` files.
 - With `allowPrerelease` on, electron-updater reads the GitHub releases feed and takes the newest release, beta or regular. With it off, it takes the latest regular release.
-- Beta builds publish the usual `latest*.yml` files (the GitHub publisher does not split channels). The updater first asks for `beta*.yml`, gets a 404, then falls back to `latest*.yml`.
+- The GitHub builder writes `latest*.yml`. The release workflow publishes identical `beta*.yml` and `latest*.yml` files for each beta so both the prerelease lookup and fallback resolve. On Mac, both feeds require Darwin 22.6.0 (macOS 13.5). The app minimum in Info.plist and the updater metadata use different version schemes.
 - Version order follows semver: `0.18.4-beta.1` < `0.18.4-beta.2` < `0.18.4`. So beta users get the regular `0.18.4` automatically.
 - A beta must be numbered above the current regular release. After `0.18.3`, a `0.18.3-beta.N` sorts below `0.18.3`, so nobody would get it. Use the next version, `0.18.4-beta.N`.
 - Turning the switch saves the setting, applies it, clears the cached result and runs a fresh check. It is not part of the Settings Save button.
@@ -62,13 +62,14 @@ electron-updater downloads on its own (`autoDownload`) and installs on quit (`au
 
 ## Cutting a beta
 
-1. Bump `package.json` to `X.Y.Z-beta.N`, where `X.Y.Z` is higher than the current regular release (for example `0.18.4-beta.1` after `0.18.3`).
+1. Bump `package.json` and `package-lock.json` to `X.Y.Z-beta.N`, where `X.Y.Z` is higher than the current regular release (for example `0.18.4-beta.1` after `0.18.3`).
 2. Write `docs/releases/vX.Y.Z-beta.N.md` (format in `docs/releases/README.md`).
-3. Optional: add a `release-notes/manifest.json` entry with the exact beta version if What's New should open for it.
+3. To show What's New, include the exact beta version in `betaVersions` on the matching stable entry in `release-notes/held.json`. Keep the public manifest unchanged until stable.
 4. Merge to `main`.
-5. Tag `vX.Y.Z-beta.N` and push the tag.
+5. Tag the reviewed commit `vX.Y.Z-beta.N` and push the single tag to prepare a draft.
+6. Follow the [draft review and manual publication steps](releases/README.md#review-the-draft).
 
-The release workflow fails early if the tag is not exactly `v` + the `package.json` version. Tags containing `beta`, `alpha` or `rc` become GitHub pre-releases, so they never show as "latest" on GitHub.
+The release workflow requires the package version and lockfile to match the full tag. Only numbered alpha, beta and rc suffixes are accepted for prereleases. Stable latest stays on the last regular release.
 
 To promote a beta, bump to `X.Y.Z`, write `docs/releases/vX.Y.Z.md` and release as usual.
 

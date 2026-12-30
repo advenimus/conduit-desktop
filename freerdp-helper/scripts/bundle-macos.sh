@@ -9,9 +9,11 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/macos-min-version.sh"
 BUILD_DIR="$PROJECT_DIR/build"
 BUNDLE_DIR="$PROJECT_DIR/bundle/darwin"
-DEPS_LIB="$PROJECT_DIR/deps/install/lib"
+DEPS_PREFIX="$PROJECT_DIR/deps/install"
+DEPS_LIB="$DEPS_PREFIX/lib"
 BINARY="$BUILD_DIR/conduit-freerdp"
 
 # Ensure binary exists
@@ -29,6 +31,13 @@ mkdir -p "$BUNDLE_DIR"
 
 # Copy binary
 cp "$BINARY" "$BUNDLE_DIR/"
+
+# The dev app compares this stamp with build-freerdp.sh --print-stamp
+if [ ! -f "$DEPS_PREFIX/.conduit-deps-version" ]; then
+    echo "Error: $DEPS_PREFIX/.conduit-deps-version not found. Run build-freerdp.sh first."
+    exit 1
+fi
+cp "$DEPS_PREFIX/.conduit-deps-version" "$BUNDLE_DIR/.conduit-deps-version"
 
 # ── Recursively discover all non-system dylib dependencies ────────────
 
@@ -275,3 +284,23 @@ if [ "$REMAINING" -eq 0 ]; then
 else
     echo "  $REMAINING unresolved references (may cause runtime errors on machines without these libs)"
 fi
+
+echo ""
+echo "Checking minimum macOS version (must not exceed $MACOSX_DEPLOYMENT_TARGET)..."
+TOO_NEW=0
+while IFS= read -r -d '' f; do
+    file -b "$f" | grep -q "Mach-O" || continue
+    minos=$(otool -l "$f" | awk '/LC_BUILD_VERSION/{b=1} b&&/minos/{print $2; exit} /LC_VERSION_MIN_MACOSX/{v=1} v&&/version/{print $2; exit}')
+    if [ -z "$minos" ]; then
+        echo "  ERROR: $(basename "$f") has no minimum macOS version"
+        TOO_NEW=$((TOO_NEW + 1))
+    elif [ "$(printf '%s\n%s\n' "$minos" "$MACOSX_DEPLOYMENT_TARGET" | sort -V | tail -1)" != "$MACOSX_DEPLOYMENT_TARGET" ]; then
+        echo "  ERROR: $(basename "$f") requires macOS $minos"
+        TOO_NEW=$((TOO_NEW + 1))
+    fi
+done < <(find "$BUNDLE_DIR" -type f -print0)
+if [ "$TOO_NEW" -ne 0 ]; then
+    echo "  $TOO_NEW file(s) need a newer macOS than $MACOSX_DEPLOYMENT_TARGET"
+    exit 1
+fi
+echo "  All files run on macOS $MACOSX_DEPLOYMENT_TARGET"

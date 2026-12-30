@@ -116,7 +116,7 @@ export class HeartbeatLoop {
   }
 
   /**
-   * The user answered a reconnect conflict but the take-over got no server answer: the next
+   * The user answered a reconnect conflict but the take-over got no grant: the next
    * denied retry reports the conflict again instead of leaving this device unconfirmed for good.
    */
   conflictAnswered(): void {
@@ -269,14 +269,21 @@ export class HeartbeatLoop {
     }
   }
 
-  /** A grant that arrived after stop() belongs to nobody: give the slot back instead of holding it for 90 s. */
+  /**
+   * A grant that arrived after stop() belongs to nobody: give the slot back instead of holding it
+   * for 90 s. The grant took over this device's session row, so the release carries the marker and
+   * pending flag; a release cannot keep the server's flag, so an unknown one counts as pending.
+   */
   private async releaseOrphan(leaseId: string): Promise<void> {
-    const ctx = readContext(this.deps.context, this.deps.host.logger);
+    const { lease, client, host } = this.deps;
+    const ctx = readContext(this.deps.context, host.logger);
+    const marker = lease.markerToSend();
     try {
-      const res = await this.deps.client.release({ ...this.idsOnly(), leaseId, marker: null, pending: ctx?.pendingChanges ?? false });
-      this.deps.host.logger.info(`${P} released a lease granted after the heartbeat stopped`, { result: res.kind });
+      const res = await client.release({ ...this.idsOnly(), leaseId, marker, pending: ctx?.pendingChanges ?? true });
+      if (res.kind === 'ok' && marker !== null) lease.markerAcknowledged(marker);
+      host.logger.info(`${P} released a lease granted after the heartbeat stopped`, { result: res.kind });
     } catch (err) {
-      this.deps.host.logger.error(`${P} release of a late grant threw`, { error: errorName(err) });
+      host.logger.error(`${P} release of a late grant threw`, { error: errorName(err) });
     }
   }
 

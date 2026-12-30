@@ -49,19 +49,24 @@ describe("QuickConnect", () => {
       "input:hostname or IP",
       "label:Port",
       "input:22",
-      "label:Stored Credential",
+      "label:Saved login",
       "select:",
       "label:Username",
       "input:username",
       "label:Password",
       "input:password",
-      "button:Password Generator",
+      "button:Password generator",
       "button:Show password",
       "button:Cancel",
       "button:Connect",
     ]);
     expect(topPanel()).toHaveStyle({ maxWidth: "448px" });
     expect(screen.getByLabelText("Host")).toHaveFocus();
+  });
+
+  it("names the password field by its label alone, not by the buttons inside it", () => {
+    render(<QuickConnect onClose={() => {}} />);
+    expect(screen.getByPlaceholderText("password")).toHaveAccessibleName("Password");
   });
 
   it("switches the type with the segmented control and keeps the URL field for Web", () => {
@@ -85,6 +90,30 @@ describe("QuickConnect", () => {
     expect(document.querySelector("[data-cv-error]")).toHaveTextContent("Host unreachable");
   });
 
+  const sshArgs = () => invoke.mock.calls.find((c) => c[0] === "ssh_session_create")?.[1] as Record<string, unknown>;
+
+  it("an SSH login typed by hand names no vault", async () => {
+    useVaultStore.setState({ openVaults: [{ id: "lin-A", kind: "personal", name: null, teamId: null, unlocked: true, lockedReason: null }], activeVaultId: "lin-A" });
+    render(<QuickConnect onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Host"), { target: { value: "10.0.0.1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    });
+    expect(sshArgs()).toMatchObject({ host: "10.0.0.1", credentialId: null });
+    expect(sshArgs().vaultId ?? null).toBeNull();
+  });
+
+  it("an SSH session with a stored login names the vault the login is in", async () => {
+    useVaultStore.setState({ openVaults: [{ id: "tv-clinic", kind: "team", name: null, teamId: null, unlocked: true, lockedReason: null }], activeVaultId: "tv-clinic" });
+    render(<QuickConnect onClose={() => {}} />);
+    fireEvent.change(screen.getByLabelText("Host"), { target: { value: "10.0.0.1" } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "c1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    });
+    expect(sshArgs()).toMatchObject({ host: "10.0.0.1", credentialId: "c1", vaultId: "tv-clinic" });
+  });
+
   it("closes on Escape and its close button, not on a scrim click (3.12.1)", () => {
     const onClose = vi.fn();
     render(<QuickConnect onClose={onClose} />);
@@ -99,8 +128,8 @@ describe("QuickConnect", () => {
   it("closes only the password generator on Escape when it is open above", () => {
     const onClose = vi.fn();
     render(<QuickConnect onClose={onClose} />);
-    fireEvent.click(screen.getByTitle("Password Generator"));
-    expect(topPanel().querySelector("h2")).toHaveTextContent("Password Generator");
+    fireEvent.click(screen.getByTitle("Password generator"));
+    expect(topPanel().querySelector("h2")).toHaveTextContent("Password generator");
     pressEscape();
     expect(onClose).not.toHaveBeenCalled();
     expect(topPanel().querySelector("h2")).toHaveTextContent("Quick Connect");

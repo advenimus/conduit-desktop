@@ -1,0 +1,28 @@
+{
+  "area": "picker",
+  "screens": {
+    "picker": { "kind": "controls", "items": [
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"input","type":"text","placeholder":"Search credentials..."},
+      {"tag":"button","text":"Domain Admin svc-admin Acme Infrastructure"},
+      {"tag":"span","text":"Acme Infrastructure","title":"In Acme Infrastructure"},
+      {"tag":"button","text":"Postgres admin postgres Acme Infrastructure"},
+      {"tag":"span","text":"Acme Infrastructure","title":"In Acme Infrastructure"}
+    ] },
+    "picker-locked": { "kind": "controls", "items": [
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"input","type":"password","placeholder":"Enter master password..."},
+      {"tag":"button","text":"Unlock"}
+    ] },
+    "picker-login": { "kind": "controls", "items": [
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"button","title":"Back","aria":"Back"},
+      {"tag":"button","title":"Copy","aria":"Copy"},
+      {"tag":"button","title":"Copy","aria":"Copy"}
+    ] },
+    "picker-no-match": { "kind": "controls", "items": [
+      {"tag":"button","title":"Close","aria":"Close"},
+      {"tag":"input","type":"text","placeholder":"Search credentials..."}
+    ] }
+  }
+}

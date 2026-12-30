@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { isTypingInField } from "../../lib/typingFocus";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebglAddon } from "@xterm/addon-webgl";
-import { invoke, listen, type UnlistenFn } from "../../lib/electron";
-import { getTerminalTheme } from "../../lib/terminalTheme";
-import { AGENT_NEWLINE_SEQUENCE, isAgentNewlineKey, type AgentZoom } from "../../lib/agentTerminalKeys";
-import { AGENT_TERMINAL_ATTR, AGENT_ZOOM_EVENT } from "../../lib/zoomKeys";
+import { WebLinksAddon } from "@xterm/addon-web-links";
+import { invoke } from "../../lib/electron";
+import { onSessionEvent } from "../../lib/sessionEvents";
+import { terminalColorOptions } from "../../lib/terminalTheme";
+import { AGENT_NEWLINE_SEQUENCE, isAgentNewlineKey } from "../../lib/agentTerminalKeys";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
+import { createPathLinkProvider, linkText, openTerminalLink } from "../../lib/terminalLinks";
 import { useTerminalFontFamily } from "../../hooks/useTerminalFontFamily";
+import { useWatchOnly } from "../../lib/sessionDriving";
+import type { TerminalDisplay } from "../../lib/terminalDisplay";
+import { createXtermDisplay } from "../../lib/xtermDisplay";
+import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh";
+import { useTerminalTheme } from "./useTerminalTheme";
+import { commandTerminal } from "./CommandView";
+import { terminalPictureNow, type PictureLine } from "./terminalPicture";
 import "@xterm/xterm/css/xterm.css";
 
 const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
@@ -18,7 +27,7 @@ const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
 // TerminalView. Without this registry, the xterm.js Terminal and its buffer are lost.
 interface TerminalEntry {
   terminal: Terminal;
-  fitAddon: FitAddon;
+  display: TerminalDisplay;
   element: HTMLDivElement;  // the div that xterm.js rendered into
   started: boolean;         // whether terminal_start was already called
 }
@@ -28,19 +37,36 @@ const terminalRegistry = new Map<string, TerminalEntry>();
 export function disposeTerminalEntry(sessionId: string): void {
   const entry = terminalRegistry.get(sessionId);
   if (entry) {
+    entry.display.dispose();
     entry.terminal.dispose();
     terminalRegistry.delete(sessionId);
   }
+}
+
+/** The bottom `rows` lines of a session's terminal as plain text, for the live tests; null with no terminal. */
+export function terminalScreenLines(sessionId: string, rows: number): string[] | null {
+  const entry = terminalRegistry.get(sessionId);
+  if (!entry) return null;
+  const { terminal } = entry;
+  const buffer = terminal.buffer.active;
+  const lines: string[] = [];
+  for (let row = buffer.baseY; row < buffer.baseY + terminal.rows; row++) {
+    lines.push(buffer.getLine(row)?.translateToString(true) ?? "");
+  }
+  while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+  return lines.slice(-rows);
+}
+
+/** What a session's terminal or a command's shows, in its colors and each line cut to `columns`, for a small picture; null with no terminal. */
+export function terminalPicture(sessionId: string, rows: number, columns: number): PictureLine[] | null {
+  const terminal = terminalRegistry.get(sessionId)?.terminal ?? commandTerminal(sessionId);
+  return terminal ? terminalPictureNow(terminal, rows, columns) : null;
 }
 
 interface TerminalViewProps {
   sessionId: string;
   isActive?: boolean;
   isAgentTerminal?: boolean;
-  /** Agent terminals: this pane's own font size, overriding the AI terminal font setting. */
-  fontSize?: number;
-  /** Agent terminals: Cmd/Ctrl +, - or 0 while this terminal has focus. */
-  onFontZoom?: (zoom: AgentZoom, currentSize: number) => void;
   onClose?: () => void;
   onTitleChange?: (title: string) => void;
 }
@@ -49,20 +75,15 @@ export default function TerminalView({
   sessionId,
   isActive = true,
   isAgentTerminal = false,
-  fontSize,
-  onFontZoom,
   onClose: _onClose,
   onTitleChange,
 }: TerminalViewProps) {
   const terminalRef = useRef<HTMLDivElement>(null);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
-  const fitAddonRef = useRef<FitAddon | null>(null);
-  const resizeTimeoutRef = useRef<number | null>(null);
+  const displayRef = useRef<TerminalDisplay | null>(null);
   const onTitleChangeRef = useRef(onTitleChange);
   const startedRef = useRef(false);
   useEffect(() => { onTitleChangeRef.current = onTitleChange; }, [onTitleChange]);
-  const onFontZoomRef = useRef(onFontZoom);
-  useEffect(() => { onFontZoomRef.current = onFontZoom; }, [onFontZoom]);
   const [settingFontSize, setSettingFontSize] = useState<number | null>(null);
 
   // Create or reuse terminal instance
@@ -74,13 +95,10 @@ export default function TerminalView({
     if (existing) {
       // Reattach the preserved xterm DOM element into the new container
       terminalRef.current.appendChild(existing.element);
-      fitAddonRef.current = existing.fitAddon;
+      displayRef.current = existing.display;
       startedRef.current = existing.started;
       setTerminal(existing.terminal);
-      // Re-fit to new container dimensions
-      requestAnimationFrame(() => {
-        existing.fitAddon.fit();
-      });
+      requestAnimationFrame(() => existing.display.refresh());
       return () => {
         // On unmount: detach (don't dispose) — preserve in registry
         if (existing.element.parentNode) {
@@ -101,45 +119,33 @@ export default function TerminalView({
       fontSize: termDefaults.fontSize,
       fontFamily: buildTerminalFontStack(termDefaults.fontFamily),
       rescaleOverlappingGlyphs: true,
-      theme: getTerminalTheme(),
+      ...terminalColorOptions(),
       scrollback: termDefaults.scrollback,
       convertEol: true,
+      ...(isAgentTerminal && {
+        linkHandler: {
+          allowNonHttpProtocols: true,
+          activate: (_event, uri, range) => void openTerminalLink(uri, linkText(term, range)),
+        },
+      }),
     });
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    fitAddonRef.current = fitAddon;
 
-    term.open(termElement);
-
-    try {
-      const loadWebgl = () => {
-        try {
-          const addon = new WebglAddon();
-          addon.onContextLoss(() => {
-            addon.dispose();
-            // Re-render with canvas fallback, then try reloading WebGL
-            requestAnimationFrame(() => {
-              term.refresh(0, term.rows - 1);
-              setTimeout(loadWebgl, 200);
-            });
-          });
-          term.loadAddon(addon);
-        } catch {
-          // Canvas fallback is fine
-        }
-      };
-      loadWebgl();
-    } catch (e) {
-      console.warn("WebGL addon not available:", e);
+    if (isAgentTerminal) {
+      term.loadAddon(new WebLinksAddon((_event, uri) => void openTerminalLink(uri)));
+      term.registerLinkProvider(createPathLinkProvider(term, (target) => void openTerminalLink(target)));
     }
 
-    fitAddon.fit();
+    const display = createXtermDisplay(term, fitAddon, termElement);
+    display.refresh();
+    displayRef.current = display;
 
     // Store in registry for preservation
     terminalRegistry.set(sessionId, {
       terminal: term,
-      fitAddon,
+      display,
       element: termElement,
       started: false,
     });
@@ -155,18 +161,15 @@ export default function TerminalView({
     };
   }, [sessionId]);
 
-  const refit = useCallback(() => fitAddonRef.current?.fit(), []);
-  useTerminalFontFamily(terminal, refit);
-
-  // Live-update terminal theme when app theme changes
+  // While an agent drives, the main process answers the terminal's questions and refuses the window's input.
+  const watchOnly = useWatchOnly(sessionId);
   useEffect(() => {
-    if (!terminal) return;
-    const handler = () => {
-      terminal.options.theme = getTerminalTheme();
-    };
-    document.addEventListener("conduit:resolved-theme-change", handler);
-    return () => document.removeEventListener("conduit:resolved-theme-change", handler);
-  }, [terminal]);
+    if (terminal) terminal.options.disableStdin = watchOnly;
+  }, [terminal, watchOnly]);
+
+  const refit = useCallback(() => displayRef.current?.fit(), []);
+  useTerminalFontFamily(terminal, refit);
+  useTerminalTheme(terminal);
 
   // For agent terminals: the persisted font size from settings, then live updates from the slider
   useEffect(() => {
@@ -179,26 +182,13 @@ export default function TerminalView({
     return () => document.removeEventListener("conduit:terminal-font-size-change", handler);
   }, [isAgentTerminal]);
 
-  // Cmd/Ctrl +, - and 0 arrive from the main process while this agent terminal has focus (see App.tsx)
-  useEffect(() => {
-    const host = terminalRef.current;
-    if (!terminal || !isAgentTerminal || !host) return;
-    const handler = (e: Event) => {
-      const zoom = (e as CustomEvent<AgentZoom>).detail;
-      onFontZoomRef.current?.(zoom, terminal.options.fontSize ?? useSettingsStore.getState().sessionDefaultsTerminal.fontSize);
-    };
-    host.addEventListener(AGENT_ZOOM_EVENT, handler);
-    return () => host.removeEventListener(AGENT_ZOOM_EVENT, handler);
-  }, [terminal, isAgentTerminal]);
-
-  // A pane's own size wins over the setting
+  // The setting's size applies to agent terminals
   useEffect(() => {
     if (!terminal || !isAgentTerminal) return;
-    const size = fontSize ?? settingFontSize;
-    if (!size || terminal.options.fontSize === size) return;
-    terminal.options.fontSize = size;
-    fitAddonRef.current?.fit();
-  }, [terminal, isAgentTerminal, fontSize, settingFontSize]);
+    if (!settingFontSize || terminal.options.fontSize === settingFontSize) return;
+    terminal.options.fontSize = settingFontSize;
+    displayRef.current?.fit();
+  }, [terminal, isAgentTerminal, settingFontSize]);
 
   // Agent terminals: Shift+Enter inserts a new line instead of submitting.
   // Windows/Linux: clipboard shortcuts (Ctrl+C/V, Ctrl+Shift+C/V).
@@ -251,74 +241,24 @@ export default function TerminalView({
 
   // Re-fit and focus when tab becomes active
   useEffect(() => {
-    if (isActive && terminal && fitAddonRef.current) {
+    if (isActive && terminal && displayRef.current) {
       // Defer to next frame so the container has its correct dimensions
       requestAnimationFrame(() => {
-        fitAddonRef.current?.fit();
-        // Only focus terminal if no input/textarea currently has focus (prevents stealing from AI panel)
-        const active = document.activeElement;
-        const isInputFocused = active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA' || (active as HTMLElement)?.isContentEditable;
-        if (!isInputFocused) {
-          terminal.focus();
-        }
+        displayRef.current?.refresh();
+        if (!isTypingInField()) terminal.focus();
       });
     }
   }, [isActive, terminal]);
 
-  // Handle window resize with debouncing
-  const handleResize = useCallback(() => {
-    if (resizeTimeoutRef.current) {
-      clearTimeout(resizeTimeoutRef.current);
-    }
-
-    resizeTimeoutRef.current = window.setTimeout(() => {
-      if (fitAddonRef.current && terminal) {
-        fitAddonRef.current.fit();
-      }
-    }, 100);
-  }, [terminal]);
-
-  useEffect(() => {
-    window.addEventListener("resize", handleResize);
-
-    if (terminalRef.current) {
-      const resizeObserver = new ResizeObserver(handleResize);
-      resizeObserver.observe(terminalRef.current);
-
-      return () => {
-        window.removeEventListener("resize", handleResize);
-        resizeObserver.disconnect();
-        if (resizeTimeoutRef.current) {
-          clearTimeout(resizeTimeoutRef.current);
-        }
-      };
-    }
-
-    return () => {
-      window.removeEventListener("resize", handleResize);
-      if (resizeTimeoutRef.current) {
-        clearTimeout(resizeTimeoutRef.current);
-      }
-    };
-  }, [handleResize]);
+  useTerminalDisplayRefresh(terminalRef, terminal ? displayRef.current : null);
 
   // Set up data listeners and input handling
   useEffect(() => {
     if (!terminal) return;
 
-    let unlisten: UnlistenFn | undefined;
+    const unlisten = onSessionEvent<{ sessionId: string; data: string }>("terminal:data", sessionId, ({ data }) => terminal.write(data));
 
-    const setupListener = async () => {
-      unlisten = await listen<{ sessionId: string; data: number[] }>(
-        "terminal:data",
-        (event) => {
-          if (event.payload.sessionId === sessionId) {
-            const data = new Uint8Array(event.payload.data);
-            terminal.write(data);
-          }
-        }
-      );
-
+    const startReading = async () => {
       // Only call terminal_start once per session (backend is idempotent but
       // we track it to avoid unnecessary IPC calls on remount)
       if (!startedRef.current) {
@@ -332,7 +272,7 @@ export default function TerminalView({
         }
       }
     };
-    setupListener();
+    startReading();
 
     const onData = terminal.onData(async (data) => {
       try {
@@ -357,21 +297,19 @@ export default function TerminalView({
       onTitleChangeRef.current?.(title);
     });
 
+    // Not fitted here: a pane that was just split has no width yet, and a terminal squeezed into two columns loses its last line.
     const reportSize = async () => {
-      if (fitAddonRef.current) {
-        fitAddonRef.current.fit();
-        const { cols, rows } = terminal;
-        try {
-          await invoke("terminal_resize", { sessionId, cols, rows });
-        } catch (err) {
-          console.error("Failed to report initial size:", err);
-        }
+      const { cols, rows } = terminal;
+      try {
+        await invoke("terminal_resize", { sessionId, cols, rows });
+      } catch (err) {
+        console.error("Failed to report initial size:", err);
       }
     };
     reportSize();
 
     return () => {
-      if (unlisten) unlisten();
+      unlisten();
       onData.dispose();
       onResize.dispose();
       onTitleChangeHandler.dispose();
@@ -379,13 +317,10 @@ export default function TerminalView({
   }, [terminal, sessionId]);
 
   return (
-    <div data-session-keyboard className="h-full w-full bg-editor overflow-hidden">
-      <div
-        ref={terminalRef}
-        {...(isAgentTerminal && onFontZoom ? { [AGENT_TERMINAL_ATTR]: "" } : {})}
-        className="h-full w-full"
-        style={{ padding: "4px" }}
-      />
+    // The inset sits on the wrapper: FitAddon sizes the grid from the host's box, so the host itself has no padding.
+    // The right side has none: the terminal keeps its own room there for its scrollbar, which stands at the pane's edge.
+    <div data-session-keyboard data-cv-terminal-inset="" className="h-full w-full overflow-hidden bg-sheet py-2 pl-3">
+      <div ref={terminalRef} className="h-full w-full" />
     </div>
   );
 }

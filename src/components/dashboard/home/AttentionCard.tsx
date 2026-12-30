@@ -1,59 +1,32 @@
-import { useEffect, useMemo, useState } from "react";
-import { PASSWORD_AGE_LIST_LIMIT, type AttentionAction, type AttentionItem, type HomeSettings, type PasswordAgeItem } from "../../../types/dashboard";
-import type { EntryMeta } from "../../../types/entry";
-import { dashboardApi } from "../../../lib/dashboardApi";
+import { useState } from "react";
+import { Button, Callout, IconSlot, ListRow } from "@conduit/design-system";
 import { invoke } from "../../../lib/electron";
-import { AlertTriangleIcon } from "../../../lib/icons";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
-import { useAuthStore } from "../../../stores/authStore";
-import { useEntryStore } from "../../../stores/entryStore";
+import { bringVaultToFront } from "../../../lib/vaultFront";
 import { useSyncStore } from "../../../stores/syncStore";
-import { useTierStore } from "../../../stores/tierStore";
-import { useVaultStore } from "../../../stores/vaultStore";
-import { Button, Card, cx, ListRow, SectionHeader } from "../../ui";
-import { buildAttentionItems, formatAge } from "./attention";
-import { countConnections, EntryIcon } from "./entryDisplay";
-import { useDebounced } from "./useDebounced";
-import { selectEntries } from "./storeSelectors";
+import { PASSWORD_AGE_LIST_LIMIT, type AttentionAction, type AttentionItem } from "../../../types/dashboard";
+import type { EntryMeta } from "../../../types/entry";
+import EntryTypeChip from "../../entries/EntryTypeChip";
+import { formatAge } from "./attention";
+import HomeSection from "./HomeSection";
+import type { Attention } from "./useAttention";
 
-const ENTRIES_CHANGE_DEBOUNCE_MS = 1000;
-
-/** Password ages on mount and 1 s after the entries change; null when turned off or on error. */
-function usePasswordAges(enabled: boolean, entries: readonly EntryMeta[]): readonly PasswordAgeItem[] | null {
-  const debouncedEntries = useDebounced(entries, ENTRIES_CHANGE_DEBOUNCE_MS);
-  const [ages, setAges] = useState<readonly PasswordAgeItem[] | null>(null);
-  useEffect(() => {
-    if (!enabled) {
-      setAges(null);
-      return;
-    }
-    let alive = true;
-    dashboardApi
-      .passwordAges()
-      .then((rows) => {
-        if (alive) setAges(rows);
-      })
-      .catch((err) => {
-        console.warn("[home] password_age_list failed:", err);
-        if (alive) setAges(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [enabled, debouncedEntries]);
-  return ages;
+/** The entry's vault comes to front, then its info tab opens. */
+async function openHomeEntryInfo(entryId: string, vaultId: string | undefined): Promise<void> {
+  await bringVaultToFront(vaultId);
+  openDashboardForEntry(entryId);
 }
 
-function runAction(action: AttentionAction): void {
+function runAction(action: AttentionAction, vaultId: string | undefined): void {
   switch (action) {
     case "review-sync":
       useSyncStore.getState().openView({ kind: "review", row: null });
       return;
     case "open-sync-settings":
-      document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "sync" } }));
+      document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "sync", vaultId } }));
       return;
     case "open-backup-settings":
-      document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "backup" } }));
+      document.dispatchEvent(new CustomEvent("conduit:settings", { detail: { tab: "backup", vaultId } }));
       return;
     case "see-plans":
       invoke("auth_open_pricing").catch((err) => console.warn("[home] auth_open_pricing failed:", err));
@@ -67,9 +40,10 @@ interface PasswordListProps {
   entryIds: readonly string[];
   entries: readonly EntryMeta[];
   setAt: ReadonlyMap<string, string>;
+  vaultId?: string;
 }
 
-function PasswordList({ entryIds, entries, setAt }: PasswordListProps) {
+function PasswordList({ entryIds, entries, setAt, vaultId }: PasswordListProps) {
   const byId = new Map(entries.map((e) => [e.id, e]));
   const listed = entryIds.flatMap((id) => {
     const entry = byId.get(id);
@@ -78,92 +52,76 @@ function PasswordList({ entryIds, entries, setAt }: PasswordListProps) {
   const now = Date.now();
   const more = listed.length - PASSWORD_AGE_LIST_LIMIT;
   return (
-    <div className="mt-2 ml-4 space-y-px">
+    <>
       {listed.slice(0, PASSWORD_AGE_LIST_LIMIT).map((entry) => (
         <ListRow
           key={entry.id}
-          leading={<EntryIcon entry={entry} />}
+          size="lg"
+          leading={<EntryTypeChip entry={entry} />}
           meta={setAt.has(entry.id) ? `${formatAge(setAt.get(entry.id)!, now)} old` : undefined}
-          onClick={() => openDashboardForEntry(entry.id)}
+          onClick={() => void openHomeEntryInfo(entry.id, vaultId)}
         >
           {entry.name}
         </ListRow>
       ))}
-      {more > 0 && <p className="px-2 text-meta text-ink-faint">And {more} more</p>}
-    </div>
+      {more > 0 && <p className="px-2 py-1.5 text-meta text-ink-muted">And {more} more</p>}
+    </>
   );
 }
 
-function AttentionRow({ item, entries, setAt }: { item: AttentionItem } & Omit<PasswordListProps, "entryIds">) {
+/** A failure's red mark in the amber row. The class given places it; its color is the mark's own. */
+function FailedMark({ className }: { className?: string }) {
+  return (
+    <span className={className}>
+      <IconSlot icon="alertCircle" className="text-danger" />
+    </span>
+  );
+}
+
+function AttentionRow({ item, attention }: { item: AttentionItem; attention: Attention }) {
   const [showList, setShowList] = useState(false);
   const isPasswords = item.action === "show-passwords";
-  const label = isPasswords && showList ? "Hide entries" : item.actionLabel;
+  const vaultId = item.vault?.id;
   return (
-    <div data-attention={item.kind}>
-      <div className="flex items-start gap-2">
-        <AlertTriangleIcon size={16} className={cx("mt-px shrink-0", item.tone === "danger" ? "text-danger" : "text-warning")} />
-        <div className="min-w-0 flex-1">
-          <p className="text-label text-ink">{item.title}</p>
-          {item.detail && <p className="mt-0.5 text-meta text-ink-muted">{item.detail}</p>}
-        </div>
-        {item.action && (
-          <Button size="sm" className="shrink-0" aria-expanded={isPasswords ? showList : undefined} onClick={() => (isPasswords ? setShowList((v) => !v) : runAction(item.action!))}>
-            {label}
+    <Callout
+      wide
+      data-attention={item.kind}
+      tone="warning"
+      icon={item.tone === "danger" ? FailedMark : undefined}
+      title={
+        <>
+          {item.vault && attention.namesVaults && <span data-attention-vault="">{item.vault.name}: </span>}
+          {item.title}
+        </>
+      }
+      actions={
+        item.action && (
+          <Button aria-expanded={isPasswords ? showList : undefined} onClick={() => (isPasswords ? setShowList((v) => !v) : runAction(item.action!, vaultId))}>
+            {isPasswords && showList ? "Hide entries" : item.actionLabel}
           </Button>
-        )}
-      </div>
-      {isPasswords && showList && item.entryIds && <PasswordList entryIds={item.entryIds} entries={entries} setAt={setAt} />}
-    </div>
+        )
+      }
+      details={
+        isPasswords && showList && item.entryIds && (
+          <PasswordList entryIds={item.entryIds} entries={attention.entriesOf(vaultId)} setAt={attention.passwordsSetAt(vaultId)} vaultId={vaultId} />
+        )
+      }
+    >
+      {item.detail}
+    </Callout>
   );
 }
 
-/** Needs attention (docs/DASHBOARD.md 4.6); hidden when nothing needs attention. */
-export default function AttentionCard({ settings }: { settings: HomeSettings }) {
-  const entries = useEntryStore(selectEntries);
-  const syncState = useSyncStore((s) => s.state);
-  const displaced = useSyncStore((s) => s.displaced);
-  const sessionConflict = useSyncStore((s) => s.sessionConflict);
-  const cloudSyncState = useVaultStore((s) => s.cloudSyncState);
-  const localBackupState = useVaultStore((s) => s.localBackupState);
-  const teamSyncState = useVaultStore((s) => s.teamSyncState);
-  const authMode = useAuthStore((s) => s.authMode);
-  const maxConnections = useTierStore((s) => s.maxConnections);
-  const isTrialing = useTierStore((s) => s.isTrialing);
-  const trialDaysRemaining = useTierStore((s) => s.trialDaysRemaining);
-  const passwordAges = usePasswordAges(settings.passwordAgeDays !== null, entries);
-
-  const items = useMemo(
-    () =>
-      buildAttentionItems({
-        now: Date.now(),
-        syncState,
-        displaced,
-        sessionConflict,
-        teamSyncState,
-        localBackupState,
-        cloudSyncState,
-        authMode,
-        passwordAges,
-        entryIds: new Set(entries.map((e) => e.id)),
-        settings,
-        maxConnections,
-        connectionCount: countConnections(entries),
-        isTrialing,
-        trialDaysRemaining,
-      }),
-    [syncState, displaced, sessionConflict, teamSyncState, localBackupState, cloudSyncState, authMode, passwordAges, entries, settings, maxConnections, isTrialing, trialDaysRemaining],
-  );
-  const setAt = useMemo(() => new Map((passwordAges ?? []).map((p) => [p.entryId, p.setAt])), [passwordAges]);
-
-  if (items.length === 0) return null;
+/** Needs attention over every open vault: one amber notice per item, with a red mark on what failed. Gone when there is nothing. */
+export default function AttentionCard({ attention }: { attention: Attention }) {
+  if (attention.items.length === 0) return null;
   return (
-    <Card>
-      <SectionHeader title="Needs attention" />
-      <div className="space-y-3">
-        {items.map((item) => (
-          <AttentionRow key={item.kind} item={item} entries={entries} setAt={setAt} />
+    <HomeSection title="Needs attention" titleHidden>
+      <div className="flex flex-col gap-2">
+        {attention.items.map((item) => (
+          <AttentionRow key={`${item.vault?.id ?? "account"}:${item.kind}`} item={item} attention={attention} />
         ))}
       </div>
-    </Card>
+    </HomeSection>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import ConflictFieldRow from "../ConflictFieldRow";
 import type { ConflictVersion, FieldConflict } from "../../../types/sync";
 
@@ -39,12 +39,38 @@ describe("ConflictFieldRow (spec 7.2, 7.3)", () => {
   it("never points at a Keep both button that a private key does not have", () => {
     render(<ConflictFieldRow field={field("private_key", "Private key", true, false, [version("a", null, { masked: true }), version("b", null, { masked: true })])} itemTitle="Prod" />);
     expect(screen.queryByText(/Keep both/)).toBeNull();
-    expect(screen.getByText(/Reveal and copy any key you still need/)).toBeInTheDocument();
+    expect(screen.getByText(/Copy any key you still need/)).toBeInTheDocument();
+  });
+
+  it("copies a secret version in the main process and never shows it", async () => {
+    vi.mocked(window.electron.invoke).mockResolvedValue({ copied: true });
+    render(<ConflictFieldRow field={field("password", "Password", true, false, [version("a", null, { masked: true }), version("b", null, { masked: true })])} itemTitle="Prod" />);
+    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy" })[1]);
+    await waitFor(() =>
+      expect(window.electron.invoke).toHaveBeenCalledWith("sync_copy_secret", expect.objectContaining({ key: { tbl: 1, rowId: "e1", reg: "password" }, versionId: "b" })),
+    );
   });
 
   it("labels a document by its text, not its JSON", () => {
     const doc = { ...field("config.content", "Document", false, true, [version("a", JSON.stringify("# Steps\n1. ssh in"))]) };
     const { container } = render(<ConflictFieldRow field={doc} itemTitle="Runbook" />);
     expect(container.querySelector("pre")?.textContent).toBe("# Steps\n1. ssh in");
+  });
+
+  it("marks the version in use by words on it, not by its line alone", () => {
+    const { container } = render(<ConflictFieldRow field={field("host", "Host", false, false, [version("a", "10.0.0.5"), version("b", "10.0.0.9")])} itemTitle="Prod" />);
+    const [inUse, other] = [...container.querySelectorAll("[data-cv-review-version]")];
+    expect(inUse).toHaveTextContent("In use now");
+    expect(other).not.toHaveTextContent("In use now");
+  });
+
+  it("sets what a person would type in the code font, and our own words for nothing in quiet text", () => {
+    const { container } = render(<ConflictFieldRow field={field("username", "Username", false, false, [version("a", "svc-admin"), version("b", "")])} itemTitle="Prod" />);
+    const [typed, empty] = [...container.querySelectorAll("[data-cv-review-value]")];
+    expect(typed).toHaveClass("font-mono");
+    expect(empty).toHaveTextContent("(empty)");
+    expect(empty).toHaveClass("text-ink-muted");
+    expect(empty).not.toHaveClass("font-mono");
   });
 });

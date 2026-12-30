@@ -1,6 +1,6 @@
 import type { CommandEntryConfig } from "../../../types/entry";
 import Field from "../Field";
-import { Callout, Checkbox, Radio, RadioGroup, Select, TextInput } from "../../ui";
+import { Callout, Checkbox, Radio, RadioGroup, Select, TextInput } from "@conduit/design-system";
 
 interface CommandTabProps {
   config: CommandEntryConfig;
@@ -36,7 +36,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
           value={config.command}
           onChange={(e) => update({ command: e.target.value })}
           placeholder="/usr/bin/code, whoami, etc."
-          className="font-mono"
+          mono
         />
       </Field>
 
@@ -45,16 +45,16 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
           value={config.args ?? ""}
           onChange={(e) => update({ args: e.target.value })}
           placeholder="--new-window /path/to/project"
-          className="font-mono"
+          mono
         />
       </Field>
 
-      <Field label="Working Directory">
+      <Field label="Working directory">
         <TextInput
           value={config.workingDir ?? ""}
           onChange={(e) => update({ workingDir: e.target.value })}
           placeholder="Leave empty for home directory"
-          className="font-mono"
+          mono
         />
       </Field>
 
@@ -68,27 +68,30 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
         </Select>
       </Field>
 
-      <Field label="Run As" group>
+      <Field label="Run as" group>
         <RadioGroup
           name="runAsMode"
           value={config.runAsMode}
           onChange={(runAsMode) => update({ runAsMode })}
-          className="mt-1"
         >
-          <Radio value="credential">Credential user</Radio>
-          <p className="-mt-1 ml-6 text-meta text-ink-muted">
-            Uses the credential from the Credentials tab to run as that user
-          </p>
-          <Radio value="current">Current user</Radio>
-          <p className="-mt-1 ml-6 text-meta text-ink-muted">
-            No credential needed — runs as the logged-in user
-          </p>
+          <div className="flex flex-col items-start">
+            <Radio value="credential">Credential user</Radio>
+            <p className="ml-6 text-meta text-ink-muted">
+              Uses the credential from the Credentials tab to run as that user
+            </p>
+          </div>
+          <div className="flex flex-col items-start">
+            <Radio value="current">Current user</Radio>
+            <p className="ml-6 text-meta text-ink-muted">
+              No credential needed. Runs as the logged-in user.
+            </p>
+          </div>
         </RadioGroup>
       </Field>
 
       <div className="space-y-2">
         <Checkbox checked={config.guiApp ?? false} onChange={(guiApp) => update({ guiApp })}>
-          GUI Application
+          GUI app
         </Checkbox>
         {config.guiApp && (
           <Callout tone="warning" size="sm">
@@ -105,7 +108,7 @@ export default function CommandTab({ config, onChange }: CommandTabProps) {
         )}
       </div>
 
-      <Field label="Timeout (seconds)" description="0 = no timeout. The process will run until it exits or is manually stopped.">
+      <Field label="Timeout (seconds)" description="0 means no timeout: it runs until it exits or you stop it.">
         <TextInput
           type="number"
           value={config.timeout ?? 0}

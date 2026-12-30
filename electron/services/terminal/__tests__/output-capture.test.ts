@@ -27,6 +27,14 @@ describe('OutputCapture', () => {
     expect(out.omittedLines).toBe(omitted);
   });
 
+  it('keeps the head of an output whose lines were mostly overwritten', () => {
+    const c = new OutputCapture(1_000, 1_000);
+    c.append('start of the build\r\n');
+    for (let i = 0; i < 20_000; i++) c.append(`\rstep ${i}`);
+    c.append(`\r\n${'x\r\n'.repeat(60_000)}`);
+    expect(c.render().text).toMatch(/^start of the build\n/);
+  });
+
   it('bounds memory while appending huge output', () => {
     const c = new OutputCapture(10, 50);
     for (let i = 0; i < 10_000; i++) c.append('0123456789\n');

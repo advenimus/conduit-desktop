@@ -59,7 +59,7 @@ function clickScrim() {
   fireEvent.click(scrim);
 }
 
-describe("UnlockDialog on the Dialog primitive (spec 3.12.1, B8, B30, B31, B35)", () => {
+describe("UnlockDialog on the Dialog primitive", () => {
   it("cancels on Escape, has no close button and ignores a scrim click", async () => {
     const onCancel = vi.fn();
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={onCancel} />);
@@ -74,10 +74,10 @@ describe("UnlockDialog on the Dialog primitive (spec 3.12.1, B8, B30, B31, B35)"
   it("keeps the unlock title, placeholder, field label and Cancel then Unlock in the form", async () => {
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
     await nextTask();
-    expect(screen.getByRole("heading", { level: 2, name: "Unlock Vault" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Unlock vault" })).toBeInTheDocument();
     expect(screen.getByTitle("/cloud/Vault.conduit")).toHaveTextContent("Vault.conduit");
     const input = screen.getByPlaceholderText("Enter master password");
-    expect(input.closest("label")?.querySelector("span")).toHaveTextContent("Master Password");
+    expect(input.closest("label")?.querySelector("span")).toHaveTextContent("Master password");
     const buttons = [...panel().querySelectorAll("[data-cv-dialog-footer] button")].map((b) => b.textContent);
     expect(buttons).toEqual(["Cancel", "Unlock"]);
     expect(panel().querySelector("form button[type=submit]")).toHaveTextContent("Unlock");
@@ -99,29 +99,58 @@ describe("UnlockDialog on the Dialog primitive (spec 3.12.1, B8, B30, B31, B35)"
     expect(panel().querySelector("[data-cv-error]")).toHaveTextContent("Invalid master password");
   });
 
+  it("marks the field for a wrong password and gives it the keyboard back", async () => {
+    const unlockVault = vi.fn(async () => {
+      useVaultStore.setState({ error: "Invalid master password" });
+      throw new Error("Invalid master password");
+    });
+    const before = useVaultStore.getState().unlockVault;
+    useVaultStore.setState({ unlockVault });
+    render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
+    await nextTask();
+    const input = screen.getByPlaceholderText("Enter master password");
+    fireEvent.change(input, { target: { value: "not-the-password" } });
+    const submit = panel().querySelector("form button[type=submit]") as HTMLButtonElement;
+    submit.focus();
+    fireEvent.click(submit);
+    await nextTask();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("Invalid master password");
+    expect(input).toHaveFocus();
+    useVaultStore.setState({ unlockVault: before });
+  });
+
+  it("shows a failure that is not about the password as a notice, and leaves the field alone", async () => {
+    useVaultStore.setState({ error: "Vault file not found. It may have been moved or renamed." });
+    render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
+    await nextTask();
+    expect(panel().querySelector("[data-cv-error]")).toHaveTextContent("Vault file not found");
+    expect(screen.getByPlaceholderText("Enter master password")).not.toHaveAttribute("aria-invalid");
+  });
+
   it("creates a vault with both placeholders and flags a mismatch with data-cv-error", async () => {
     useVaultStore.setState({ vaultExists: false });
     render(<UnlockDialog onSuccess={vi.fn()} onCancel={vi.fn()} />);
     await nextTask();
-    expect(screen.getByRole("heading", { level: 2, name: "Create Vault" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Create vault" })).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Enter master password"), { target: { value: "one-password" } });
     fireEvent.change(screen.getByPlaceholderText("Confirm master password"), { target: { value: "other" } });
     expect(panel().querySelector("[data-cv-error]")).toHaveTextContent("Passwords do not match");
-    expect(panel().querySelector("form button[type=submit]")).toHaveTextContent("Create Vault");
+    expect(panel().querySelector("form button[type=submit]")).toHaveTextContent("Create vault");
   });
 });
 
-describe("BiometricSetupPrompt close behavior (spec 3.12.1)", () => {
-  it("dismisses like Not Now on Escape, with no close button and no scrim close", () => {
+describe("BiometricSetupPrompt close behavior", () => {
+  it("dismisses like Not now on Escape, with no close button and no scrim close", () => {
     const onDismiss = vi.fn();
     render(<BiometricSetupPrompt onDismiss={onDismiss} onAccept={vi.fn()} />);
-    expect(screen.getByRole("heading", { level: 2, name: "Enable Quick Unlock" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Turn on Quick Unlock" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
     clickScrim();
     expect(onDismiss).not.toHaveBeenCalled();
     pressEscape();
     expect(onDismiss).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Not Now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(onDismiss).toHaveBeenCalledTimes(2);
   });
 });

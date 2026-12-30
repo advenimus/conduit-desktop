@@ -19,6 +19,7 @@ import {
   type SyncState,
   type Tbl,
 } from '../types.js';
+import { expectWithinBudget } from './perf-budget.js';
 
 const hex = (n: number): string => n.toString(16).padStart(32, '0');
 
@@ -114,6 +115,15 @@ describe('canonicalDump and digestState', () => {
     expect(canonicalDump(emptyState('a', 'b', 3))).toBe('{"devs":[],"epochs":[],"h":["a","b",3],"rows":[],"vv":[],"wraps":[]}');
   });
 
+  it('reads a state once, however often its digest is asked for', () => {
+    const s = build(BASE);
+    let reads = 0;
+    const rows = new Map(s.rows);
+    const counted: SyncState = { ...s, get rows() { reads += 1; return rows; } };
+    expect([digestState(counted), digestState(counted)]).toEqual([digestState(s), digestState(s)]);
+    expect(reads).toBe(1);
+  });
+
   it('does not depend on insertion order', () => {
     const reversed: StateSpec = {
       ...BASE,
@@ -162,7 +172,7 @@ describe('canonicalDump and digestState', () => {
     const d = digestState(s);
     const elapsed = performance.now() - t0;
     expect(d).toMatch(/^[0-9a-f]{64}$/);
-    expect(elapsed).toBeLessThan(300);
+    expectWithinBudget(elapsed, 300);
   });
 });
 
@@ -263,7 +273,7 @@ describe('covers (5.7)', () => {
     const copy = bigState(5000);
     const t0 = performance.now();
     expect(covers(s, copy)).toBe(true);
-    expect(performance.now() - t0).toBeLessThan(300);
+    expectWithinBudget(performance.now() - t0, 300);
   });
 
   it('is reflexive and holds between rebuilt copies of random states (property)', () => {

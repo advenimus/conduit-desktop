@@ -1,0 +1,9 @@
+/* The parts and what they need, for any page that already imports Tailwind. It sets no rule on the page itself. */
+@import "./fonts/fonts.css";
+@import "./tokens/core.css";
+@import "./tokens/schemes.css";
+@import "./tokens/theme.css";
+@import "./tokens/parts.css";
+
+/* Tailwind skips installed packages, so an app that installs this folder finds the parts' classes here. */
+@source "./components";

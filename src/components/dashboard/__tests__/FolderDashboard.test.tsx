@@ -3,13 +3,15 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import FolderDashboard from "../FolderDashboard";
 import { useEntryStore } from "../../../stores/entryStore";
 import { useSessionStore } from "../../../stores/sessionStore";
+import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { resetReachabilityCache } from "../reachability/useReachability";
+import { resetPanelSettings, setAddressOnRight } from "../../vault-panel/panelSettings";
 import { toast } from "../../common/Toast";
 import type { EntryMeta, FolderData } from "../../../types/entry";
 import type { ReachabilityResult, RecentConnection } from "../../../types/dashboard";
-import { entry, folder, minutesAgo, rowParts } from "./fixtures";
+import { entry, folder, minutesAgo } from "./fixtures";
 
 vi.hoisted(() => {
   Object.assign(globalThis, { electron: { invoke: async () => null, on: () => () => undefined } });
@@ -59,9 +61,12 @@ async function setup({ entries = ENTRIES, locked = [] as string[] } = {}) {
 }
 
 const list = () => document.querySelector("[data-cv-folder-list]") as HTMLElement;
+// Role queries over the whole view compute an accessible name for every row's buttons, which is slow in jsdom.
+const header = () => document.querySelector("[data-cv-folder-header]") as HTMLElement;
 const rowButtons = () => [...list().querySelectorAll<HTMLElement>("[data-cv-folder-row]")];
-const rowLabels = () => rowButtons().map((b) => rowParts(b).label);
-const rowFor = (name: string) => rowButtons().find((b) => rowParts(b).label === name)!.parentElement as HTMLElement;
+const nameOf = (row: HTMLElement) => row.querySelector("[data-cv-folder-name]")?.textContent ?? "";
+const rowLabels = () => rowButtons().map(nameOf);
+const rowFor = (name: string) => rowButtons().find((b) => nameOf(b) === name)!.parentElement as HTMLElement;
 
 beforeEach(() => {
   openEntry.mockReset().mockImplementation(async () => undefined);
@@ -70,17 +75,26 @@ beforeEach(() => {
   api.historyRecent.mockReset().mockResolvedValue([recent("b", 5)]);
   useSessionStore.setState({ sessions: [] } as never);
   useVaultStore.setState({ isUnlocked: true });
+  useOpenSessionsStore.setState({ sessions: [] });
   resetReachabilityCache();
+  resetPanelSettings();
+  setAddressOnRight(true);
 });
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("FolderDashboard header", () => {
+  it("draws an SSH key in the SSH key color, not the login color", async () => {
+    await setup({ entries: [entry({ id: "k1", name: "Deploy key", entry_type: "credential", credential_type: "ssh_key", folder_id: "f1" })] });
+    expect(list().querySelector("svg.text-entry-sshkey")).not.toBeNull();
+    expect(list().querySelector(".text-entry-credential")).toBeNull();
+  });
+
   it("uses the pane's width, with entries and knowledge side by side when it is wide", async () => {
     const { container } = await setup();
     expect(container.firstElementChild).toHaveClass("@container");
-    const header = container.querySelector(".border-b.border-divider") as HTMLElement;
-    expect((header.firstElementChild as HTMLElement).className.split(" ")).toEqual(expect.arrayContaining(["mx-auto", "w-full", "max-w-[96rem]", "px-6"]));
+    const header = container.querySelector(".border-b.border-hairline") as HTMLElement;
+    expect((header.firstElementChild as HTMLElement).className.split(" ")).toEqual(expect.arrayContaining(["mx-auto", "w-full", "max-w-384", "px-4", "@xl:px-6"]));
     expect(header.className.split(" ")).not.toContain("p-6");
     const grid = list().closest(".grid") as HTMLElement;
     expect(grid.className).toContain("@5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]");
@@ -93,31 +107,33 @@ describe("FolderDashboard header", () => {
     expect(knowledge.className).not.toMatch(/(^|[\s:])(col-start|row-start|order)-/);
   });
 
-  it("sits on the editor surface and keeps the header texts", async () => {
+  it("sits on the sheet, leads with the folder's large chip and keeps the header texts", async () => {
     const { container } = await setup();
-    expect(container.firstElementChild).toHaveClass("bg-editor");
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Production");
+    expect(container.firstElementChild).toHaveClass("bg-sheet");
+    expect(header().querySelector(".size-11 svg")).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Production");
     expect(screen.getByText("4 entries · 1 sub-folder")).toBeInTheDocument();
     expect(container.querySelector(".bg-canvas, .bg-panel")).toBeNull();
   });
 
-  it("keeps the type tiles in Home's order and drops the distribution bar, Recent Activity and Entry Age", async () => {
+  it("counts the types in one text line, in Home's order, and drops the distribution bar, Recent Activity and Entry Age", async () => {
     const { container } = await setup();
-    expect(screen.getByText("SSH").closest(".border-card-border")).not.toBeNull();
     const tiles = container.querySelector("[data-cv-type-tiles]") as HTMLElement;
-    expect([...tiles.children].map((t) => t.querySelector(".text-meta")?.textContent)).toEqual(["SSH", "RDP", "Document", "Credential"]);
+    expect(tiles.tagName).toBe("P");
+    expect(tiles.querySelector(".border-card-border, svg")).toBeNull();
+    expect([...tiles.children].map((t) => t.getAttribute("data-cv-type"))).toEqual(["ssh", "rdp", "document", "credential"]);
     for (const gone of ["Type Distribution", "Recent Activity", "Entry Age"]) {
       expect(screen.queryByText(gone)).toBeNull();
     }
   });
 
-  it("offers Check all, Open all as the primary button, and New Entry for this folder", async () => {
+  it("offers Check all, Open all as the primary button, and New entry for this folder", async () => {
     await setup();
     expect(screen.getByRole("button", { name: "Check all" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Open all" })).toHaveClass("bg-btn-primary");
     const onNew = vi.fn();
     document.addEventListener("conduit:new-entry", onNew, { once: true });
-    fireEvent.click(screen.getByRole("button", { name: "New Entry" }));
+    fireEvent.click(screen.getByRole("button", { name: "New entry" }));
     expect((onNew.mock.calls[0][0] as CustomEvent).detail).toEqual({ folderId: "f1" });
   });
 });
@@ -127,17 +143,34 @@ describe("FolderDashboard list", () => {
     await setup();
     expect(api.historyRecent).toHaveBeenCalledWith({ limit: 50 });
     expect(rowLabels()).toEqual(["db-01", "DC-01", "Domain Admin", "Runbook"]);
-    expect(within(rowFor("db-01")).getByText("10.0.0.4 · in Databases")).toBeInTheDocument();
+    expect(rowFor("db-01").textContent).toContain("10.0.0.4 · in Databases");
+    expect(within(rowFor("db-01")).getByText("10.0.0.4")).toHaveClass("tabular-nums");
+    expect(rowFor("db-01").querySelector(".font-mono")).toBeNull();
     expect(within(rowFor("Domain Admin")).getByText("in Databases")).toBeInTheDocument();
     expect(within(rowFor("DC-01")).getByText("5m ago")).toBeInTheDocument();
   });
 
+  it("marks the entries that have an open session, and no other", async () => {
+    useVaultStore.setState({ activeVaultId: "v1" });
+    useOpenSessionsStore.setState({ sessions: [{ sessionId: "s1", entryId: "b", vault: { vaultId: "v1" } }, { sessionId: "s2", entryId: "a", vault: { vaultId: "v2" } }] } as never);
+    await setup();
+    expect(rowButtons().filter((row) => row.querySelector("[data-live]")).map(nameOf)).toEqual(["DC-01"]);
+    expect(within(rowFor("DC-01")).getByRole("img", { name: "Connected" })).toBeInTheDocument();
+  });
+
+  it("gives the choice of order a line of its own rather than cutting it short", async () => {
+    await setup();
+    const sort = screen.getByText("Sort by").parentElement!;
+    expect(sort).toHaveClass("basis-46", "grow");
+    expect(sort.parentElement).toHaveClass("flex-wrap");
+  });
+
   it("filters by the search and says when nothing matches", async () => {
     await setup();
-    fireEvent.change(screen.getByPlaceholderText("Search this folder..."), { target: { value: "10.0.0.5" } });
+    fireEvent.change(screen.getByPlaceholderText("Search this folder"), { target: { value: "10.0.0.5" } });
     expect(rowLabels()).toEqual(["DC-01"]);
-    fireEvent.change(screen.getByPlaceholderText("Search this folder..."), { target: { value: "zzz" } });
-    expect(screen.getByText("No entries match your search")).toHaveClass("text-label", "text-ink-faint", "text-center");
+    fireEvent.change(screen.getByPlaceholderText("Search this folder"), { target: { value: "zzz" } });
+    expect(screen.getByText("No entries match your search")).toHaveClass("text-body", "text-ink-muted");
   });
 
   it("sorts by the chosen order", async () => {
@@ -179,11 +212,95 @@ describe("FolderDashboard list", () => {
     fireEvent.click(button);
     expect(api.checkReachability).toHaveBeenCalledWith({ entryId: "b" });
     expect(button).toBeDisabled();
+    expect(within(rowFor("DC-01")).getByText("Checking...")).toBeInTheDocument();
     await act(async () => resolve(reach("b", "refused", 3389)));
     expect(button).toBeEnabled();
     const badge = within(rowFor("DC-01")).getByText("Port closed");
     expect(badge).toHaveClass("text-warning");
     expect(badge).toHaveAttribute("title", "Nothing is listening on port 3389");
+  });
+});
+
+describe("FolderDashboard with addresses turned off", () => {
+  /** Every word, tooltip and spoken name the list holds. */
+  const everythingSaid = () =>
+    [list().textContent ?? "", ...[...list().querySelectorAll("*")].flatMap((el) => ["title", "aria-label", "data-vault"].map((a) => el.getAttribute(a) ?? ""))].join("\n");
+
+  const pointAtEveryCutLine = () => {
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(50);
+    for (const el of list().querySelectorAll("span")) fireEvent.pointerEnter(el);
+  };
+
+  it("shows no host in words, tooltips or spoken names, and keeps the sub-folder path without a separator", async () => {
+    setAddressOnRight(false);
+    await setup();
+    pointAtEveryCutLine();
+    expect(everythingSaid()).not.toContain("10.0.0.");
+    expect(within(rowFor("db-01")).getByText("in Databases")).toHaveTextContent(/^in Databases$/);
+    expect(rowFor("db-01").textContent).not.toContain("·");
+    expect(rowFor("DC-01").textContent).not.toContain("·");
+  });
+
+  it("gives a name with nothing left to say beside it the whole line", async () => {
+    setAddressOnRight(false);
+    await setup();
+    const name = (row: string) => rowFor(row).querySelector("[data-cv-folder-name]");
+    expect(name("DC-01")).not.toHaveClass("@xl/list:w-2/5");
+    expect(name("db-01")).toHaveClass("@xl/list:w-2/5");
+  });
+
+  it("follows the switch while the page is open", async () => {
+    await setup();
+    expect(rowFor("DC-01").textContent).toContain("10.0.0.5");
+    act(() => setAddressOnRight(false));
+    expect(rowFor("DC-01").textContent).not.toContain("10.0.0.5");
+    act(() => setAddressOnRight(true));
+    expect(rowFor("DC-01").textContent).toContain("10.0.0.5");
+  });
+
+  it("shows no host before the saved choice is read", async () => {
+    resetPanelSettings();
+    await setup();
+    expect(list().textContent).not.toContain("10.0.0.");
+  });
+});
+
+describe("FolderDashboard list columns", () => {
+  const stateColumn = (name: string) => rowFor(name).querySelector("[data-cv-folder-state]");
+
+  it("keeps the column for the state before the first check, so the addresses do not move when the answers come in", async () => {
+    api.checkReachability.mockResolvedValue(reach("b", "reachable", 3389));
+    await setup();
+    for (const name of rowLabels()) expect(stateColumn(name)).toHaveClass("@md/list:w-28", "@md/list:flex");
+    await act(async () => fireEvent.click(within(rowFor("DC-01")).getByTitle("Check if it is up")));
+    expect(stateColumn("DC-01")).toHaveTextContent("Up");
+    expect(stateColumn("Runbook")).toHaveClass("@md/list:w-28", "@md/list:flex");
+  });
+
+  it("has no such column when nothing in the list can be checked", async () => {
+    await setup({ entries: [ENTRIES[2], ENTRIES[3]] });
+    expect(list().querySelector("[data-cv-folder-state]")).toBeNull();
+  });
+
+  it("gives the room of the time to the name in a narrow list, until a state has to stay clear of the actions", async () => {
+    api.checkReachability.mockResolvedValue(reach("a", "reachable"));
+    await setup();
+    const time = (name: string) => rowFor(name).querySelector("span.w-24") as HTMLElement;
+    expect(time("DC-01")).toHaveTextContent("5m ago");
+    expect(time("DC-01")).not.toHaveClass("hidden");
+    expect(time("db-01")).toHaveClass("hidden", "@md/list:block");
+    fireEvent.click(within(rowFor("db-01")).getByRole("button", { name: "Check if it is up" }));
+    await act(async () => undefined);
+    expect(stateColumn("db-01")).toHaveTextContent(/./);
+    expect(time("db-01")).not.toHaveClass("hidden");
+  });
+
+  it("gives a name without an address the whole line", async () => {
+    await setup();
+    const name = (row: string) => rowFor(row).querySelector("[data-cv-folder-name]");
+    expect(name("DC-01")).toHaveClass("@xl/list:w-2/5");
+    expect(name("Runbook")).not.toHaveClass("@xl/list:w-2/5");
   });
 });
 
@@ -298,7 +415,7 @@ describe("FolderDashboard Check all", () => {
     api.checkReachability.mockImplementation(async ({ entryId }: { entryId: string }) => reach(entryId, "reachable"));
     await setup({ entries: many });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Check all" }));
+      fireEvent.click(within(header()).getByRole("button", { name: "Check all" }));
     });
     await act(async () => undefined);
     expect(api.checkReachability).toHaveBeenCalledTimes(50);
@@ -308,16 +425,17 @@ describe("FolderDashboard Check all", () => {
 });
 
 describe("FolderDashboard empty", () => {
-  it("keeps the empty state and its New Entry primary button", async () => {
+  it("keeps the empty state and its New entry primary button", async () => {
     await setup({ entries: [] });
     expect(screen.getByText("This folder is empty")).toBeInTheDocument();
-    const buttons = screen.getAllByRole("button", { name: "New Entry" });
+    const buttons = screen.getAllByRole("button", { name: "New entry" });
     const primary = buttons.find((b) => b.className.includes("bg-btn-primary"))!;
+    expect(screen.getByRole("button", { name: "Open all" })).not.toHaveClass("bg-btn-primary");
     const onNew = vi.fn();
     document.addEventListener("conduit:new-entry", onNew, { once: true });
     fireEvent.click(primary);
     expect(onNew).toHaveBeenCalled();
-    expect(screen.queryByPlaceholderText("Search this folder...")).toBeNull();
+    expect(screen.queryByPlaceholderText("Search this folder")).toBeNull();
   });
 
   it("gives the knowledge section the full width instead of a second column", async () => {

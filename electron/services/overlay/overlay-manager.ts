@@ -1,14 +1,16 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { devServerUrl } from '../env-config.js';
+import { isAppUrl } from '../app-url.js';
+import { installExternalLinkGuard } from '../external-link-guard.js';
 
 // Duplicated from src/types/toast.ts to avoid cross-rootDir imports.
 // Keep in sync with the frontend type definitions.
 interface OverlayState {
   toasts: Array<{
     id: string;
-    type: 'success' | 'error' | 'warning' | 'info';
+    type: 'success' | 'error' | 'warning' | 'waiting' | 'info';
     title: string;
     message?: string;
     actions?: Array<{ id: string; label: string; variant?: 'primary' | 'default' }>;
@@ -22,6 +24,7 @@ interface OverlayState {
     progress: number;
     body?: string | null;
   } | null;
+  dialogOpen?: boolean;
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -30,9 +33,18 @@ const __dirname = path.dirname(__filename);
 const isDev = !app.isPackaged;
 const isMac = process.platform === 'darwin';
 
-const OVERLAY_WIDTH = 400;
-const OVERLAY_HEIGHT = 500;
-const OVERLAY_PADDING = 16;
+/** Messages of 368, and the 12 their page keeps free on each side for their shadow (OverlayApp). */
+const OVERLAY_WIDTH = 392;
+/** Five messages with a line of text and buttons. A lower host window gives what it has. */
+const OVERLAY_MAX_HEIGHT = 720;
+/**
+ * The page keeps 20 free under the last message, so it ends 12 above the 32 of the side panes' footer rows: the
+ * Settings button stays reachable. Beside, the window is flush with its host, so a message ends 12 from the edge,
+ * in line with the vault cards.
+ */
+const OVERLAY_BOTTOM = 24;
+/** The host's top bar stays clear. */
+const OVERLAY_TOP_CLEARANCE = 46;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type IpcHandler = (...args: any[]) => void;
@@ -42,8 +54,8 @@ interface OverlaySender {
 }
 
 /**
- * Where the overlay sits over its host window: `corner` is the main window's 400 x 500 column at
- * the bottom-right; `cover` fills the host's content area (the credential picker, which is smaller).
+ * Where the overlay sits over its host window: `corner` is a column at the main window's
+ * bottom-right; `cover` fills the host's content area (the credential picker, which is smaller).
  */
 export type OverlayPlacement = 'corner' | 'cover';
 
@@ -102,8 +114,13 @@ export class OverlayManager {
         preload: path.join(__dirname, '../../preload.cjs'),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false,
+        sandbox: true,
       },
+    });
+
+    installExternalLinkGuard(this.overlayWindow.webContents, {
+      isOwnUrl: isAppUrl,
+      openExternal: (url) => shell.openExternal(url),
     });
 
     // Start as click-through
@@ -154,9 +171,10 @@ export class OverlayManager {
   private computeOverlayBounds(): { x: number; y: number; width: number; height: number } {
     const contentBounds = this.mainWindow.getContentBounds();
     if (this.placement === 'cover') return contentBounds;
-    const x = contentBounds.x + contentBounds.width - OVERLAY_WIDTH - OVERLAY_PADDING;
-    const y = contentBounds.y + contentBounds.height - OVERLAY_HEIGHT - OVERLAY_PADDING;
-    return { x, y, width: OVERLAY_WIDTH, height: OVERLAY_HEIGHT };
+    const x = this.lastState.dialogOpen ? contentBounds.x : contentBounds.x + contentBounds.width - OVERLAY_WIDTH;
+    const height = Math.min(OVERLAY_MAX_HEIGHT, contentBounds.height - OVERLAY_TOP_CLEARANCE - OVERLAY_BOTTOM);
+    const y = contentBounds.y + contentBounds.height - OVERLAY_BOTTOM - height;
+    return { x, y, width: OVERLAY_WIDTH, height };
   }
 
   private syncPosition(): void {
@@ -271,6 +289,7 @@ export class OverlayManager {
 
     if (hasContent) {
       this.ensureOverlayWindow();
+      this.syncPosition();
       if (this.windowReady) {
         this.showOverlay();
       }

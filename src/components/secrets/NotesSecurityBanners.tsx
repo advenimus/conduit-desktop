@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { invoke } from "../../lib/electron";
+import { vaultInvoke } from "../../lib/vaultInvoke";
 import { errorText } from "../../lib/errorText";
-import { countPlaintextSecrets, readEmbedded } from "../../lib/kb";
+import { readEmbedded } from "../../lib/kb";
+import { countUnencryptedSecrets } from "./unencrypted";
 import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
-import { Banner } from "../ui";
+import { Banner } from "@conduit/design-system";
 
 /** Unencrypted !!secrets!! and unused encrypted secrets on one entry (docs/KNOWLEDGE_BASE.md 3). */
 export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
@@ -21,12 +22,12 @@ export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
   const [confirmCleanup, setConfirmCleanup] = useState(false);
 
   const content = (entry.config as { content?: unknown })?.content;
-  const plaintext = countPlaintextSecrets(entry.notes) + countPlaintextSecrets(typeof content === "string" ? content : null);
+  const plaintext = countUnencryptedSecrets(entry.notes) + countUnencryptedSecrets(typeof content === "string" ? content : null);
 
   const run = async (command: string, done: (n: number) => string) => {
     setBusy(true);
     try {
-      const n = await invoke<number>(command, command === "secret_encrypt_entry" ? { id: entry.id } : { owner_id: entry.id });
+      const n = await vaultInvoke<number>(command, command === "secret_encrypt_entry" ? { id: entry.id } : { owner_id: entry.id });
       await loadAll();
       toast.success(done(n));
     } catch (err) {
@@ -40,6 +41,7 @@ export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
     <>
       {plaintext > 0 && (
         <Banner
+          inset="page"
           tone="warn"
           icon="lock"
           actions={[{ label: "Encrypt now", onClick: () => void run("secret_encrypt_entry", (n) => `${n} ${n === 1 ? "secret" : "secrets"} encrypted`), disabled: busy }]}
@@ -48,7 +50,7 @@ export default function NotesSecurityBanners({ entry }: { entry: EntryMeta }) {
         </Banner>
       )}
       {orphans > 0 && (
-        <Banner tone="info" icon="key" actions={[{ label: "Clean up", onClick: () => setConfirmCleanup(true), disabled: busy }]}>
+        <Banner inset="page" tone="info" icon="key" actions={[{ label: "Clean up", onClick: () => setConfirmCleanup(true), disabled: busy }]}>
           {orphans === 1 ? "1 encrypted secret is" : `${orphans} encrypted secrets are`} no longer used in any notes.
         </Banner>
       )}

@@ -50,7 +50,7 @@ describe('remapGatewayLinks', () => {
 });
 
 describe('export and import with a gateway', () => {
-  it('keeps the RDP entry, gateway and linked login together', () => {
+  it('keeps the RDP entry, gateway and linked login together', async () => {
     const src = open('src-full');
     // Named so the gateway sorts before its login in the export.
     const gw = src.createEntry({
@@ -63,10 +63,10 @@ describe('export and import with a gateway', () => {
     src.updateEntry(gw.id, { credential_id: cred.id });
     src.createEntry({ name: 'pc01', entry_type: 'rdp', host: 'pc01.corp.local', config: { gatewayId: gw.id, colorDepth: 24 } });
     const file = path.join(dir, 'full.conduit-export');
-    exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
+    await exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
 
     const dst = open('dst-full');
-    importIntoVault(dst, file, 'export-pass-1');
+    await importIntoVault(dst, file, 'export-pass-1');
     const entries = dst.listEntries();
     const newGw = entries.find((e) => e.name === 'A gateway')!;
     const newCred = entries.find((e) => e.name === 'Z login')!;
@@ -80,7 +80,7 @@ describe('export and import with a gateway', () => {
     dst.lock();
   });
 
-  it('keeps a gateway\'s login credential linked in its config', () => {
+  it('keeps a gateway\'s login credential linked in its config', async () => {
     const src = open('src-config-link');
     const cred = src.createEntry({ name: 'A login', entry_type: 'credential', username: 'gwuser', password: 'gw-pw' });
     const gw = src.createEntry({
@@ -91,10 +91,10 @@ describe('export and import with a gateway', () => {
     });
     src.createEntry({ name: 'pc01', entry_type: 'rdp', host: 'pc01', config: { gatewayId: gw.id } });
     const file = path.join(dir, 'config-link.conduit-export');
-    exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
+    await exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
 
     const dst = open('dst-config-link');
-    const result = importIntoVault(dst, file, 'export-pass-1');
+    const result = await importIntoVault(dst, file, 'export-pass-1');
     const entries = dst.listEntries();
     const newGw = entries.find((e) => e.name === 'B gateway')!;
     const newCred = entries.find((e) => e.name === 'A login')!;
@@ -105,7 +105,7 @@ describe('export and import with a gateway', () => {
     dst.lock();
   });
 
-  it('keeps the remapped gateway when another config ref is remapped too', () => {
+  it('keeps the remapped gateway when another config ref is remapped too', async () => {
     const src = open('src-compose');
     const gw = src.createEntry({
       name: 'GW',
@@ -123,10 +123,10 @@ describe('export and import with a gateway', () => {
       config: { gatewayId: gw.id, content: `uses {{secret:${secret.id}}}` },
     });
     const file = path.join(dir, 'compose.conduit-export');
-    exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
+    await exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
 
     const dst = open('dst-compose');
-    importIntoVault(dst, file, 'export-pass-1');
+    await importIntoVault(dst, file, 'export-pass-1');
     const entries = dst.listEntries();
     const newGw = entries.find((e) => e.name === 'GW')!;
     const newSecret = entries.find((e) => e.name === 'Secret')!;
@@ -138,7 +138,7 @@ describe('export and import with a gateway', () => {
     dst.lock();
   });
 
-  it('keeps a gateway\'s typed-in login', () => {
+  it('keeps a gateway\'s typed-in login', async () => {
     const src = open('src-typed');
     const gw = src.createEntry({
       name: 'GW',
@@ -151,10 +151,10 @@ describe('export and import with a gateway', () => {
     });
     src.createEntry({ name: 'pc', entry_type: 'rdp', host: 'pc', config: { gatewayId: gw.id } });
     const file = path.join(dir, 'typed.conduit-export');
-    exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
+    await exportVault(src, { scope: 'full', passphrase: 'export-pass-1', outputPath: file });
 
     const dst = open('dst-typed');
-    importIntoVault(dst, file, 'export-pass-1');
+    await importIntoVault(dst, file, 'export-pass-1');
     const newGw = dst.listEntries().find((e) => e.name === 'GW')!;
     const full = dst.getEntry(newGw.id);
     expect(full).toMatchObject({ username: 'gwuser', password: 'gw-pw', domain: 'CORP', credential_id: null });
@@ -162,7 +162,7 @@ describe('export and import with a gateway', () => {
     dst.lock();
   });
 
-  it('keeps a dangling gateway link when the gateway is outside the export, so connecting never skips it', () => {
+  it('keeps a dangling gateway link when the gateway is outside the export, so connecting never skips it', async () => {
     const src = open('src-folder');
     const gw = src.createEntry({
       name: 'GW',
@@ -173,10 +173,10 @@ describe('export and import with a gateway', () => {
     const folder = src.createFolder({ name: 'Client' });
     src.createEntry({ name: 'pc02', entry_type: 'rdp', host: 'pc02.corp.local', folder_id: folder.id, config: { gatewayId: gw.id } });
     const file = path.join(dir, 'folder.conduit-export');
-    exportVault(src, { scope: 'folder', folderIds: [folder.id], passphrase: 'export-pass-1', outputPath: file });
+    await exportVault(src, { scope: 'folder', folderIds: [folder.id], passphrase: 'export-pass-1', outputPath: file });
 
     const dst = open('dst-folder');
-    importIntoVault(dst, file, 'export-pass-1');
+    await importIntoVault(dst, file, 'export-pass-1');
     const rdp = dst.listEntries().find((e) => e.name === 'pc02')!;
     expect(rdp.config).toHaveProperty('gatewayId', gw.id);
     expect(dst.listEntries().some((e) => e.id === gw.id)).toBe(false);

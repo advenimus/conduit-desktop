@@ -1,7 +1,8 @@
 // Startup vault and automatic unlock, live (docs/AUTO_UNLOCK.md 8.2): the saved unlock survives a
-// relaunch, a lock keeps asking, the escape hatch and "Go to Vault Hub", a stale saved password, no
+// relaunch, a lock keeps asking, the escape hatch and "Skip", a stale saved password, no
 // automatic take-over, a missing file, a startup vault without automatic unlock, sign-out and an
-// account switch, the MCP hold, and a team startup vault. Each scenario has its own folder.
+// account switch, external agents right after an automatic unlock, a team startup vault, and
+// several vaults opening at start. Each scenario has its own folder.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,15 +14,18 @@ import { emitLockScreen } from '../lib/lifecycle-flows.mjs';
 import { changeMasterPassword } from '../lib/settings-flows.mjs';
 import { dialogSelector, toastLog, toastMark, waitForToast } from '../lib/ui-forms.mjs';
 import { createTeamVault, ensureIdentityKey } from '../lib/team.mjs';
+import { askAndAnswer } from '../lib/approval-flows.mjs';
+import { waitForUnlockOutcome } from '../lib/flows.mjs';
+import { autoUnlockOnInFront, vaultTypeInFront } from '../lib/ui.mjs';
 import {
   AFTER_LOCK_LINE,
   CHECKBOX_TEXT,
-  HOLD_MESSAGE,
   KEEP_TEXT,
   autoUnlockFiles,
   closeWindow,
   mainLogText,
   openVaultWithAutoUnlock,
+  lockedRowUnlock,
   recentRowMenu,
   showWindow,
   waitUnlocked,
@@ -88,13 +92,13 @@ async function relaunchAutomatic(ctx, d, opts) {
   const r = await relaunch(ctx, d, opts);
   const watched = await watchScreens(r.d, (screen, text) => screen === 'main' && !/Opening .*\.\.\./.test(text) && !text.includes('Loading...'));
   await waitUnlocked(r.d);
-  ctx.check(!watched.seen.includes('hub'), `${r.d.name}: no Vault Hub on the way (screens: ${watched.seen.join(' > ')})`);
+  ctx.check(!watched.seen.includes('hub'), `${r.d.name}: no no-vault screen on the way (screens: ${watched.seen.join(' > ')})`);
   await waitForToast(r.d, 'unlocked automatically');
   return { ...r, watched };
 }
 
 async function unlockDialogShown(ctx, d) {
-  await ctx.ui.waitForText(d, 'Unlock Vault', { timeoutMs: 60_000 });
+  await ctx.ui.waitForText(d, 'Unlock vault', { timeoutMs: 60_000 });
   await ctx.sleep(SETTLE_MS);
   ctx.check(!(await ctx.ui.invoke(d, 'vault_is_unlocked')), `${d.name}: still locked: the prompt asks for the password`);
 }
@@ -114,7 +118,7 @@ async function autoUnlockRelaunch(ctx) {
   const d2 = r.d;
   ctx.step(`relaunch: ${r.watched.seen.join(' > ')}`);
   await waitForToast(d2, 'Vault unlocked automatically');
-  ctx.check((await ctx.ui.invoke(d2, 'auto_unlock_status')).currentOn, 'Security state: this vault unlocks automatically (the sidebar icon source)');
+  ctx.check(await autoUnlockOnInFront(d2), 'Security state: this vault unlocks automatically (the sidebar icon source)');
   ctx.checkEqual(count(logSince(d2, r.logFrom), AUTO_SOURCE), 1, 'the main log has one auto_unlock unlock');
   ctx.check(logSince(d2, r.logFrom).includes(`personal vault unlocked { ${AUTO_SOURCE}`), 'the main log names source auto_unlock');
   ctx.check(!logSince(d2, r.logFrom).includes(PW), 'the main log never has the password');
@@ -130,7 +134,7 @@ async function lockAsksAgain(ctx) {
   let dev = r.d;
 
   await ctx.flows.lockVault(dev);
-  await ctx.ui.clickSelector(dev, `button[title="${vault}"]`);
+  await ctx.ui.clickSelector(dev, lockedRowUnlock(vault));
   await ctx.ui.waitForText(dev, AFTER_LOCK_LINE);
   ctx.check(!(await ctx.ui.bodyText(dev)).includes(CHECKBOX_TEXT), 'no checkbox: this vault already has a saved unlock');
   await ctx.shot(dev, 'after-lock-line');
@@ -143,14 +147,14 @@ async function lockAsksAgain(ctx) {
   ctx.checkEqual(count(logSince(dev, mark), AUTO_SOURCE), 0, 'no automatic attempt after a lock');
   ctx.step('Lock keeps asking, also across a close and show of the window');
 
-  await ctx.ui.clickSelector(dev, `button[title="${vault}"]`);
+  await ctx.ui.clickSelector(dev, lockedRowUnlock(vault));
   await ctx.ui.waitForText(dev, AFTER_LOCK_LINE);
   await ctx.ui.typeInto(dev, PASSWORD_INPUT, PW);
   await ctx.ui.clickSelector(dev, SUBMIT);
   ctx.checkEqual((await ctx.flows.waitForUnlockOutcome(dev)).outcome, 'unlocked', 'the typed unlock opened the vault');
   await dev.page.evaluate(async () => {
-    const { useSidebarStore } = await import('/src/stores/sidebarStore.ts');
-    useSidebarStore.getState().expand();
+    const { useShellStore } = await import('/src/stores/shellStore.ts');
+    useShellStore.getState().showVaults();
   });
   await ctx.ui.waitFor(() => ctx.ui.exists(dev, '[data-cv-auto-unlock-indicator]'), { timeoutMs: 10_000, label: 'sidebar indicator after a typed unlock' });
   ctx.step('a typed unlock after the lock brings the sidebar indicator back');
@@ -192,7 +196,7 @@ async function escapeHatch(ctx) {
   ctx.checkEqual(autoUnlockFiles(r.d).length, 1, 'the saved unlock is kept');
   ctx.checkEqual(count(logSince(r.d, r.logFrom), AUTO_SOURCE), 0, 'no automatic attempt');
   await ctx.shot(r.d, 'skipped');
-  ctx.check(!(await ctx.ui.bodyText(r.d)).includes('Unlock Vault'), `${path.basename(vault)} is not prompted either`);
+  ctx.check(!(await ctx.ui.bodyText(r.d)).includes('Unlock vault'), `${path.basename(vault)} is not prompted either`);
 }
 
 // ---------- S4 ----------
@@ -203,11 +207,11 @@ async function goToHub(ctx) {
   await ctx.quitDevice(d);
   proxy.stall();
   const d2 = await ctx.launchDevice(d.name, { env: proxy.env });
-  await ctx.ui.waitForText(d2, 'Go to Vault Hub', { timeoutMs: 60_000 });
+  await ctx.ui.waitForText(d2, 'Skip', { timeoutMs: 60_000 });
   const text = await ctx.ui.bodyText(d2);
   ctx.check(/Opening Vault\.\.\./.test(text), `the opening screen names the vault (${text.slice(0, 80)})`);
   await ctx.shot(d2, 'opening-screen');
-  await ctx.ui.clickText(d2, 'Go to Vault Hub', { exact: true, selector: 'button' });
+  await ctx.ui.clickText(d2, 'Skip', { exact: true, selector: 'button' });
   await ctx.flows.waitForScreen(d2, 'hub');
   await waitForToast(d2, 'Startup vault skipped');
   proxy.restore();
@@ -289,7 +293,7 @@ async function missingFile(ctx) {
   let r = await relaunch(ctx, d);
   await ctx.flows.waitForScreen(r.d, 'hub');
   const toast = await waitForToast(r.d, "Couldn't find Vault.conduit");
-  ctx.checkEqual(toast.actions, ['Open Vault File...', 'Stop Opening at Startup'], 'the missing-file toast offers both actions');
+  ctx.checkEqual(toast.actions, ['Open vault file...', 'Stop opening at startup'], 'the missing-file toast offers both actions');
   ctx.checkEqual(readDeviceSettings(r.d).startup_vault, before, 'the startup choice is kept');
   await ctx.quitDevice(r.d);
   fs.renameSync(away, vault);
@@ -308,7 +312,7 @@ async function startupWithoutAuto(ctx) {
   const mark = await toastMark(d);
   await recentRowMenu(d, vault, 'start');
   await waitForToast(d, 'Vault opens at startup', { after: mark });
-  ctx.checkEqual(readDeviceSettings(d).startup_vault?.path, vault, 'the hub menu set the startup vault');
+  ctx.checkEqual(readDeviceSettings(d).startup_vault?.path, vault, 'the vault row menu set the startup vault');
   await ctx.waitFor(async () => (await ctx.ui.bodyText(d)).includes('Startup'), { timeoutMs: 10_000, label: 'the Startup badge' });
   await ctx.shot(d, 'startup-badge');
   const r = await relaunch(ctx, d);
@@ -348,17 +352,15 @@ async function accountSwitchForgets(ctx) {
 
 async function mcpAfterAutoUnlock(ctx) {
   const { d } = await autoUnlockedVault(ctx, 'u11');
-  const r = await relaunchAutomatic(ctx, d);
+  // The app's own start for the external agent mode, with "Allow external agents" on.
+  const r = await relaunchAutomatic(ctx, d, { settings: { allow_external_agents: true, external_agent_mode: undefined } });
   const dev = r.d;
   const mcp = await ctx.connectMcp(dev);
-  const held = await mcp.callToolRaw('entry_list', {});
-  ctx.check(held.isError && held.text.includes(HOLD_MESSAGE), `before anyone uses Conduit, MCP gets the locked error (${held.text.slice(0, 160)})`);
-  await ctx.ui.pressKey(dev, 'Shift');
-  const open = await ctx.waitFor(async () => {
-    const res = await mcp.callToolRaw('entry_list', {});
-    return res.isError ? null : res;
-  }, { timeoutMs: 15_000, label: 'MCP works after a key press' });
-  ctx.check(!open.isError, 'after a key press in the window, entry_list succeeds');
+  const look = await mcp.callToolRaw('entry_list', {});
+  ctx.check(!look.isError, `before anyone uses Conduit, an external agent's entry_list runs at once (${look.text.slice(0, 160)})`);
+  const act = await askAndAnswer(dev, () => mcp.callToolRaw('local_shell_create', {}), 'Deny');
+  ctx.check(act.question !== null && act.result.isError, 'an Act call still asks under Ask for changes; Deny refuses it');
+  ctx.step('no startup hold: Look runs at once, Act asks');
   await ctx.flows.lockVault(dev);
   const locked = await mcp.callToolRaw('entry_list', {});
   ctx.check(locked.isError && /VAULT_LOCKED|locked/i.test(locked.text), `after Lock, MCP gets the locked error again (${locked.text.slice(0, 160)})`);
@@ -374,11 +376,62 @@ async function teamStartup(ctx) {
   const tv = await createTeamVault(d, team, `Startup team ${ctx.run.shortId}`);
   await ctx.ui.invoke(d, 'startup_vault_set', { kind: 'team', teamVaultId: tv.id });
   ctx.checkEqual(readDeviceSettings(d).startup_vault, { kind: 'team', teamVaultId: tv.id }, 'the team vault is the startup vault');
-  const r = await relaunch(ctx, d);
-  const watched = await watchScreens(r.d, async (screen) => screen === 'main' && (await ctx.ui.invoke(r.d, 'vault_get_type')) === 'team', { intervalMs: 50 });
-  ctx.check(watched.texts.some((t) => t.includes('Connecting to team vault...') && t.includes('Go to Vault Hub')), 'the opening screen had "Go to Vault Hub"');
-  ctx.check(!watched.seen.includes('hub'), `no Vault Hub on the way (${watched.seen.join(' > ')})`);
+  // The team open is held, so the opening screen stays up until the harness has seen it.
+  const r = await relaunch(ctx, d, { env: { CV_HOLD_IPC: 'team_vault_open' } });
+  await ctx.ui.waitForText(r.d, 'Skip', { timeoutMs: 60_000 });
+  ctx.check((await ctx.ui.bodyText(r.d)).includes('Connecting to team vault...'), 'the opening screen had "Skip"');
+  await ctx.ui.mainEval(r.d, () => globalThis.__cvReleaseIpc('team_vault_open'), undefined, { label: 'release the team open' });
+  const watched = await watchScreens(r.d, async (screen) => screen === 'main' && (await vaultTypeInFront(r.d)) === 'team', { intervalMs: 50 });
+  ctx.check(!watched.seen.includes('hub'), `no no-vault screen on the way (${watched.seen.join(' > ')})`);
   await ctx.shot(r.d, 'team-opened');
+}
+
+// ---------- S13 ----------
+
+async function openPersonalCount(ctx, d) {
+  const report = await ctx.ui.invoke(d, 'open_vaults_list');
+  return (report?.vaults ?? []).filter((v) => v.kind === 'personal' && v.lockReason === null).length;
+}
+
+async function severalVaultsAtStart(ctx) {
+  const user = await ctx.createUser('pro');
+  const d = await signedInDevice(ctx, user, 'u13a');
+  const [work, home, notes] = ['Work.conduit', 'Home.conduit', 'Notes.conduit'].map((f) => vaultIn(ctx, 'u13', f));
+  for (const v of [work, home, notes]) {
+    await ctx.flows.createVault(d, v, PW);
+    await ctx.flows.lockVault(d);
+  }
+  await openVaultWithAutoUnlock(d, work, PW);
+  await ctx.flows.lockVault(d);
+  await openVaultWithAutoUnlock(d, home, PW, { entries: 2 });
+  await ctx.flows.lockVault(d);
+  const mark = await toastMark(d);
+  await recentRowMenu(d, notes, 'start');
+  await waitForToast(d, 'Notes opens at startup', { after: mark });
+  const startup = readDeviceSettings(d).startup_vault;
+  ctx.checkEqual(Array.isArray(startup) ? startup.map((v) => v.path) : startup, [work, home, notes], 'settings.startup_vault lists the three vaults in order');
+  ctx.checkEqual(autoUnlockFiles(d).length, 2, 'two sealed entries: Work and Home, none for Notes');
+  ctx.checkEqual((await ctx.ui.invoke(d, 'auto_unlock_status')).savedPaths, [work, home], 'Work and Home each unlock automatically');
+
+  const r = await relaunch(ctx, d);
+  const d2 = r.d;
+  await ctx.waitFor(() => count(logSince(d2, r.logFrom), AUTO_SOURCE) >= 2, { timeoutMs: 90_000, label: 'two automatic unlocks' });
+  await ctx.ui.waitForText(d2, 'Unlock vault', { timeoutMs: 60_000 });
+  await ctx.ui.waitForText(d2, 'Notes.conduit', { timeoutMs: 10_000 });
+  ctx.checkEqual(count(logSince(d2, r.logFrom), AUTO_SOURCE), 2, 'each vault with a saved unlock opened by itself, once');
+  ctx.checkEqual(await openPersonalCount(ctx, d2), 2, 'Work and Home are open while Notes asks');
+  ctx.check(!(await ctx.ui.invoke(d2, 'vault_is_unlocked')), 'Notes, the vault in front, still asks for its own password');
+  const activeLeases = async () => (await ctx.leaseRows(user.email)).filter((row) => row.device_id === deviceUuid(d2) && row.status === 'active').length;
+  await ctx.waitFor(async () => (await activeLeases()) === 2, { timeoutMs: LEASE_MS, label: 'a lease each for the two vaults that opened' });
+  await ctx.shot(d2, 'notes-asks');
+
+  await ctx.ui.typeInto(d2, PASSWORD_INPUT, PW);
+  await ctx.ui.clickSelector(d2, SUBMIT);
+  const res = await waitForUnlockOutcome(d2);
+  ctx.checkEqual(res.outcome, 'unlocked', 'Notes opens with its own password');
+  await ctx.waitFor(async () => (await openPersonalCount(ctx, d2)) === 3, { timeoutMs: 30_000, label: 'three vaults open' });
+  ctx.check(!logSince(d2, r.logFrom).includes(PW), 'the main log never has the password');
+  await ctx.shot(d2, 'three-open');
 }
 
 export default {
@@ -388,14 +441,15 @@ export default {
     { id: 'auto-unlock-relaunch', title: 'Pro: turn it on from the unlock dialog; a relaunch opens the vault with no Hub, a lease and a toast', run: autoUnlockRelaunch },
     { id: 'lock-asks-again', title: 'After Lock or the screen lock the password is asked, even across a close and show; a close with no lock reopens by itself', run: lockAsksAgain },
     { id: 'escape-hatch', title: '--no-startup-vault shows the Hub once, with a toast, and changes nothing', run: escapeHatch },
-    { id: 'go-to-hub', title: 'A stalled automatic open: "Go to Vault Hub" leaves it locked with no lease', run: goToHub },
+    { id: 'go-to-hub', title: 'A stalled automatic open: "Skip" leaves it locked with no lease', run: goToHub },
     { id: 'stale-after-change-elsewhere', title: 'A saved password changed elsewhere is forgotten at once, tried once, and re-saved from the prompt', run: staleAfterChangeElsewhere },
     { id: 'free-open-elsewhere', title: 'Free, open on B: the take-over dialog, no automatic take-over; Cancel goes to the Hub', run: freeOpenElsewhere },
     { id: 'missing-file', title: 'A missing startup vault: the Hub with a toast; the file comes back and it opens again', run: missingFile },
     { id: 'startup-without-auto', title: 'Open at Startup from the Hub menu without a saved unlock: the prompt shows at start', run: startupWithoutAuto },
-    { id: 'sign-out-forgets', title: 'Sign Out forgets the saved unlock', run: signOutForgets },
+    { id: 'sign-out-forgets', title: 'Sign out forgets the saved unlock', run: signOutForgets },
     { id: 'account-switch-forgets', title: 'Another account signing in forgets the saved unlock', run: accountSwitchForgets },
-    { id: 'mcp-after-auto-unlock', title: 'After an automatic unlock MCP waits for a key press, and a Lock stops it again', run: mcpAfterAutoUnlock },
-    { id: 'team-startup', title: 'A team startup vault opens at start, from an opening screen with "Go to Vault Hub"', run: teamStartup },
+    { id: 'mcp-after-auto-unlock', title: 'After an automatic unlock an external agent works at once under its approval mode, and a Lock stops it', run: mcpAfterAutoUnlock },
+    { id: 'team-startup', title: 'A team startup vault opens at start, from an opening screen with "Skip"', run: teamStartup },
+    { id: 'several-vaults-at-start', title: 'Two vaults with a saved unlock open by themselves at start, each once; a third set to open at start asks for its own password', run: severalVaultsAtStart },
   ],
 };

@@ -73,6 +73,13 @@ public sealed class PipeMessage
     [JsonPropertyName("can_go_forward")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? CanGoForward { get; set; }
+
+    /// <summary>
+    /// The document a navigation finished on; on execute_script, the only document the script may run in.
+    /// </summary>
+    [JsonPropertyName("document")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Document { get; set; }
 }
 
 /// <summary>
@@ -101,12 +108,14 @@ public sealed class PipeProtocol : IDisposable
             pipeName = pipeName[@"\\.\pipe\".Length..];
         }
 
+        // CurrentUserOnly gives the pipe an access list of this user alone; the default one lets
+        // every account connect to read.
         _pipe = new NamedPipeServerStream(
             pipeName,
             PipeDirection.InOut,
             1,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous);
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
         var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         _reader = new StreamReader(_pipe, utf8NoBom);

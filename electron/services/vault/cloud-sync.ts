@@ -7,7 +7,8 @@
  */
 
 import { packVaultForCloud, decryptFromCloud } from './cloud-crypto.js';
-import { readBackupBytes, type SnapshotWriter } from './backup-snapshot.js';
+import { readBackupBytes, type BackupSource, type SnapshotWriter } from './backup-snapshot.js';
+import { inTurn } from '../in-turn.js';
 import { cloudBackupPlanAllows, CLOUD_BACKUP_PLAN_MESSAGE } from './cloud-backup-plan.js';
 import { snapshotFileName } from './cloud-backup-name.js';
 import { readCloudManifest, writeManifestEntry, type CloudManifest } from './cloud-manifest.js';
@@ -58,8 +59,33 @@ export interface CloudBackupEntry {
 
 export type { CloudManifest } from './cloud-manifest.js';
 
+export type CloudSyncNotify = (state: CloudSyncState) => void;
+
+interface CloudTurns {
+  /** Uploads read the vault and send it one at a time, so the newest copy is the one that stays, however slow the one before. */
+  readonly upload: ReturnType<typeof inTurn>;
+  /** What follows each upload (list, snapshot, pruning) keeps the uploads' order, and no upload waits for it. */
+  readonly follow: ReturnType<typeof inTurn>;
+}
+
+/** By user and vault: a vault that locks and opens again gets a new service, which still waits for an upload of the one before. */
+const turnsByVault = new Map<string, CloudTurns>();
+
+function turnsOf(userId: string, vaultId: string | null): CloudTurns {
+  const key = `${userId}/${vaultId ?? ''}`;
+  const turns = turnsByVault.get(key) ?? { upload: inTurn(), follow: inTurn() };
+  turnsByVault.set(key, turns);
+  return turns;
+}
+
+/** A vault's display name from its file: "/path/to/Work.conduit" is "Work". */
+function vaultNameOf(vaultPath: string | null): string {
+  return vaultPath?.split(/[\\/]/).pop()?.replace(/\.conduit$/, '') || 'Vault';
+}
+
 export class CloudSyncService {
   private authService: AuthService;
+  private readonly notify: CloudSyncNotify;
   private userId: string | null = null;
   private vaultId: string | null = null;
   private masterPasswordBuf: Buffer | null = null;
@@ -78,8 +104,10 @@ export class CloudSyncService {
     notice: null,
   };
 
-  constructor(authService: AuthService) {
+  /** `notify` tells the window about state changes (default: always the main window). */
+  constructor(authService: AuthService, notify?: CloudSyncNotify) {
     this.authService = authService;
+    this.notify = notify ?? sendToMainWindow;
   }
 
   /**
@@ -254,16 +282,23 @@ export class CloudSyncService {
   /**
    * Delete the cloud vault and all backup snapshots for the current vault.
    * Removes from per-vault path + legacy path, and updates the manifest.
+   * It keeps the vault it was called for, so the service may be turned off while it waits.
    */
   async deleteCloudVault(): Promise<void> {
-    if (!this.userId) throw new Error('No user ID for cloud vault deletion');
+    const { userId, vaultId } = this;
+    if (!userId) throw new Error('No user ID for cloud vault deletion');
+    // After an upload on its way and what follows it, which would otherwise put files back.
+    const turns = turnsOf(userId, vaultId);
+    await turns.upload(() => turns.follow(() => this.removeCloudVault(userId, vaultId)));
+  }
 
+  private async removeCloudVault(userId: string, vaultId: string | null): Promise<void> {
     const db = this.authService.getDb();
     const filesToDelete: string[] = [];
 
     // Delete per-vault files if we have a vaultId
-    if (this.vaultId) {
-      const prefix = `${this.userId}/${this.vaultId}`;
+    if (vaultId) {
+      const prefix = `${userId}/${vaultId}`;
       filesToDelete.push(`${prefix}/${VAULT_FILENAME}`);
 
       const { data: backups } = await db.storage
@@ -278,15 +313,15 @@ export class CloudSyncService {
     }
 
     // Also delete legacy path files
-    filesToDelete.push(`${this.userId}/${VAULT_FILENAME}`);
+    filesToDelete.push(`${userId}/${VAULT_FILENAME}`);
 
     const { data: legacyBackups } = await db.storage
       .from(BUCKET)
-      .list(`${this.userId}/${BACKUPS_FOLDER}`, { limit: 1000 });
+      .list(`${userId}/${BACKUPS_FOLDER}`, { limit: 1000 });
 
     if (legacyBackups?.length) {
       for (const file of legacyBackups) {
-        filesToDelete.push(`${this.userId}/${BACKUPS_FOLDER}/${file.name}`);
+        filesToDelete.push(`${userId}/${BACKUPS_FOLDER}/${file.name}`);
       }
     }
 
@@ -301,8 +336,8 @@ export class CloudSyncService {
     }
 
     // Remove this vault from the manifest
-    if (this.vaultId) {
-      await this.removeFromManifest(this.userId, this.vaultId);
+    if (vaultId) {
+      await this.removeFromManifest(userId, vaultId);
     }
   }
 
@@ -340,7 +375,7 @@ export class CloudSyncService {
         created_at: f.created_at ?? f.updated_at ?? '',
         size: f.metadata?.size ?? 0,
         vaultId: vid ?? 'legacy',
-        vaultName: this.getCurrentVaultName(),
+        vaultName: vaultNameOf(this.vaultPath),
       }));
   }
 
@@ -350,8 +385,8 @@ export class CloudSyncService {
    * Reads the manifest (if present) to discover per-vault backup folders.
    * Falls back to the single-vault legacy layout when no manifest exists.
    */
-  async listAllVaultBackups(): Promise<CloudBackupEntry[]> {
-    const uid = this.userId;
+  async listAllVaultBackups(userId?: string): Promise<CloudBackupEntry[]> {
+    const uid = userId ?? this.userId;
     if (!uid) return [];
 
     const db = this.authService.getDb();
@@ -444,7 +479,7 @@ export class CloudSyncService {
         created_at: f.created_at ?? f.updated_at ?? '',
         size: f.metadata?.size ?? 0,
         vaultId: 'legacy',
-        vaultName: this.getCurrentVaultName(),
+        vaultName: vaultNameOf(this.vaultPath),
       }));
   }
 
@@ -492,16 +527,6 @@ export class CloudSyncService {
   }
 
   // ── Private helpers ──────────────────────────────────────
-
-  /**
-   * Derive a display name for the currently configured vault from its file path.
-   * e.g. "/path/to/Work.conduit" → "Work", "/path/to/default.conduit" → "default"
-   */
-  private getCurrentVaultName(): string {
-    if (!this.vaultPath) return 'Vault';
-    const filename = this.vaultPath.split('/').pop() ?? this.vaultPath.split('\\').pop() ?? 'Vault';
-    return filename.replace(/\.conduit$/, '') || 'Vault';
-  }
 
   private readManifest(userId: string): Promise<CloudManifest | null> {
     return readCloudManifest(this.authService.getDb(), BUCKET, userId);
@@ -589,8 +614,8 @@ export class CloudSyncService {
   }
 
   /** Manifest, then the count prune and the snapshot; the age prune runs even when the snapshot fails. */
-  private async afterUpload(userId: string, vaultId: string, lastSyncedAt: string, blob: Buffer): Promise<void> {
-    await this.updateManifest(userId, vaultId, this.getCurrentVaultName(), lastSyncedAt, blob.length);
+  private async afterUpload(userId: string, vaultId: string, vaultName: string, lastSyncedAt: string, blob: Buffer): Promise<void> {
+    await this.updateManifest(userId, vaultId, vaultName, lastSyncedAt, blob.length);
     try {
       await this.pruneBackupsByCount();
       await this.uploadVersionedSnapshot(userId, vaultId, blob);
@@ -684,7 +709,12 @@ export class CloudSyncService {
   }
 
   private async doUpload(): Promise<void> {
-    // Snapshot values at call time to avoid races with disable()
+    if (!this.userId) return;
+    await turnsOf(this.userId, this.vaultId).upload(() => this.uploadVault());
+  }
+
+  private async uploadVault(): Promise<void> {
+    // Snapshot values when its turn comes to avoid races with disable()
     const userId = this.userId;
     const vaultId = this.vaultId;
     const masterPasswordBuf = this.masterPasswordBuf;
@@ -703,15 +733,10 @@ export class CloudSyncService {
         this.stopForPlan();
         return;
       }
+      if (this.passwordReplaced(masterPasswordBuf)) return;
       this.updateState({ status: 'syncing', error: null });
-      const fileBuffer = await readBackupBytes({ vaultPath, snapshot });
-      // A lock or password change during the waits above zeroed this buffer.
-      if (this.masterPasswordBuf !== masterPasswordBuf) {
-        console.warn('[cloud-sync] Upload skipped: the vault locked or its password changed');
-        return;
-      }
-      // 0x01, or 0x02 (deflated) when a 0x01 blob would not fit the bucket
-      const blob = packVaultForCloud(fileBuffer, masterPasswordBuf.toString('utf-8'));
+      const blob = await this.packVault({ vaultPath, snapshot }, masterPasswordBuf);
+      if (blob === null) return;
 
       // Upload to cloud storage at per-vault path: {userId}/{vaultId}/vault.enc
       const db = this.authService.getDb();
@@ -737,7 +762,9 @@ export class CloudSyncService {
       this.updateState({ status: 'synced', lastSyncedAt: now, error: null, notice: keepFull });
       console.log('[cloud-sync] Upload complete at', now, `(vault: ${vaultId})`);
 
-      this.afterUpload(userId, vaultId, now, blob).catch((err) => console.warn('[cloud-sync] Manifest/snapshot/prune failed:', err));
+      turnsOf(userId, vaultId)
+        .follow(() => this.afterUpload(userId, vaultId, vaultNameOf(vaultPath), now, blob))
+        .catch((err) => console.warn('[cloud-sync] Manifest/snapshot/prune failed:', err));
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Upload failed';
       console.error('[cloud-sync] Upload error:', msg);
@@ -758,16 +785,31 @@ export class CloudSyncService {
     }
   }
 
+  /** The vault as its cloud copy; null when the vault locked, or its password changed, meanwhile. */
+  private async packVault(source: BackupSource, masterPasswordBuf: Buffer): Promise<Buffer | null> {
+    const fileBuffer = await readBackupBytes(source);
+    // A lock or password change during the wait zeroed this buffer.
+    if (this.passwordReplaced(masterPasswordBuf)) return null;
+    // 0x01, or 0x02 (deflated) when a 0x01 blob would not fit the bucket
+    const blob = await packVaultForCloud(fileBuffer, masterPasswordBuf.toString('utf-8'));
+    return this.passwordReplaced(masterPasswordBuf) ? null : blob;
+  }
+
+  /** Whether the vault locked, or its password changed, since an upload took `masterPasswordBuf`; an open vault is then uploaded again. */
+  private passwordReplaced(masterPasswordBuf: Buffer): boolean {
+    if (this.masterPasswordBuf === masterPasswordBuf) return false;
+    console.warn('[cloud-sync] Upload skipped: the vault locked or its password changed');
+    this.pendingMutation = true;
+    return true;
+  }
+
   private updateState(partial: Partial<CloudSyncState>): void {
     this.state = { ...this.state, ...partial };
     this.notifyRenderer();
   }
 
   private notifyRenderer(): void {
-    const win = AppState.getInstance().getMainWindow();
-    if (win) {
-      win.webContents.send('cloud-sync:state-changed', this.state);
-    }
+    this.notify(this.state);
   }
 
   private clearDebounce(): void {
@@ -776,4 +818,10 @@ export class CloudSyncService {
       this.debounceTimer = null;
     }
   }
+}
+
+export const CLOUD_SYNC_STATE_EVENT = 'cloud-sync:state-changed';
+
+function sendToMainWindow(state: CloudSyncState): void {
+  AppState.getInstance().getMainWindow()?.webContents.send(CLOUD_SYNC_STATE_EVENT, state);
 }

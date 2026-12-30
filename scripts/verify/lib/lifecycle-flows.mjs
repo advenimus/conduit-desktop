@@ -3,21 +3,21 @@
 // (system idle time and the OS screen lock) driven from the device's main process.
 
 import { bodyText, clickSelector, invoke, mainEval, typeInto, waitFor, waitForText } from './ui.mjs';
-import { clickMenuItem, toastLog, toastMark } from './ui-forms.mjs';
+import { toastLog, toastMark, vaultRowMenu } from './ui-forms.mjs';
 import { waitForUnlockOutcome } from './flows.mjs';
 
-const RENAME_DIALOG_TEXT = 'Change the display name of this vault';
+const RENAME_DIALOG_TEXT = 'Rename vault';
 const RENAME_INPUT = 'input[placeholder="Enter new vault name"]';
 const PASSWORD_INPUT = 'input[placeholder="Enter master password"]';
 const SUBMIT = '[data-dialog-content] form button[type=submit]';
 
 /**
- * Vault menu > Rename Vault..., types `newName` and submits. Resolves with the toast
+ * The vault row menu > Rename..., types `newName` and submits. Resolves with the toast
  * ('Vault renamed to "<name>"'); throws with the dialog's error text when the rename fails.
  */
-export async function renameVaultFromMenu(device, newName, { timeoutMs = 30_000 } = {}) {
+export async function renameVaultFromMenu(device, newName, { timeoutMs = 30_000, vaultName = null } = {}) {
   const mark = await toastMark(device);
-  await clickMenuItem(device, 'Rename Vault...');
+  await vaultRowMenu(device, 'rename', { vaultName });
   await waitForText(device, RENAME_DIALOG_TEXT, { timeoutMs: 15_000 });
   await typeInto(device, RENAME_INPUT, newName);
   await clickSelector(device, SUBMIT);
@@ -33,7 +33,7 @@ export async function renameVaultFromMenu(device, newName, { timeoutMs = 30_000 
 
 /** Types `password` into the unlock dialog the app opened itself (for example after [Open it]). */
 export async function unlockShownDialog(device, password) {
-  await waitForText(device, 'Unlock Vault', { timeoutMs: 20_000 });
+  await waitForText(device, 'Unlock vault', { timeoutMs: 20_000 });
   await typeInto(device, PASSWORD_INPUT, password);
   await clickSelector(device, SUBMIT);
   return waitForUnlockOutcome(device);
@@ -56,26 +56,22 @@ export function waitRecentlyDeleted(device, pred, { timeoutMs = 30_000, label = 
 }
 
 /**
- * Replaces powerMonitor.getSystemIdleTime in the device's main process with a fixed `seconds`.
- * The idle auto-lock (ipc/vault-idle.js) and the session host both read it; calls are counted
- * per caller from the stack. Returns the idle-lock checks that read it so far.
+ * Sets the system idle time the device's main process reads (powerMonitor.getSystemIdleTime, fixed
+ * at 0 from launch by lib/fixed-idle.mjs) to `seconds`. Returns the idle-lock checks that read it
+ * so far, so a wait for a check of the new value waits for idleChecks to pass that count.
  */
 export function stubSystemIdle(device, seconds) {
-  return mainEval(device, ({ powerMonitor }, s) => {
-    const probe = (globalThis.__cvIdle ??= { seconds: 0, idleLock: 0, other: 0 });
+  return mainEval(device, (_electron, s) => {
+    const probe = globalThis.__cvIdle;
+    if (!probe) throw new Error('the launcher did not fix the system idle time');
     probe.seconds = s;
-    powerMonitor.getSystemIdleTime = () => {
-      if (/[\\/]vault-idle\.js:/.test(new Error().stack ?? '')) probe.idleLock += 1;
-      else probe.other += 1;
-      return probe.seconds;
-    };
     return probe.idleLock;
   }, seconds, { label: 'stub system idle time' });
 }
 
-/** Idle auto-lock checks that read the stubbed idle time (0 before stubSystemIdle). */
+/** Idle auto-lock checks that read the fixed idle time since launch. */
 export function idleChecks(device) {
-  return mainEval(device, () => globalThis.__cvIdle?.idleLock ?? 0, undefined, { label: 'read idle checks' });
+  return mainEval(device, () => globalThis.__cvIdle.idleLock, undefined, { label: 'read idle checks' });
 }
 
 /** The OS screen lock as powerMonitor reports it. */

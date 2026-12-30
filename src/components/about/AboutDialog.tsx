@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAppIcon } from "../../hooks/useAppIcon";
 import { invoke } from "../../lib/electron";
-import { Button, Dialog, IconButton } from "../ui";
+import { Button, Dialog, IconButton } from "@conduit/design-system";
 import BetaPill from "../common/BetaPill";
 
 interface AboutDialogProps {
@@ -20,23 +20,21 @@ export default function AboutDialog({ onClose }: AboutDialogProps) {
 
   return (
     <Dialog open title="About Conduit" onClose={onClose} closeOnScrim width={384} layout="custom">
-      <div className="flex items-center justify-end px-4 pt-3">
+      <div className="flex items-center justify-end px-3 pt-4">
         <IconButton icon="close" label="Close" onClick={onClose} />
       </div>
 
-      <div className="flex flex-col items-center gap-4 px-6 pb-6">
-        <img src={appIcon} alt="Conduit" className="h-20 w-20 rounded-lg" />
-        <div className="text-center">
-          <h1 className="text-display text-ink">Conduit</h1>
-          {version && (
-            <p className="mt-1 flex items-center justify-center gap-2 text-body text-ink-muted">
-              Version {version}
-              <BetaPill version={version} />
-            </p>
-          )}
-        </div>
-        <p className="text-center text-body text-ink-muted">AI-Powered Remote Connection Manager</p>
-        <Button variant="link" size="lg" onClick={() => invoke("auth_open_website")}>
+      <div className="flex flex-col items-center px-6 pb-8 text-center">
+        <img src={appIcon} alt="" className="size-12" />
+        <h1 className="mt-4 text-title font-semibold text-ink">Conduit</h1>
+        {version && (
+          <p className="mt-1 flex items-center justify-center gap-2 text-meta text-ink-muted">
+            Version {version}
+            <BetaPill version={version} />
+          </p>
+        )}
+        <p className="mt-4 text-body text-ink-secondary">Chat with your AI agent. You stay in charge.</p>
+        <Button variant="link" className="mt-4" onClick={() => invoke("auth_open_website")}>
           conduitdesktop.com
         </Button>
       </div>

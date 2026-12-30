@@ -1,8 +1,8 @@
 import { useState, useRef, useCallback, useId } from "react";
-import { IconButton, TabPanel, Tabs, type TabItem } from "../ui";
+import { TabPanel, Tabs, Textarea, type TabItem } from "@conduit/design-system";
 import MarkdownRenderer from "./MarkdownRenderer";
-import { toolbarActions, type ToolbarAction } from "./markdownToolbar";
-import AddSecretPopover from "./AddSecretPopover";
+import type { ToolbarAction } from "./markdownToolbar";
+import FormattingBar from "./FormattingBar";
 import { formatSecretRef } from "../../lib/kb";
 
 type EditorTab = "write" | "preview";
@@ -61,37 +61,32 @@ export default function MarkdownEditor({ value, onChange, placeholder = "Write m
   );
 
   return (
-    <div className="overflow-hidden rounded border border-input-border bg-input">
-      <Tabs idBase={idBase} items={TABS} value={tab} onChange={setTab} className="border-b border-divider" />
+    <div className="overflow-hidden rounded-md border border-edge bg-input has-[textarea:focus]:border-focus forced-colors:has-[textarea:focus]:outline-2">
+      <div className="border-b border-hairline">
+        <Tabs idBase={idBase} items={TABS} value={tab} onChange={setTab} />
+      </div>
 
       <TabPanel idBase={idBase} value={tab}>
         {tab === "write" ? (
           <>
-            <div className="flex flex-wrap items-center gap-0.5 border-b border-divider px-2 py-1">
-              {toolbarActions.map((action, i) =>
-                "separator" in action ? (
-                  <div key={i} className="mx-1 h-4 w-px bg-divider" />
-                ) : (
-                  <IconButton key={i} size="sm" icon={action.icon} label={action.title} onClick={() => handleToolbar(action)} />
-                )
-              )}
-              {ownerId && <AddSecretPopover ownerId={ownerId} onInsert={insertRef} />}
-            </div>
-            <textarea
+            <FormattingBar onAction={handleToolbar} ownerId={ownerId} onInsertRef={insertRef} className="flex h-part-title items-center border-b border-hairline px-2" />
+            <Textarea
               ref={textareaRef}
+              bare
+              resizable
+              mono
               value={value}
               onChange={(e) => onChange(e.target.value)}
               placeholder={placeholder}
               rows={minRows}
-              className="block w-full resize-y bg-transparent px-3 py-2 font-mono text-body text-(--c-input-fg) placeholder:text-(--c-input-placeholder)"
             />
           </>
         ) : (
-          <div className="min-h-[8rem] overflow-y-auto px-3 py-2">
+          <div className="min-h-32 overflow-y-auto px-3 py-2.5">
             {value.trim() ? (
               <MarkdownRenderer content={value} />
             ) : (
-              <p className="text-body italic text-ink-faint">Nothing to preview</p>
+              <p className="text-body text-ink-muted">Nothing to preview</p>
             )}
           </div>
         )}

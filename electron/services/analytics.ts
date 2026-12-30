@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { app } from 'electron';
 import { getDataDir } from './env-config.js';
+import { overwriteFileAtomic } from './sync/paths.js';
 import { readSettings } from '../ipc/settings.js';
 
 const POSTHOG_HOST = process.env.POSTHOG_HOST ?? 'https://us.i.posthog.com';
@@ -40,7 +41,7 @@ function getAnonymousId(): string {
     if (!anonymousId) {
       anonymousId = crypto.randomUUID();
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, anonymousId, 'utf-8');
+      overwriteFileAtomic(filePath, anonymousId);
     }
   } catch {
     // Fall back to in-memory UUID if filesystem access fails

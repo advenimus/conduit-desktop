@@ -1,7 +1,12 @@
 import {
-  AlertTriangleIcon, BanIcon, CheckIcon, CopyIcon, FileImportIcon, FileTextIcon, FolderIcon, GlobeWwwIcon, KeyIcon, ServerAltIcon, ServerIcon, TerminalIcon
-} from "../../lib/icons";
-import { Button, Callout, cx } from "../ui";
+  AlertTriangleIcon, BanIcon, CheckIcon, CopyIcon, FolderIcon
+} from "@conduit/design-system/icons";
+import { Button, Callout, Card, FIELD_LABEL_CLASS, InlineCode, ListRow, PickerField, TrayCard, cx, isNumeric } from "@conduit/design-system";
+import type { EntryType } from "../../types/entry";
+import EntryTypeChip from "../entries/EntryTypeChip";
+import { entryTypeName } from "../entries/EntryTypeStep";
+import { entryAddress } from "../entries/entryAddress";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 export interface ImportPreviewEntry {
   rdmId: string;
@@ -39,32 +44,32 @@ export function SelectStep({
   onPickFile,
   loading,
   error,
+  disabled = false,
 }: {
   filePath: string | null;
   onPickFile: () => void;
   loading: boolean;
   error: string | null;
+  disabled?: boolean;
 }) {
+  const fileName = filePath?.split(/[/\\]/).pop();
   return (
     <div className="space-y-4">
-      <p className="text-ink-muted">
-        Select a <code className="rounded bg-code px-1 py-0.5 text-label">.rdm</code> export file
-        from Devolutions Remote Desktop Manager. Credentials will be decrypted automatically.
+      <p>
+        Choose an <InlineCode>.rdm</InlineCode> export file from Devolutions Remote Desktop Manager.
       </p>
 
       <div>
-        <label className="mb-1.5 block text-label font-semibold text-ink-secondary">Export File</label>
-        <button
-          type="button"
-          onClick={onPickFile}
-          disabled={loading}
-          className="flex h-control w-full items-center gap-2 rounded border border-input-border bg-input px-1.5 text-left text-body hover:bg-hover disabled:opacity-40"
-        >
-          <FileImportIcon size={16} className="shrink-0 text-ink-muted" />
-          <span className={filePath ? "text-ink" : "text-ink-muted"}>
-            {loading ? "Parsing..." : filePath ? filePath.split(/[/\\]/).pop() : "Choose file..."}
-          </span>
-        </button>
+        <p className={cx("mb-1", FIELD_LABEL_CLASS)}>Export file</p>
+        <PickerField opens="files" onClick={onPickFile} disabled={loading || disabled} placeholder="Choose file...">
+          {loading ? (
+            "Parsing..."
+          ) : fileName ? (
+            <span className="block truncate" onPointerEnter={titleWhenCut}>
+              {fileName}
+            </span>
+          ) : null}
+        </PickerField>
       </div>
 
       {error && <Callout tone="danger">{error}</Callout>}
@@ -72,8 +77,29 @@ export function SelectStep({
   );
 }
 
-export function PreviewStep({
-  groupedEntries,
+/** Between the dialog's title and the list that scrolls under it. */
+const LIST_HEAD = "shrink-0 space-y-4 px-4 pt-2 pb-4 text-body text-ink-secondary";
+
+/** The chip of an entry that is not in the vault yet: its type's drawing and color. */
+function ImportChip({ type }: { type: string }) {
+  return <EntryTypeChip entry={{ entry_type: type as EntryType, credential_type: null, icon: null, color: null }} />;
+}
+
+function Name({ children }: { children: string }) {
+  return (
+    <span className="block truncate" onPointerEnter={titleWhenCut}>
+      {children}
+    </span>
+  );
+}
+
+/** A web entry shows only its host, as everywhere else in the app: its address can hold a login. */
+function hostOf({ conduitType, host, username }: ImportPreviewEntry): string | null {
+  return conduitType === "web" ? entryAddress({ entry_type: "web", host, username }) : host;
+}
+
+/** How many of the found entries can be imported, and what becomes of the rest. It stays over the list while that scrolls. */
+export function PreviewSummary({
   readyCount,
   decryptFailedCount,
   unsupportedCount,
@@ -83,7 +109,6 @@ export function PreviewStep({
   onDuplicateStrategy,
   error,
 }: {
-  groupedEntries: Map<string, ImportPreviewEntry[]>;
   readyCount: number;
   decryptFailedCount: number;
   unsupportedCount: number;
@@ -94,34 +119,34 @@ export function PreviewStep({
   error: string | null;
 }) {
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-3">
-        <span className="flex items-center gap-1 text-success">
+    <div className={LIST_HEAD}>
+      <div className="flex flex-wrap gap-x-4 gap-y-2 tabular-nums">
+        <span className="flex items-center gap-1.5 text-success">
           <CheckIcon size={16} />
           {readyCount} ready
         </span>
         {decryptFailedCount > 0 && (
-          <span className="flex items-center gap-1 text-warning">
+          <span className="flex items-center gap-1.5 text-warning">
             <AlertTriangleIcon size={16} />
             {decryptFailedCount} credential{decryptFailedCount !== 1 ? "s" : ""} could not be decrypted
           </span>
         )}
         {duplicateCount > 0 && (
-          <span className="flex items-center gap-1 text-warning">
+          <span className="flex items-center gap-1.5 text-warning">
             <CopyIcon size={16} />
             {duplicateCount} duplicate{duplicateCount !== 1 ? "s" : ""}
           </span>
         )}
         {unsupportedCount > 0 && (
-          <span className="flex items-center gap-1 text-ink-muted">
+          <span className="flex items-center gap-1.5 text-ink-muted">
             <BanIcon size={16} />
             {unsupportedCount} unsupported
           </span>
         )}
         {tierLimitCount > 0 && (
-          <span className="flex items-center gap-1 text-danger">
+          <span className="flex items-center gap-1.5 text-danger">
             <BanIcon size={16} />
-            {tierLimitCount} tier limit
+            {tierLimitCount} over your plan's limit
           </span>
         )}
       </div>
@@ -134,10 +159,10 @@ export function PreviewStep({
           actions={
             <>
               <Button size="sm" variant="primary" onClick={() => onDuplicateStrategy("overwrite")}>
-                Overwrite All
+                Overwrite all
               </Button>
               <Button size="sm" onClick={() => onDuplicateStrategy("skip")}>
-                Skip All
+                Skip all
               </Button>
             </>
           }
@@ -146,35 +171,49 @@ export function PreviewStep({
         </Callout>
       )}
 
-      <div className="max-h-[40vh] space-y-3 overflow-y-auto">
-        {Array.from(groupedEntries.entries()).map(([folder, entries]) => (
-          <div key={folder}>
-            <div className="mb-1 flex items-center gap-1.5 font-medium text-ink-muted">
-              <FolderIcon size={16} />
-              {folder || "Root"}
-            </div>
-            <div className="ml-4 space-y-0.5">
-              {entries.map((entry) => (
-                <PreviewEntryRow key={entry.rdmId} entry={entry} />
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
 
-function PreviewEntryRow({ entry }: { entry: ImportPreviewEntry }) {
-  const TypeIcon = getTypeIcon(entry.conduitType);
+/** What the file holds, a card for each folder. */
+export function PreviewList({ groupedEntries }: { groupedEntries: Map<string, ImportPreviewEntry[]> }) {
+  return Array.from(groupedEntries.entries()).map(([folder, entries]) => (
+    <TrayCard
+      key={folder}
+      leading={<FolderIcon size={16} className="text-ink-muted" />}
+      title={
+        <span className="block truncate" onPointerEnter={titleWhenCut}>
+          {folder || "Top level"}
+        </span>
+      }
+      meta={entries.length}
+    >
+      {entries.map((entry) => (
+        <PreviewEntryRow key={entry.rdmId} entry={entry} />
+      ))}
+    </TrayCard>
+  ));
+}
 
+function PreviewEntryRow({ entry }: { entry: ImportPreviewEntry }) {
+  const host = hostOf(entry);
   return (
-    <div className="flex h-row items-center gap-2 rounded px-2 hover:bg-hover">
-      <TypeIcon size={16} className="shrink-0 text-ink-muted" />
-      <span className="flex-1 truncate">{entry.name}</span>
-      {entry.host && <span className="max-w-[140px] truncate text-label text-ink-muted">{entry.host}</span>}
-      <StatusBadge status={entry.status} />
-    </div>
+    <ListRow
+      size="lg"
+      leading={<ImportChip type={entry.conduitType} />}
+      meta={
+        <>
+          {host && (
+            <span className={cx("max-w-48 truncate", !isNumeric(host) && "normal-nums")} onPointerEnter={titleWhenCut}>
+              {host}
+            </span>
+          )}
+          <StatusBadge status={entry.status} />
+        </>
+      }
+    >
+      <Name>{entry.name}</Name>
+    </ListRow>
   );
 }
 
@@ -182,66 +221,79 @@ function StatusBadge({ status }: { status: ImportPreviewEntry["status"] }) {
   switch (status) {
     case "ready":
       return (
-        <span className="flex items-center gap-0.5 text-success">
-          <CheckIcon size={12} />
+        <span className="flex text-success">
+          <CheckIcon size={16} />
         </span>
       );
     case "duplicate":
       return (
-        <span className="flex items-center gap-0.5 text-warning" title="Duplicate entry">
-          <CopyIcon size={12} />
+        <span className="flex text-warning" title="Duplicate entry">
+          <CopyIcon size={16} />
         </span>
       );
     case "decrypt-failed":
       return (
-        <span className="flex items-center gap-0.5 text-warning" title="Password decryption failed">
-          <AlertTriangleIcon size={12} />
+        <span className="flex text-warning" title="Password decryption failed">
+          <AlertTriangleIcon size={16} />
         </span>
       );
     case "unsupported":
       return (
-        <span className="flex items-center gap-0.5 text-ink-muted" title="Unsupported type">
-          <BanIcon size={12} />
+        <span className="flex text-ink-muted" title="Unsupported type">
+          <BanIcon size={16} />
         </span>
       );
     case "tier-limit":
       return (
-        <span className="flex items-center gap-0.5 text-danger" title="Tier limit">
-          <BanIcon size={12} />
+        <span className="flex text-danger" title="Over your plan's limit">
+          <BanIcon size={16} />
         </span>
       );
   }
 }
 
-const RESULT_TILES = [
-  { key: "imported", label: "Imported", tile: "bg-success-bg", number: "text-success" },
-  { key: "skipped", label: "Skipped", tile: "bg-warning-bg", number: "text-warning" },
-  { key: "errors", label: "Errors", tile: "bg-danger-bg", number: "text-danger" },
-] as const;
-
-export function ResultsStep({ result }: { result: ImportResult }) {
+export function ResultsSummary({ result }: { result: ImportResult }) {
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-3 text-center">
-        {RESULT_TILES.map((t) => (
-          <div key={t.key} className={cx("rounded p-3", t.tile)}>
-            <div className={cx("text-display", t.number)}>{result[t.key]}</div>
-            <div className="text-label text-ink-muted">{t.label}</div>
-          </div>
-        ))}
-      </div>
+    <p data-cv-import-counts="" className={cx(LIST_HEAD, "text-body font-medium tabular-nums text-ink")}>
+      {result.imported} imported, {result.skipped} skipped, {result.errors} {result.errors === 1 ? "error" : "errors"}
+    </p>
+  );
+}
 
-      <div className="max-h-[35vh] space-y-0.5 overflow-y-auto">
+export function ResultsList({ result }: { result: ImportResult }) {
+  return (
+    <Card inset="none">
+      <div className="py-1">
         {result.entries.map((entry, i) => (
-          <div key={i} className={cx("flex items-center gap-2 rounded px-2 py-1.5", entry.status === "error" && "bg-danger-bg")}>
-            <ResultIcon status={entry.status} />
-            <span className="w-16 shrink-0 text-label text-ink-muted">{entry.conduitType}</span>
-            <span className="flex-1 truncate">{entry.name}</span>
-            <span className="max-w-[200px] truncate text-label text-ink-muted">{entry.message}</span>
-          </div>
+          <ResultRow key={i} entry={entry} />
         ))}
       </div>
-    </div>
+    </Card>
+  );
+}
+
+const typeName = (type: string): string => entryTypeName(type as EntryType) ?? type;
+
+/** What happened is a sentence when an entry was skipped or failed, so it has a line of its own in every row. */
+function ResultRow({ entry }: { entry: ImportEntryResult }) {
+  return (
+    <ListRow
+      wideInset
+      leading={<ImportChip type={entry.conduitType} />}
+      description={
+        <span className="block truncate" onPointerEnter={titleWhenCut}>
+          {entry.message}
+        </span>
+      }
+      meta={
+        <>
+          <span>{typeName(entry.conduitType)}</span>
+          <ResultIcon status={entry.status} />
+        </>
+      }
+    >
+      <Name>{entry.name}</Name>
+    </ListRow>
   );
 }
 
@@ -250,24 +302,11 @@ function ResultIcon({ status }: { status: ImportEntryResult["status"] }) {
     case "imported":
       return <CheckIcon size={16} className="shrink-0 text-success" />;
     case "overwritten":
-      return <CopyIcon size={16} className="shrink-0 text-info" />;
+      return <CopyIcon size={16} className="shrink-0 text-ink-muted" />;
     case "skipped":
       return <BanIcon size={16} className="shrink-0 text-warning" />;
     case "error":
       return <AlertTriangleIcon size={16} className="shrink-0 text-danger" />;
-  }
-}
-
-function getTypeIcon(type: string) {
-  switch (type) {
-    case "ssh": return TerminalIcon;
-    case "rdp": return ServerIcon;
-    case "vnc": return ServerAltIcon;
-    case "web": return GlobeWwwIcon;
-    case "credential": return KeyIcon;
-    case "document": return FileTextIcon;
-    case "folder": return FolderIcon;
-    default: return ServerIcon;
   }
 }
 

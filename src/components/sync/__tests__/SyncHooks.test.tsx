@@ -7,12 +7,11 @@ import OtherCopiesPanel from "../OtherCopiesPanel";
 import MassChangeNotice from "../MassChangeNotice";
 import SyncDevicesList from "../SyncDevicesList";
 import SyncNoticeList from "../SyncNoticeList";
-import IdleLockSetting from "../IdleLockSetting";
 import EpochPromptDialog from "../EpochPromptDialog";
 import TakeoverDialog from "../TakeoverDialog";
 import CandidateMergeDialog from "../CandidateMergeDialog";
 import { InlineError } from "../PasswordFields";
-import { PendingBadge } from "../PendingVaultsWarning";
+import PendingVaultsWarning, { PendingBadge } from "../PendingVaultsWarning";
 import { useSyncStore } from "../../../stores/syncStore";
 import type { ConflictVersion, FieldConflict, SyncStateResponse } from "../../../types/sync";
 
@@ -102,7 +101,7 @@ describe("Recently deleted rows (B18, B35)", () => {
     await act(async () => finish([{ row: { tbl: 1, rowId: "a" }, title: "db-prod", entryType: "ssh", diedMs: Date.now() - 120_000, deviceName: "MacBook", redacted: false }]));
     const row = document.querySelector("[data-cv-deleted-list] label") as HTMLElement;
     expect(row.querySelector("[data-cv-row-title]")).toHaveTextContent("db-prod");
-    expect(row.querySelector("[data-cv-row-detail]")?.textContent).toMatch(/^Deleted .* on MacBook · ssh$/);
+    expect(row.querySelector("[data-cv-row-detail]")?.textContent).toMatch(/^Deleted .* on MacBook · SSH$/);
     expect(row.querySelector("input[type=checkbox]")).not.toBeNull();
     expect(screen.getByText("Show items deleted more than 30 days ago").closest("label")?.querySelector("input[type=checkbox]")).not.toBeNull();
   });
@@ -173,13 +172,6 @@ describe("devices and notices (B5, B6, B38)", () => {
   });
 });
 
-describe("idle lock (B28)", () => {
-  it("keeps the select's accessible name", () => {
-    render(<IdleLockSetting minutes={0} onChange={vi.fn()} />);
-    expect(document.querySelector('select[aria-label="Lock the vault when idle"]')).not.toBeNull();
-  });
-});
-
 describe("busy texts, errors and radios (B8, B35, B46)", () => {
   it("[Use here instead] reads Opening... while busy", () => {
     render(
@@ -226,7 +218,18 @@ describe("busy texts, errors and radios (B8, B35, B46)", () => {
 });
 
 describe("leftovers", () => {
-  it("the hub's pending badge is a warning Badge with its title", () => {
+  it("the warning about changes only this device has is a notice with both buttons under its words", () => {
+    useSyncStore.setState({ state: { enabled: false, pendingVaults: [{ lineageId: "L", sharedPath: "/v/Vault.conduit", fileName: "Vault.conduit" }] } as unknown as SyncStateResponse });
+    render(<PendingVaultsWarning />);
+    const buttons = ["Turn sync back on", "Export them"].map((name) => screen.getByRole("button", { name }));
+    const row = buttons[0].parentElement as HTMLElement;
+    expect(buttons[1].parentElement).toBe(row);
+    expect(row).toHaveClass("flex-wrap");
+    expect(row.previousElementSibling).toHaveTextContent(/exist only on this device/);
+    useSyncStore.setState({ state: null });
+  });
+
+  it("the hub's pending badge is a warning Tag with its title", () => {
     useSyncStore.setState({ state: { pendingVaults: [{ lineageId: "L", sharedPath: "/v/Vault.conduit", fileName: "Vault.conduit" }] } as unknown as SyncStateResponse });
     render(<PendingBadge vaultPath="/v/Vault.conduit" />);
     const badge = screen.getByText("Changes not yet synced");

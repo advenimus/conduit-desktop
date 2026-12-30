@@ -1,9 +1,14 @@
 import { useState, useCallback } from "react";
 import { invoke } from "../../lib/electron";
-import { Button, Dialog, Spinner } from "../ui";
+import { BusyState, Button, Dialog, DialogBody, DialogFooter, DialogHeader, cx } from "@conduit/design-system";
+import { vaultInvoke } from "../../lib/vaultInvoke";
+import ImportTargetField from "./ImportTargetField";
+import { useImportTarget } from "./importTarget";
 import {
-  PreviewStep,
-  ResultsStep,
+  PreviewList,
+  PreviewSummary,
+  ResultsList,
+  ResultsSummary,
   SelectStep,
   groupByFolder,
   type DuplicateStrategy,
@@ -25,6 +30,7 @@ export default function ImportDialog({ onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [duplicatePrompt, setDuplicatePrompt] = useState(false);
+  const target = useImportTarget();
 
   const canClose = step !== "importing";
 
@@ -37,9 +43,7 @@ export default function ImportDialog({ onClose }: Props) {
       setError(null);
       setLoading(true);
 
-      const entries = await invoke<ImportPreviewEntry[]>("import_parse_rdm", {
-        filePath: path,
-      });
+      const entries = await vaultInvoke<ImportPreviewEntry[]>("import_parse_rdm", { filePath: path }, target.vaultId);
 
       setPreviewEntries(entries);
       setStep("preview");
@@ -48,7 +52,7 @@ export default function ImportDialog({ onClose }: Props) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [target.vaultId]);
 
   // ── Step 2: Execute import ──────────────────────────────────────
   const handleImportClick = useCallback(() => {
@@ -67,17 +71,14 @@ export default function ImportDialog({ onClose }: Props) {
     setError(null);
 
     try {
-      const importResult = await invoke<ImportResult>("import_execute_rdm", {
-        filePath,
-        duplicateStrategy: strategy,
-      });
+      const importResult = await vaultInvoke<ImportResult>("import_execute_rdm", { filePath, duplicateStrategy: strategy }, target.vaultId);
       setResult(importResult);
       setStep("results");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setStep("preview");
     }
-  }, [filePath]);
+  }, [filePath, target.vaultId]);
 
   // ── Step 3: Save log ────────────────────────────────────────────
   const handleSaveLog = useCallback(async () => {
@@ -101,6 +102,8 @@ export default function ImportDialog({ onClose }: Props) {
 
   const importCount = readyCount + decryptFailedCount + duplicateCount;
 
+  const hasList = step === "preview" || step === "results";
+
   const footer =
     step === "select" ? (
       <Button onClick={onClose}>Cancel</Button>
@@ -110,16 +113,14 @@ export default function ImportDialog({ onClose }: Props) {
           Back
         </Button>
         <Button variant="primary" onClick={handleImportClick} disabled={importCount === 0}>
-          Import {importCount} {importCount === 1 ? "Entry" : "Entries"}
+          Import {importCount} {importCount === 1 ? "entry" : "entries"}
         </Button>
       </>
     ) : step === "results" ? (
       <>
-        <Button icon="download" onClick={handleSaveLog}>
-          Save Log
-        </Button>
+        <Button onClick={handleSaveLog}>Save log</Button>
         <Button variant="primary" onClick={onClose}>
-          Close
+          Done
         </Button>
       </>
     ) : null;
@@ -128,26 +129,16 @@ export default function ImportDialog({ onClose }: Props) {
     <Dialog
       open
       title="Import from Remote Desktop Manager"
-      icon="fileImport"
       onClose={onClose}
       closeOnEscape={canClose}
       closeOnScrim={canClose}
       hideClose={!canClose}
       width={672}
-      footer={footer}
+      layout="custom"
     >
-      {step === "select" && (
-        <SelectStep
-          filePath={filePath}
-          onPickFile={handlePickFile}
-          loading={loading}
-          error={error}
-        />
-      )}
-
+      <DialogHeader />
       {step === "preview" && (
-        <PreviewStep
-          groupedEntries={groupedEntries}
+        <PreviewSummary
           readyCount={readyCount}
           decryptFailedCount={decryptFailedCount}
           unsupportedCount={unsupportedCount}
@@ -159,14 +150,34 @@ export default function ImportDialog({ onClose }: Props) {
         />
       )}
 
-      {step === "importing" && (
-        <div className="flex flex-col items-center gap-3 py-12">
-          <Spinner size={24} className="text-link" />
-          <p className="text-ink-muted">Importing entries...</p>
-        </div>
-      )}
+      {step === "results" && result && <ResultsSummary result={result} />}
 
-      {step === "results" && result && <ResultsStep result={result} />}
+      {hasList ? (
+        // The list scrolls between two lines; what is said about it and the buttons stay.
+        <div className={cx("flex max-h-[45vh] min-h-0 flex-col border-t border-hairline", footer && "border-b")}>
+          <DialogBody divided>
+            {step === "preview" && <PreviewList groupedEntries={groupedEntries} />}
+            {step === "results" && result && <ResultsList result={result} />}
+          </DialogBody>
+        </div>
+      ) : (
+        <DialogBody>
+          {step === "select" && (
+            <div className="space-y-4">
+              <ImportTargetField target={target} disabled={loading} />
+              <SelectStep
+                filePath={filePath}
+                onPickFile={handlePickFile}
+                loading={loading}
+                error={error}
+                disabled={target.vaultId === null}
+              />
+            </div>
+          )}
+          {step === "importing" && <BusyState text="Importing entries..." />}
+        </DialogBody>
+      )}
+      {footer && <DialogFooter divided={hasList}>{footer}</DialogFooter>}
     </Dialog>
   );
 }

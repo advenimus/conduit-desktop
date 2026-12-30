@@ -13,7 +13,7 @@ import { FILM_SCENES } from './promo-scenes-film.mjs';
 import { KB_SCENES } from './promo-scenes-kb.mjs';
 
 const COMBOBOX = 'input[role=combobox]';
-const CARDS = ['Recently connected', 'Open now', 'Favorites', 'AI activity'];
+const CARDS = ['Recently connected', 'Open now', 'Favorites', 'Agent activity'];
 const cardTargets = CARDS.map((t) => ({ label: t, text: t, card: true }));
 
 async function s1(ctx, rec) {
@@ -27,7 +27,7 @@ async function s1(ctx, rec) {
   await rec.shot(d, { scene: 's1', name: 'home-sidebar', description: 'Home with the side bar docked', targets: [{ label: 'Side bar', selector: '[data-sidebar-panel]' }, ...cardTargets.slice(0, 2)] });
   await setSidebar(d, 'hidden');
   await d.page.evaluate(() => {
-    const h1 = [...document.querySelectorAll('h1')].find((h) => h.textContent.startsWith('Welcome back') && h.getClientRects().length > 0);
+    const h1 = [...document.querySelectorAll('[data-cv-home] h1')].find((h) => h.getClientRects().length > 0);
     const scroller = h1?.closest('.overflow-y-auto');
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   });

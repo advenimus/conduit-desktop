@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useAuthStore } from "../../stores/authStore";
 import type { OpenErrorPayload } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
-import { Button } from "../ui";
+import { Button } from "@conduit/design-system";
 import { makeOwnCopy, openTeamTrial, switchAccount } from "./plan-actions";
 
 type NotOwner = Extract<OpenErrorPayload, { code: "VAULT_NOT_OWNER" }>;
@@ -70,7 +70,7 @@ export default function NotOwnerDialog({ payload, onCancel }: NotOwnerDialogProp
       icon="lock"
       tone="warn"
       title={NOT_OWNER_TITLE}
-      width={480}
+      width={540}
       onEscape={onCancel}
       footer={
         <>

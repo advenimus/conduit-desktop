@@ -204,8 +204,8 @@ export const vaultKdf: Kdf = {
 // ---------- Bundle ----------
 
 export interface ElectronSyncHostDeps {
-  /** The current personal vault (AppState.vault), read at each W open. */
-  readonly vault: () => SyncableVault;
+  /** The personal vault being opened, read at each W open. */
+  readonly openingVault: () => SyncableVault;
   readonly auth: AuthSource;
   readonly settings: SettingsSource;
   readonly appVersion: string;
@@ -234,7 +234,7 @@ export function createElectronSyncHost(deps: ElectronSyncHostDeps): SyncHost {
     account: createAccountProvider(deps.auth),
     app: createAppFacts(deps.settings, deps.firstLaunchMs, logger),
     workingCopy: createVaultWorkingCopyHost({
-      vault: deps.vault,
+      openingVault: deps.openingVault,
       refreshRenderer: () => sendToAll(windows, logger, ENTRIES_REFRESHED_EVENT),
       timers,
       logger,

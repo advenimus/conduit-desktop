@@ -317,6 +317,16 @@ export interface DeviceLimit {
   readonly source: DeviceLimitSource;
 }
 
+/** sync_ownership_list: one held personal vault's ownership answer. */
+export interface VaultOwnershipRow {
+  readonly lineageId: string;
+  readonly fileName: string;
+  readonly path: string;
+  /** The merge engine runs for it (it can make its own copy while open). */
+  readonly engine: boolean;
+  readonly ownership: VaultOwnership | null;
+}
+
 export interface OpenVaultInfo {
   readonly lineageId: string;
   readonly path: string;
@@ -352,7 +362,7 @@ export interface SyncStateResponse {
   /** Current side-file tuples; echo them in sync_confirm_side_files. */
   readonly sideFiles: readonly SideFileTuple[];
   readonly notices: readonly LocalNotice[];
-  /** Vaults with changes that exist only on this device (VaultHub, 5.11). */
+  /** Vaults with changes that exist only on this device (the Vaults pane, 5.11). */
   readonly pendingVaults: readonly PendingVault[];
   /** Displaced: the vault is locked here, connections keep running. */
   readonly softLocked: boolean;
@@ -429,7 +439,7 @@ export type PasswordFlowResult =
 
 // ---------- Conflicts (7.2, 7.3) ----------
 
-/** Secrets and binary values are masked (value null, masked true); reveal with sync_reveal_secret. */
+/** Secrets and binary values are masked (value null, masked true); the main process copies them with sync_copy_secret. */
 export type SyncValueDto = string | number | null;
 
 export type VersionSource =

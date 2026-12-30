@@ -58,6 +58,23 @@ beforeEach(() => {
   useTierStore.setState({ isEntryLocked: () => false } as never);
 });
 
+describe("an RDP entry opened again after it failed", () => {
+  it("is connected with nothing left of the old error, which would cover its screen", async () => {
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "rdp_connect") throw new Error("Connection refused");
+      return answer(cmd);
+    });
+    const session = () => useSessionStore.getState().sessions.find((s) => s.id === "e1");
+    await open({});
+    await vi.waitFor(() => expect(session()).toMatchObject({ status: "disconnected", error: "Connection refused" }));
+    invoke.mockImplementation(answer);
+    await open({});
+    await vi.waitFor(() => expect(session()?.status).toBe("connected"));
+    expect(session()?.error).toBeNull();
+  });
+});
+
 describe("connectEntry RD Gateway", () => {
   it("sends no gateway id for an entry without a gateway", async () => {
     await open({});

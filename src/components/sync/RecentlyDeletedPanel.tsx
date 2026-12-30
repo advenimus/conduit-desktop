@@ -7,40 +7,55 @@ import { toast } from "../common/Toast";
 import ConfirmDialog from "../common/ConfirmDialog";
 import type { RecentlyDeletedItem, SyncRowKey } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
-import { Checkbox, Spinner } from "../ui";
+import { BusyState, Button, Callout, Card, Checkbox, EmptyState, IconSlot, ListRow } from "@conduit/design-system";
+import { titleWhenCut } from "../../lib/cutTitle";
+import { typeLabel } from "../dashboard/home/entryDisplay";
+import EntryTypeChip from "../entries/EntryTypeChip";
+import type { EntryType } from "../../types/entry";
 import { deviceNameOr, formatAgo, plural } from "./sync-copy";
 
 type PendingDelete = { readonly rows: readonly SyncRowKey[] } | { readonly all: true } | null;
 
+/** The entry's own chip, as the tree drew it; a folder and an unknown kind get a plain drawing in the same box. */
+function ItemDrawing({ item }: { item: RecentlyDeletedItem }) {
+  if (item.row.tbl === 1 && item.entryType) {
+    return <EntryTypeChip size="sm" entry={{ entry_type: item.entryType as EntryType, credential_type: null, icon: null, color: null }} />;
+  }
+  return (
+    <span className="flex size-chip items-center justify-center text-ink-muted">
+      <IconSlot icon={item.row.tbl === 2 ? "folder" : "file"} />
+    </span>
+  );
+}
+
 function ItemRow({ item, checked, onToggle }: { item: RecentlyDeletedItem; checked: boolean; onToggle: () => void }) {
   const by = item.deviceName ? ` on ${deviceNameOr(item.deviceName)}` : "";
   return (
-    <Checkbox
+    <ListRow
       checked={checked}
       disabled={item.redacted}
-      onChange={onToggle}
-      className="w-full border-b border-stroke-dim py-2 last:border-b-0"
+      onCheckedChange={onToggle}
+      leading={<ItemDrawing item={item} />}
       description={
-        <span data-cv-row-detail="">
+        <span data-cv-row-detail="" className="block truncate" onPointerEnter={titleWhenCut}>
           {item.redacted ? "Erased permanently" : `Deleted ${formatAgo(item.diedMs)}${by}`}
-          {item.entryType ? ` · ${item.entryType}` : ""}
+          {item.entryType ? ` · ${typeLabel(item.entryType)}` : ""}
         </span>
       }
     >
-      <span data-cv-row-title="" className="block truncate text-ink">
+      <span data-cv-row-title="" className="block truncate" onPointerEnter={titleWhenCut}>
         {item.title}
       </span>
-    </Checkbox>
+    </ListRow>
   );
 }
 
 /** A list that could not load says so and offers another try, instead of looking empty. */
 export function LoadFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
-    <div className="flex items-center gap-3">
-      <p className="flex-1">Could not load {what}.</p>
-      <DialogButton onClick={onRetry}>Try again</DialogButton>
-    </div>
+    <Callout plain tone="warning" actions={<Button size="sm" onClick={onRetry}>Try again</Button>}>
+      Could not load {what}.
+    </Callout>
   );
 }
 
@@ -110,9 +125,9 @@ export default function RecentlyDeletedPanel() {
         onEscape={close}
         footer={
           <>
-            <DialogButton variant="danger" disabled={busy || selectedRows.length === 0} onClick={() => setPendingDelete({ rows: selectedRows })}>Delete permanently</DialogButton>
-            <DialogButton disabled={busy || !erasable} onClick={() => setPendingDelete({ all: true })}>Delete all permanently</DialogButton>
-            <DialogButton variant="primary" disabled={busy || selectedRows.length === 0} onClick={() => void restore()}>Restore</DialogButton>
+            <DialogButton variant={selectedRows.length > 0 ? "quiet-danger" : "quiet"} disabled={busy || selectedRows.length === 0} onClick={() => setPendingDelete({ rows: selectedRows })}>Delete permanently</DialogButton>
+            <DialogButton variant={erasable ? "quiet-danger" : "quiet"} disabled={busy || !erasable} onClick={() => setPendingDelete({ all: true })}>Delete all permanently</DialogButton>
+            <DialogButton variant={selectedRows.length > 0 ? "primary" : "default"} disabled={busy || selectedRows.length === 0} onClick={() => void restore()}>Restore</DialogButton>
             <DialogButton onClick={close}>Done</DialogButton>
           </>
         }
@@ -121,15 +136,17 @@ export default function RecentlyDeletedPanel() {
           Show items deleted more than 30 days ago
         </Checkbox>
         {items === null ? (
-          <Spinner text="Loading..." />
+          <BusyState text="Loading..." />
         ) : loadFailed ? (
           <LoadFailed what="the deleted items" onRetry={() => void load()} />
         ) : items.length === 0 ? (
-          <p>Nothing was deleted recently.</p>
+          <EmptyState icon="trash" title="Nothing was deleted recently" />
         ) : (
-          <div data-cv-deleted-list="" className="max-h-80 overflow-y-auto">
-            {items.map((i) => <ItemRow key={rowKeyString(i.row)} item={i} checked={selected.has(rowKeyString(i.row))} onToggle={() => toggle(rowKeyString(i.row))} />)}
-          </div>
+          <Card inset="none">
+            <div data-cv-deleted-list="" className="max-h-80 overflow-y-auto p-1">
+              {items.map((i) => <ItemRow key={rowKeyString(i.row)} item={i} checked={selected.has(rowKeyString(i.row))} onToggle={() => toggle(rowKeyString(i.row))} />)}
+            </div>
+          </Card>
         )}
       </SyncDialogFrame>
       {pendingDelete && (

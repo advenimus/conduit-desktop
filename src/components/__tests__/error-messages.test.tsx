@@ -32,9 +32,8 @@ const errorLine = () => document.querySelector("[data-dialog-content] [data-cv-e
 
 describe("dialogs show the reason an IPC call failed, not a generic message", () => {
   it("Rename Vault", async () => {
-    useVaultStore.setState({ currentVaultPath: "/v/Acme.conduit", vaultType: "personal", teamVaultId: null });
     handlers.vault_rename = failWith("A vault named Ops already exists");
-    render(<RenameVaultDialog onClose={vi.fn()} />);
+    render(<RenameVaultDialog vault={{ kind: "personal" as const, vaultId: "lin-acme", teamVaultId: null, name: "Acme", front: true }} onClose={vi.fn()} />);
     fireEvent.change(screen.getByPlaceholderText("Enter new vault name"), { target: { value: "Ops" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Rename" }));
@@ -44,12 +43,13 @@ describe("dialogs show the reason an IPC call failed, not a generic message", ()
   });
 
   it("Create Team Vault", async () => {
+    handlers.team_vault_admin_enabled = () => true;
     handlers.identity_key_exists = () => false;
     handlers.identity_key_generate = failWith("Keychain access was denied");
     render(<CreateTeamVaultDialog onClose={vi.fn()} />);
     await act(async () => {});
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Generate Identity Key" }));
+      fireEvent.click(screen.getByRole("button", { name: "Generate identity key" }));
     });
     expect(screen.getByText("Keychain access was denied")).toBeInTheDocument();
     expect(screen.queryByText("Failed to generate identity key")).toBeNull();
@@ -59,7 +59,7 @@ describe("dialogs show the reason an IPC call failed, not a generic message", ()
     handlers.ssh_generate_keypair = failWith("Unsupported key size");
     render(<SshKeyGeneratorDialog onClose={vi.fn()} />);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Generate Key Pair" }));
+      fireEvent.click(screen.getByRole("button", { name: "Generate key pair" }));
     });
     expect(screen.getByText("Unsupported key size")).toBeInTheDocument();
     expect(errorLine()).not.toBeNull();
@@ -74,8 +74,9 @@ describe("stores keep the reason too", () => {
   });
 });
 
-describe("no error handling in src reads only string errors", () => {
-  const SRC = path.resolve(__dirname, "../..");
+describe("no error handling in src or design-system reads only string errors", () => {
+  const ROOT = path.resolve(__dirname, "../../..");
+  const SOURCES = [path.join(ROOT, "src"), path.join(ROOT, "design-system")];
   // A caught error is an Error (invoke() rejects with one), so a string-only read always shows the fallback.
   const STRING_ONLY = /typeof\s+(?:err|error|e)\s*===\s*["']string["']\s*\?\s*(?:err|error|e)\s*:\s*["']/;
 
@@ -88,7 +89,7 @@ describe("no error handling in src reads only string errors", () => {
   }
 
   it("uses errorText wherever a caught error becomes a message", () => {
-    const offenders = files(SRC).filter((f) => STRING_ONLY.test(fs.readFileSync(f, "utf8")));
-    expect(offenders.map((f) => path.relative(SRC, f))).toEqual([]);
+    const offenders = SOURCES.flatMap(files).filter((f) => STRING_ONLY.test(fs.readFileSync(f, "utf8")));
+    expect(offenders.map((f) => path.relative(ROOT, f))).toEqual([]);
   });
 });

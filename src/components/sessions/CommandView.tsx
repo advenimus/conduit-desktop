@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { WebglAddon } from "@xterm/addon-webgl";
-import { invoke, listen, type UnlistenFn } from "../../lib/electron";
-import { getTerminalTheme } from "../../lib/terminalTheme";
-import { useSessionStore } from "../../stores/sessionStore";
+import { invoke } from "../../lib/electron";
+import { onSessionEvent } from "../../lib/sessionEvents";
+import { terminalColorOptions } from "../../lib/terminalTheme";
+import { useSessionStore, vaultOfTab } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
 import { useTerminalFontFamily } from "../../hooks/useTerminalFontFamily";
+import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh";
+import type { TerminalDisplay } from "../../lib/terminalDisplay";
+import { createXtermDisplay } from "../../lib/xtermDisplay";
 import "@xterm/xterm/css/xterm.css";
-import {
-  CheckIcon, CircleFilledIcon, ClockIcon, CloseIcon, PlayerPlayIcon, PlayerStopIcon, RefreshIcon
-} from "../../lib/icons";
-import { Button } from "../ui";
+import { PlayerStopFilledIcon, RefreshIcon } from "@conduit/design-system/icons";
+import { Button, SessionBar, StatusText } from "@conduit/design-system";
+import { useTerminalTheme } from "./useTerminalTheme";
 
 // Global registry to preserve Terminal instances across component unmount/remount.
 interface CommandEntry {
   terminal: Terminal;
-  fitAddon: FitAddon;
+  display: TerminalDisplay;
   element: HTMLDivElement;
   started: boolean;
 }
@@ -27,9 +29,15 @@ const commandRegistry = new Map<string, CommandEntry>();
 export function disposeCommandEntry(sessionId: string): void {
   const entry = commandRegistry.get(sessionId);
   if (entry) {
+    entry.display.dispose();
     entry.terminal.dispose();
     commandRegistry.delete(sessionId);
   }
+}
+
+/** The terminal of a command, for a small picture of it. */
+export function commandTerminal(sessionId: string): Terminal | undefined {
+  return commandRegistry.get(sessionId)?.terminal;
 }
 
 interface CommandViewProps {
@@ -38,7 +46,7 @@ interface CommandViewProps {
   isActive?: boolean;
 }
 
-type CommandStatus = "running" | "exited" | "error" | "timeout";
+type CommandStatus = "running" | "exited" | "stopped" | "error" | "timeout";
 
 export default function CommandView({
   sessionId,
@@ -48,8 +56,9 @@ export default function CommandView({
   const terminalRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
-  const fitAddonRef = useRef<FitAddon | null>(null);
+  const displayRef = useRef<TerminalDisplay | null>(null);
   const startedRef = useRef(false);
+  const stoppedRef = useRef(false);
   const [status, setStatus] = useState<CommandStatus>("running");
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [, setError] = useState<string | null>(null);
@@ -62,13 +71,11 @@ export default function CommandView({
     const existing = commandRegistry.get(sessionId);
     if (existing) {
       terminalRef.current.appendChild(existing.element);
-      fitAddonRef.current = existing.fitAddon;
+      displayRef.current = existing.display;
       startedRef.current = existing.started;
       termRef.current = existing.terminal;
       setTerminal(existing.terminal);
-      requestAnimationFrame(() => {
-        existing.fitAddon.fit();
-      });
+      requestAnimationFrame(() => existing.display.refresh());
       return () => {
         if (existing.element.parentNode) {
           existing.element.parentNode.removeChild(existing.element);
@@ -87,7 +94,7 @@ export default function CommandView({
       fontSize: 14,
       fontFamily: buildTerminalFontStack(useSettingsStore.getState().sessionDefaultsTerminal.fontFamily),
       rescaleOverlappingGlyphs: true,
-      theme: getTerminalTheme(),
+      ...terminalColorOptions(),
       scrollback: 10000,
       convertEol: true,
       disableStdin: true,
@@ -95,39 +102,17 @@ export default function CommandView({
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    fitAddonRef.current = fitAddon;
 
-    term.open(termElement);
-
-    try {
-      const loadWebgl = () => {
-        try {
-          const addon = new WebglAddon();
-          addon.onContextLoss(() => {
-            addon.dispose();
-            requestAnimationFrame(() => {
-              term.refresh(0, term.rows - 1);
-              setTimeout(loadWebgl, 200);
-            });
-          });
-          term.loadAddon(addon);
-        } catch {
-          // Canvas fallback
-        }
-      };
-      loadWebgl();
-    } catch {
-      // WebGL not available
-    }
-
-    fitAddon.fit();
+    const display = createXtermDisplay(term, fitAddon, termElement);
+    display.refresh();
+    displayRef.current = display;
     termRef.current = term;
     setTerminal(term);
 
     // Store in registry for preservation
     commandRegistry.set(sessionId, {
       terminal: term,
-      fitAddon,
+      display,
       element: termElement,
       started: false,
     });
@@ -140,68 +125,40 @@ export default function CommandView({
     };
   }, [sessionId]);
 
-  const refit = useCallback(() => fitAddonRef.current?.fit(), []);
+  const refit = useCallback(() => displayRef.current?.fit(), []);
   useTerminalFontFamily(terminal, refit);
+  useTerminalTheme(terminal);
 
-  // Handle resize
+  useTerminalDisplayRefresh(terminalRef, terminal ? displayRef.current : null);
   useEffect(() => {
-    if (!isActive || !fitAddonRef.current) return;
-
-    const handleResize = () => {
-      fitAddonRef.current?.fit();
-    };
-
-    const observer = new ResizeObserver(handleResize);
-    if (terminalRef.current?.parentElement) {
-      observer.observe(terminalRef.current.parentElement);
-    }
-
-    // Fit when becoming active
-    handleResize();
-
-    return () => observer.disconnect();
-  }, [isActive]);
+    if (!isActive || !terminal) return;
+    const frame = requestAnimationFrame(() => displayRef.current?.refresh());
+    return () => cancelAnimationFrame(frame);
+  }, [isActive, terminal]);
 
   // Listen for IPC events
   useEffect(() => {
-    const unlisteners: UnlistenFn[] = [];
-
-    listen<{ sessionId: string; data: string }>("command:data", (event) => {
-      if (event.payload.sessionId === sessionId) {
-        termRef.current?.write(event.payload.data);
-      }
-    }).then((u) => unlisteners.push(u));
-
-    listen<{ sessionId: string; exitCode: number; status: CommandStatus }>(
-      "command:exit",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          setExitCode(event.payload.exitCode);
-          setStatus(event.payload.status === "timeout" ? "timeout" : "exited");
-          useSessionStore
-            .getState()
-            .updateSessionStatus(sessionId, "disconnected");
-        }
-      },
-    ).then((u) => unlisteners.push(u));
-
-    listen<{ sessionId: string; error: string }>(
-      "command:error",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          setError(event.payload.error);
-          setStatus("error");
-          termRef.current?.write(`\r\n\x1b[31mError: ${event.payload.error}\x1b[0m\r\n`);
-          useSessionStore
-            .getState()
-            .updateSessionStatus(
-              sessionId,
-              "disconnected",
-              event.payload.error,
-            );
-        }
-      },
-    ).then((u) => unlisteners.push(u));
+    const unlisteners = [
+      onSessionEvent<{ sessionId: string; data: string }>("command:data", sessionId, ({ data }) => {
+        termRef.current?.write(data);
+      }),
+      onSessionEvent<{ sessionId: string; exitCode: number; status: CommandStatus }>("command:exit", sessionId, (exit) => {
+        setExitCode(exit.exitCode);
+        const ended = exit.status === "timeout" ? "timeout" : stoppedRef.current && exit.exitCode !== 0 ? "stopped" : "exited";
+        setStatus(ended);
+        const fault = ended === "timeout" ? "Timed out" : ended === "stopped" || exit.exitCode === 0 ? null : `Exited (${exit.exitCode})`;
+        const { updateSessionStatus } = useSessionStore.getState();
+        // The end can be told before the start, and the history keeps a run that never connected as a failed one.
+        updateSessionStatus(sessionId, "connected");
+        updateSessionStatus(sessionId, "disconnected", fault);
+      }),
+      onSessionEvent<{ sessionId: string; error: string }>("command:error", sessionId, ({ error }) => {
+        setError(error);
+        setStatus("error");
+        termRef.current?.write(`\r\n\x1b[31mError: ${error}\x1b[0m\r\n`);
+        useSessionStore.getState().updateSessionStatus(sessionId, "disconnected", error);
+      }),
+    ];
 
     return () => {
       unlisteners.forEach((u) => u());
@@ -215,11 +172,11 @@ export default function CommandView({
     const entry = commandRegistry.get(sessionId);
     if (entry) entry.started = true;
 
-    invoke("command_execute", { sessionId, entryId })
+    invoke("command_execute", { sessionId, vaultId: vaultOfTab(sessionId), entryId })
       .then(() => {
-        useSessionStore
-          .getState()
-          .updateSessionStatus(sessionId, "connected");
+        const store = useSessionStore.getState();
+        // A command that starts another program can end while it is being started, and its end is told first.
+        if (store.sessions.find((s) => s.id === sessionId)?.status === "connecting") store.updateSessionStatus(sessionId, "connected");
       })
       .catch((err) => {
         const msg =
@@ -236,6 +193,7 @@ export default function CommandView({
   }, [sessionId, entryId]);
 
   const handleStop = async () => {
+    stoppedRef.current = true;
     try {
       await invoke("command_cancel", { sessionId });
     } catch {
@@ -244,6 +202,7 @@ export default function CommandView({
   };
 
   const handleRerun = async () => {
+    stoppedRef.current = false;
     setStatus("running");
     setExitCode(null);
     setError(null);
@@ -255,7 +214,7 @@ export default function CommandView({
       .updateSessionStatus(sessionId, "connected");
 
     try {
-      await invoke("command_execute", { sessionId, entryId });
+      await invoke("command_execute", { sessionId, vaultId: vaultOfTab(sessionId), entryId });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
@@ -270,71 +229,45 @@ export default function CommandView({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-editor h-full">
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 px-3 py-1.5 border-b border-divider bg-editor">
-        <div className="flex items-center gap-2 text-label font-semibold">
-          <PlayerPlayIcon size={16} className="text-entry-command" />
-          <CommandStatusLabel status={status} exitCode={exitCode} />
-        </div>
-        <div className="flex-1" />
+    <div className="flex h-full min-w-0 flex-1 flex-col bg-sheet">
+      <SessionBar>
+        <CommandStatusLabel status={status} exitCode={exitCode} />
+        <span className="flex-1" />
         {status === "running" ? (
-          <Button size="sm" variant="danger" icon={PlayerStopIcon} onClick={handleStop}>
+          <Button size="sm" icon={PlayerStopFilledIcon} onClick={handleStop}>
             Stop
           </Button>
         ) : (
-          <Button size="sm" variant="secondary" icon={RefreshIcon} onClick={handleRerun}>
+          <Button size="sm" icon={RefreshIcon} onClick={handleRerun}>
             Re-run
           </Button>
         )}
-      </div>
+      </SessionBar>
 
-      {/* Terminal output */}
-      <div className="flex-1 relative">
-        <div
-          ref={terminalRef}
-          className="absolute inset-0"
-          style={{ padding: "4px" }}
-        />
+      {/* The terminal keeps its own room at the right for its scrollbar. */}
+      <div className="min-h-0 flex-1 overflow-hidden py-2 pl-3">
+        <div ref={terminalRef} className="h-full w-full" />
       </div>
     </div>
   );
 }
 
+/** The command's one state; only a running command moves. */
 function CommandStatusLabel({ status, exitCode }: { status: CommandStatus; exitCode: number | null }) {
   switch (status) {
     case "running":
-      return (
-        <span className="flex items-center gap-1.5 text-success">
-          <CircleFilledIcon size={12} className="animate-pulse motion-reduce:animate-none" />
-          Running
-        </span>
-      );
+      return <StatusText spinner>Running</StatusText>;
     case "exited":
       return exitCode === 0 ? (
-        <span className="flex items-center gap-1 text-success">
-          <CheckIcon size={16} />
-          Exited (0)
-        </span>
+        <StatusText tone="success" icon="circleCheck">Exited (0)</StatusText>
       ) : (
-        <span className="flex items-center gap-1 text-danger">
-          <CloseIcon size={16} />
-          Exited ({exitCode})
-        </span>
+        <StatusText tone="danger" icon="circleX">Exited ({exitCode})</StatusText>
       );
+    case "stopped":
+      return <StatusText icon={PlayerStopFilledIcon}>Stopped</StatusText>;
     case "timeout":
-      return (
-        <span className="flex items-center gap-1 text-warning">
-          <ClockIcon size={16} />
-          Timed Out
-        </span>
-      );
+      return <StatusText tone="warning" icon="clock">Timed out</StatusText>;
     case "error":
-      return (
-        <span className="flex items-center gap-1 text-danger">
-          <CloseIcon size={16} />
-          Error
-        </span>
-      );
+      return <StatusText tone="danger" icon="circleX">Error</StatusText>;
   }
 }

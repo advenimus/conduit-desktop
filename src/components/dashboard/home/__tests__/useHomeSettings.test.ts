@@ -12,9 +12,9 @@ describe("parseHomeSettings", () => {
   });
 
   it("keeps valid fields and replaces bad ones field by field", () => {
-    expect(parseHomeSettings({ hidden: ["favorites", "bogus", "quick", "favorites"], passwordAgeDays: 42, backupStaleDays: 14 })).toEqual({
+    expect(parseHomeSettings({ hidden: ["favorites", "bogus", "quick", "vault-status", "favorites"], passwordAgeDays: 42, backupStaleDays: 14 })).toEqual({
       version: 1,
-      hidden: ["quick", "favorites"],
+      hidden: ["favorites"],
       passwordAgeDays: 180,
       backupStaleDays: 14,
     });
@@ -26,6 +26,12 @@ describe("parseHomeSettings", () => {
     });
     expect(parseHomeSettings({ passwordAgeDays: 365 }).passwordAgeDays).toBe(365);
     expect(parseHomeSettings({ passwordAgeDays: "90" }).passwordAgeDays).toBe(180);
+  });
+
+  it("shows Open now to a person whose settings were saved before Home had it, and keeps what they hid", () => {
+    const { hidden } = parseHomeSettings({ version: 1, hidden: ["recent", "ai-activity"], passwordAgeDays: 90, backupStaleDays: 3 });
+    expect(hidden).toEqual(["recent", "ai-activity"]);
+    expect(parseHomeSettings({ version: 1, hidden: ["open-now"] }).hidden).toEqual(["open-now"]);
   });
 });
 

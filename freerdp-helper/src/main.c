@@ -17,6 +17,7 @@
 #ifdef _WIN32
 #include "cliprdr_win32.h"
 #endif
+#include "cert_prompt.h"
 #include "connection.h"
 #include "disp.h"
 #include "input.h"
@@ -80,9 +81,9 @@ static DWORD WINAPI event_loop_thread(LPVOID arg) {
         }
     }
 
-    /* Send disconnected notification, with the server's reason so a sign-out reads apart from a dropped link */
+    /* Send disconnected notification */
     if (g_running) {
-        output_send_disconnected(NULL, freerdp_error_info(instance));
+        output_send_disconnected(NULL);
     }
 
     fprintf(stderr, "[conduit-freerdp] Event loop thread exiting (g_running=%d g_connected=%d)\n",
@@ -139,6 +140,7 @@ static void command_loop(void) {
                     connection_free(g_instance);
                     g_instance = NULL;
                     protocol_free_command(&cmd);
+                    if (cert_prompt_disconnect_requested()) g_running = false;
                     break;
                 }
 
@@ -261,6 +263,10 @@ static void command_loop(void) {
                     cliprdr_file_request_download(cmd.data.clipboard_request_files.temp_dir);
                 }
                 protocol_free_command(&cmd);
+                break;
+
+            case CMD_CERT_RESPONSE:
+                /* An answer that came after its connect step ended. */
                 break;
 
             case CMD_UNKNOWN:

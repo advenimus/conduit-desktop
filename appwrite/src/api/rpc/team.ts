@@ -5,6 +5,7 @@ import type { Engine } from '../engine.ts';
 import { ApiError } from '../errors.ts';
 import type { Row } from '../filters.ts';
 import { folderRole } from '../policies.ts';
+import { guardVault, requireCurrentKey } from '../vault-version.ts';
 
 const ENTRIES = tableSpec('vault_entries');
 const MEMBERS = tableSpec('team_members');
@@ -22,10 +23,11 @@ export async function upsertVaultEntryVersioned(ctx: Ctx, engine: Engine, args: 
   const id = arg(args, 'id', 'id') as string | null;
   const vaultId = arg(args, 'vault_id', 'vault_id') as string | null;
   if (!id || !vaultId) throw new ApiError('23502', 'null value in column "id" of relation "vault_entries" violates not-null constraint');
-  await ctx.uow.guard(`vault:${vaultId}`);
+  await guardVault(ctx, vaultId);
 
   const role = await ctx.vaultRole(vaultId, uid);
   if (role !== 'admin' && role !== 'editor') throw new ApiError('42501', 'not allowed to edit this vault');
+  await requireCurrentKey(ctx, vaultId, args.p_key_version);
 
   const existing = await ctx.uow.get(ENTRIES, id);
   const current = existing && existing.vault_id === vaultId ? existing : null;
@@ -64,6 +66,8 @@ export async function upsertVaultEntryVersioned(ctx: Ctx, engine: Engine, args: 
     credential_type: arg(args, 'credential_type', 'credential_type'),
     totp_secret_encrypted: arg(args, 'totp_secret_encrypted', 'totp_secret_encrypted'),
     updated_at: now,
+    // Older clients never send it: their writes keep the link as it was.
+    ...(args.p_credential_id === undefined ? {} : { credential_id: arg(args, 'credential_id', 'credential_id') }),
   };
 
   if (!current) {

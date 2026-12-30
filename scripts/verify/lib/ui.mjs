@@ -21,20 +21,67 @@ function evaluate(device, fn, arg, { timeoutMs = DEFAULT_TIMEOUT_MS, label = 'pa
   return withTimeout(device.page.evaluate(fn, arg), timeoutMs, `${device.name}: ${label}`);
 }
 
-/** Calls an IPC channel like the renderer does. Resolves {ok, value} or {ok: false, error}. */
+/**
+ * How the renderer names the vault of each kind of call when the caller names none: which
+ * argument it fills, and with what. Every vault call names its vault; there is no selected vault.
+ *   vault: the vault on screen (vaultInvoke), personal: the personal vault on screen,
+ *   lineage: the personal vault on screen as a sync lineage, team: the team vault on screen,
+ *   file: the vault file the window shows (the personal vault on screen, else the file last opened).
+ */
+const NAMING = [
+  { pattern: /^(entry|folder|credential|secret|kb|password_history|export|import|connection_history|password_age|reachability)_|^vault_save$/, field: 'vaultId', from: 'vault' },
+  { pattern: /^(cloud_sync_|cloud_vault_delete$|cloud_backup_list$|cloud_backup_restore$|cloud_vault_restore$|local_backup_)|^(biometric_enable|vault_rename|vault_change_password|auto_unlock_enable)$/, field: 'vaultId', from: 'personal' },
+  { pattern: /^(sync_|vault_session_)/, field: 'lineageId', from: 'lineage' },
+  { pattern: /^team_vault_(close|sync_now|sync_state)$/, field: 'teamVaultId', from: 'team' },
+  { pattern: /^(vault_is_unlocked|vault_exists|vault_unlock|vault_initialize)$/, field: 'filePath', from: 'file' },
+];
+
+function namingOf(channel) {
+  return NAMING.find((n) => n.pattern.test(channel)) ?? null;
+}
+
+/**
+ * Calls an IPC channel like the renderer does: a vault call names the vault on screen when the
+ * caller names none. Resolves {ok, value} or {ok: false, error}.
+ */
 export function invokeResult(device, channel, args, { timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
   return evaluate(
     device,
-    async ({ channel, args }) => {
+    async ({ channel, args, naming }) => {
       try {
-        return { ok: true, value: await window.electron.invoke(channel, args) };
+        let sent = args;
+        if (naming !== null && !(args && args[naming.field] !== undefined && args[naming.field] !== null)) {
+          const report = await window.electron.invoke('open_vaults_list');
+          const front = report?.vaults?.find((v) => v.id === report.activeId) ?? null;
+          const personal = front?.kind === 'personal' ? front : null;
+          const value =
+            naming.from === 'vault' ? (front?.id ?? null)
+            : naming.from === 'team' ? (front?.kind === 'team' ? front.id : null)
+            : naming.from === 'file' ? (personal?.path ?? (await window.electron.invoke('vault_get_path')))
+            : (personal?.id ?? null);
+          sent = { ...(args ?? {}), [naming.field]: value };
+        }
+        return { ok: true, value: await window.electron.invoke(channel, sent) };
       } catch (err) {
         return { ok: false, error: String(err?.message ?? err) };
       }
     },
-    { channel, args },
+    { channel, args, naming: namingOf(channel) },
     { timeoutMs, label: `invoke ${channel}` },
   );
+}
+
+/** The kind of the vault on screen ('personal' with none in front), as the renderer's vault store derives it. */
+export async function vaultTypeInFront(device) {
+  const report = await invoke(device, 'open_vaults_list');
+  return report?.vaults?.find((v) => v.id === report.activeId)?.kind ?? 'personal';
+}
+
+/** Automatic unlock is on for the personal vault on screen (the sidebar icon source). */
+export async function autoUnlockOnInFront(device) {
+  const [status, report] = await Promise.all([invoke(device, 'auto_unlock_status'), invoke(device, 'open_vaults_list')]);
+  const front = report?.vaults?.find((v) => v.id === report.activeId);
+  return front?.kind === 'personal' && (status?.onVaultIds ?? []).includes(front.id);
 }
 
 /** Calls an IPC channel and returns its value; a rejected handler throws. */
