@@ -21,6 +21,8 @@ const stops = async (channel: string, payload: unknown) => {
   await new Promise((resolve) => setTimeout(resolve, 0));
 };
 
+let unwatch: () => void;
+
 beforeEach(() => {
   pushed.clear();
   invoke.mockClear();
@@ -31,7 +33,7 @@ beforeEach(() => {
   });
   window.electron = { platform: "darwin", invoke, send: vi.fn(), on, removeListener: vi.fn() };
   useSessionStore.setState({ sessions: [SSH, RDP], activeSessionId: SSH.id });
-  watchStoppedSessions();
+  unwatch = watchStoppedSessions();
 });
 
 describe("a session that was ended on purpose", () => {
@@ -68,5 +70,23 @@ describe("any other stop", () => {
 
     expect(tab(SSH.id)).toMatchObject({ status: "connected" });
     expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("a status that is no stop", () => {
+  it("leaves the tab as it is", async () => {
+    await stops("rdp:status", { sessionId: RDP.id, status: "connected" });
+
+    expect(tab(RDP.id)).toEqual(RDP);
+  });
+});
+
+describe("after the watch is given up", () => {
+  it.each([["terminal:status", SSH], ["rdp:status", RDP]] as const)("no %s reaches the tabs", async (channel, session) => {
+    unwatch();
+
+    await stops(channel, { sessionId: session.id, status: "disconnected", error: null, ended: true });
+
+    expect(tab(session.id)).toEqual(session);
   });
 });

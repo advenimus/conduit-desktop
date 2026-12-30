@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { RdpEngineConfig } from '../engine.js';
-import { buildHelperConnectConfig, helperErrorMessage, parseHelperCertRequest, parseHelperError, parseHelperJson } from '../engines/helper-protocol.js';
+import { buildHelperConnectConfig, helperErrorMessage, parseHelperCertRequest, parseHelperDisconnected, parseHelperError, parseHelperJson } from '../engines/helper-protocol.js';
 
 const base: RdpEngineConfig = {
   host: '10.0.0.5',
@@ -107,5 +107,19 @@ describe('parseHelperError', () => {
 
   it('falls back to the raw text for a malformed frame', () => {
     expect(parseHelperError(Buffer.from('boom'))).toEqual({ message: 'boom' });
+  });
+});
+
+describe('parseHelperDisconnected', () => {
+  it('takes a payload that is not JSON as the reason, without the space around it', () => {
+    expect(parseHelperDisconnected(Buffer.from('Connection reset by peer\n'))).toEqual({ error: 'Connection reset by peer', ended: false });
+  });
+
+  it('reads an empty payload as no reason, and not as a session ended on purpose', () => {
+    expect(parseHelperDisconnected(Buffer.alloc(0))).toEqual({ error: null, ended: false });
+  });
+
+  it('takes an empty error for no error, so a sign out is still one', () => {
+    expect(parseHelperDisconnected(Buffer.from('{"error":"","errorInfo":12}'))).toEqual({ error: null, ended: true });
   });
 });

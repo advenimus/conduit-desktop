@@ -12,6 +12,9 @@ import { useSessionStore } from "../../../stores/sessionStore";
 import { useShellStore } from "../../../stores/shellStore";
 import { resetPanelSettings, setAddressOnRight } from "../../vault-panel/panelSettings";
 import type { EntryMeta, FolderData } from "../../../types/entry";
+import { dragData } from "../treeDrag";
+import { toast } from "../../common/Toast";
+import { seePlansToastAction } from "../../../lib/plans";
 
 // Stores read settings through window.electron while these modules load.
 vi.hoisted(() => {
@@ -897,7 +900,9 @@ describe("EntryTree double-click", () => {
 
   it.each([
     ["ssh", ["Go to session", "Open new session"]],
+    ["web", ["Go to session", "Open new session"]],
     ["rdp", ["Go to session", "Open with"]],
+    ["vnc", ["Go to session", "Open with"]],
   ])("leads the menu of an open %s entry with its session", async (type, expected) => {
     setup();
     useEntryStore.setState({ entries: [{ ...ENTRIES[1], entry_type: type }] } as never);
@@ -915,5 +920,188 @@ describe("EntryTree double-click", () => {
     const items = showContextMenu.mock.calls[0][2] as { label: string }[];
     expect(items.slice(0, 2).map((i) => i.label)).toEqual(expected);
     useSessionStore.setState({ sessions: [] });
+  });
+});
+
+describe("EntryTree menu of a connection", () => {
+  const openEntry = vi.fn();
+
+  async function setupTree({ open = true } = {}) {
+    setup();
+    openEntry.mockReset();
+    useEntryStore.setState({ openEntry } as never);
+    useVaultStore.setState({ activeVaultId: "v1" } as never);
+    useOpenSessionsStore.setState({ sessions: [] });
+    useSessionStore.setState({ sessions: [], activeSessionId: null });
+    const { addSession } = useSessionStore.getState();
+    if (open) addSession({ id: "s1", type: "ssh", title: "db-01", status: "connected", entryId: "e2", vaultId: "v1" });
+    addSession({ id: "shell", type: "local_shell", title: "Terminal", status: "connected" });
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+  }
+
+  afterEach(() => useSessionStore.getState().clearAll());
+
+  it("offers only Open session for an entry that has no session", async () => {
+    await setupTree({ open: false });
+    const items = await menuFor("db-01");
+    expect(items[0]).toMatchObject({ id: "open", label: "Open session" });
+    expect(items.map((i) => i.label)).not.toContain("Go to session");
+  });
+
+  it("goes to the session from Go to session, without connecting", async () => {
+    await setupTree();
+    await menuFor("db-01", "go_to_session");
+    await waitFor(() => expect(useSessionStore.getState().activeSessionId).toBe("s1"));
+    expect(openEntry).not.toHaveBeenCalled();
+  });
+
+  it("connects again from Open new session", async () => {
+    await setupTree();
+    showContextMenu.mockImplementation(async (_x: number, _y: number, items: MenuItem[]) => items.find((i) => i.label === "Open new session")?.id ?? null);
+    await act(async () => {
+      fireEvent.contextMenu(rowOf("db-01"));
+    });
+    await waitFor(() => expect(openEntry).toHaveBeenCalledWith("e2", undefined));
+  });
+});
+
+describe("EntryTree double-click on a row", () => {
+  it("selects just the gateway it opens, dropping a selection of several", async () => {
+    setup({ selected: ["e1", "e3"] });
+    const gateway = { id: "g1", name: "Edge", entry_type: "credential", credential_type: "rd_gateway", folder_id: null, sort_order: 2 };
+    useEntryStore.setState({ entries: [...ENTRIES, gateway] } as never);
+    render(<EntryTree />);
+    await screen.findByText("Edge");
+
+    fireEvent.doubleClick(rowOf("Edge"));
+
+    await waitFor(() => expect([...useEntryStore.getState().selectedEntryIds]).toEqual(["g1"]));
+  });
+
+  it("selects just that entry, dropping a selection of several", async () => {
+    setup({ selected: ["e1", "e3"] });
+    useEntryStore.setState({ openEntry: vi.fn() } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+
+    fireEvent.doubleClick(rowOf("db-01"));
+
+    expect([...useEntryStore.getState().selectedEntryIds]).toEqual(["e2"]);
+  });
+
+  it("says a locked entry is locked, with the way to the plans, and opens nothing", async () => {
+    setup({ locked: ["e4"] });
+    const openEntry = vi.fn();
+    useEntryStore.setState({ openEntry } as never);
+    const said = vi.spyOn(toast, "error");
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+
+    fireEvent.doubleClick(rowOf("Locked Box"));
+
+    expect(said).toHaveBeenCalledWith("This entry is locked on your plan", { actions: [seePlansToastAction] });
+    expect(openEntry).not.toHaveBeenCalled();
+    said.mockRestore();
+  });
+});
+
+describe("EntryTree in a team vault, where the role differs by folder", () => {
+  const GATEWAY = { id: "g1", name: "Edge", entry_type: "credential", credential_type: "rd_gateway", folder_id: "f2", sort_order: 2, is_favorite: false } as unknown as EntryMeta;
+  const ARCHIVE = { id: "f9", name: "Archive", parent_id: null, sort_order: 1 } as unknown as FolderData;
+
+  /** May only look inside Production; may edit everywhere else, its sub-folder included. */
+  async function setupRoles() {
+    setup({ vaultType: "team" });
+    const moveEntries = vi.fn(async () => ({ moved: 1, failed: 0 }));
+    const moveFolders = vi.fn(async () => ({ moved: 1, failed: 0 }));
+    useEntryStore.setState({ entries: [...ENTRIES, GATEWAY], folders: [...FOLDERS, ARCHIVE], selectedEntryIds: new Set(), moveEntries, moveFolders } as never);
+    useTeamStore.setState({ getEffectiveRole: (folderId?: string) => (folderId === "f1" ? "viewer" : "editor") } as never);
+    render(<EntryTree />);
+    await screen.findByText("Edge");
+    return { moveEntries, moveFolders };
+  }
+
+  const drop = async (target: string, items: { id: string; kind: "entry" | "folder" }[]) => {
+    await act(async () => {
+      fireEvent.drop(rowOf(target), { dataTransfer: { getData: () => dragData(null, items) } });
+    });
+  };
+
+  it("opens the edit dialog of a gateway in a folder the person may edit", async () => {
+    await setupRoles();
+    const edited = vi.fn();
+    const onEdit = (e: Event) => edited((e as CustomEvent).detail);
+    document.addEventListener("conduit:edit-entry", onEdit);
+
+    fireEvent.doubleClick(rowOf("Edge"));
+
+    await waitFor(() => expect(edited).toHaveBeenCalledWith("g1"));
+    expect(openers.openDashboardForEntry).not.toHaveBeenCalled();
+    document.removeEventListener("conduit:edit-entry", onEdit);
+  });
+
+  it("shows the info page of a gateway in a folder the person may only view, though they may edit elsewhere", async () => {
+    await setupRoles();
+    act(() => useEntryStore.setState({ entries: [...ENTRIES, { ...GATEWAY, folder_id: "f1" }] } as never));
+
+    fireEvent.doubleClick(rowOf("Edge"));
+
+    await waitFor(() => expect(openers.openDashboardForEntry).toHaveBeenCalledWith("g1"));
+  });
+
+  it("offers Edit on an entry by the role in its folder", async () => {
+    await setupRoles();
+    expect((await menuFor("db-01")).map((i) => i.id)).toContain("edit");
+    expect((await menuFor("web-01")).map((i) => i.id)).not.toContain("edit");
+  });
+
+  it("moves only what the role where it now sits allows, and says how much was left", async () => {
+    const { moveEntries, moveFolders } = await setupRoles();
+    const said = vi.spyOn(toast, "info");
+
+    await drop("Archive", [{ id: "e1", kind: "entry" }, { id: "e3", kind: "entry" }, { id: "f2", kind: "folder" }, { id: "f1", kind: "folder" }]);
+
+    expect(moveEntries).toHaveBeenCalledWith(["e3"], { folder_id: "f9" }, undefined);
+    expect(moveFolders).toHaveBeenCalledWith(["f1"], "f9", undefined);
+    expect(said).toHaveBeenCalledWith("2 items skipped (circular reference or insufficient permissions)");
+    said.mockRestore();
+  });
+});
+
+describe("EntryTree when the vault in front changes under it to a team one the person may only view", () => {
+  const GATEWAY = { id: "g1", name: "Edge", entry_type: "credential", credential_type: "rd_gateway", folder_id: null, sort_order: 2, is_favorite: false } as unknown as EntryMeta;
+
+  async function becomeViewer() {
+    setup({ role: "viewer" });
+    const moveEntries = vi.fn(async () => ({ moved: 1, failed: 0 }));
+    useEntryStore.setState({ entries: [...ENTRIES, GATEWAY], selectedEntryIds: new Set(), moveEntries } as never);
+    render(<EntryTree />);
+    await screen.findByText("Edge");
+    act(() => useVaultStore.setState({ vaultType: "team", teamVaultId: "t1" } as never));
+    return { moveEntries };
+  }
+
+  it("shows a gateway's info page on double-click instead of its edit dialog", async () => {
+    await becomeViewer();
+
+    fireEvent.doubleClick(rowOf("Edge"));
+
+    await waitFor(() => expect(openers.openDashboardForEntry).toHaveBeenCalledWith("g1"));
+  });
+
+  it("offers no editing in the menu", async () => {
+    await becomeViewer();
+    expect((await menuFor("web-01")).map((i) => i.id)).not.toContain("edit");
+  });
+
+  it("refuses a move", async () => {
+    const { moveEntries } = await becomeViewer();
+
+    await act(async () => {
+      fireEvent.drop(rowOf("Production"), { dataTransfer: { getData: () => dragData(null, [{ id: "e3", kind: "entry" }]) } });
+    });
+
+    expect(moveEntries).not.toHaveBeenCalled();
   });
 });

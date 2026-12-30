@@ -66,6 +66,62 @@ describe("openOrShowEntry", () => {
     expect(shownTab()).toBe("mine");
   });
 
+  it("goes to the person's own tab before a chat's, when neither is in the session record yet", async () => {
+    addTabs(tab({ id: "chats", chatId: "c1" }), tab({ id: "mine" }));
+    await openOrShowEntry("e1");
+    expect(shownTab()).toBe("mine");
+  });
+
+  it("goes to the person's own session before an agent's when neither has a tab yet", async () => {
+    addTabs();
+    useOpenSessionsStore.setState({ sessions: [record({ sessionId: "agent-1", openedBy: AGENT }), record({ sessionId: "mine" })] });
+    await openOrShowEntry("e1");
+    expect(shownTab()).toBe("mine");
+  });
+
+  it("gives a chat's session with no tab yet a tab under that chat", async () => {
+    addTabs();
+    useOpenSessionsStore.setState({ sessions: [record({ sessionId: "chats", openedBy: { kind: "chat", chatId: "c1", name: "Fix web-01" } })] });
+    await openOrShowEntry("e1");
+    expect(connects()).toBe(0);
+    expect(sshTabs()).toEqual([expect.objectContaining({ id: "chats", chatId: "c1" })]);
+    expect(useSessionStore.getState().activeSessionId).not.toBe("chats");
+  });
+
+  it("goes to a session recorded with no vault when no vault is in front", async () => {
+    useVaultStore.setState({ activeVaultId: null });
+    addTabs();
+    useOpenSessionsStore.setState({ sessions: [record({ vault: null })] });
+    await openOrShowEntry("e1");
+    expect(connects()).toBe(0);
+    expect(shownTab()).toBe("s1");
+  });
+
+  it("goes to a tab recorded with no vault when no vault is in front", async () => {
+    useVaultStore.setState({ activeVaultId: null });
+    addTabs(tab({ vaultId: null }));
+    useOpenSessionsStore.setState({ sessions: [record({ vault: null })] });
+    await openOrShowEntry("e1");
+    expect(connects()).toBe(0);
+    expect(shownTab()).toBe("s1");
+  });
+
+  it("reads a front vault the main process has not named yet as no vault", async () => {
+    useVaultStore.setState({ activeVaultId: "unreported:/v/Home.conduit" });
+    addTabs(tab({ vaultId: null }));
+    await openOrShowEntry("e1");
+    expect(connects()).toBe(0);
+    expect(shownTab()).toBe("s1");
+  });
+
+  it("does not take a recorded session that is no connection for one to go to", async () => {
+    addTabs();
+    useOpenSessionsStore.setState({ sessions: [record({ sessionId: "other", connectionType: "command" })] });
+    await openOrShowEntry("e1");
+    expect(connects()).toBe(1);
+    expect(sshTabs().map((s) => s.id)).toEqual(["real-id"]);
+  });
+
   it("goes to a live session before a dropped one, even the person's own", async () => {
     addTabs(tab({ id: "mine", status: "disconnected" }), tab({ id: "agent-1", entryId: undefined, vaultId: undefined }));
     useOpenSessionsStore.setState({ sessions: [record({ sessionId: "agent-1", openedBy: AGENT })] });

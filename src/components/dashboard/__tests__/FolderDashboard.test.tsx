@@ -127,6 +127,15 @@ describe("FolderDashboard header", () => {
     }
   });
 
+  it("names every type it counts", async () => {
+    const types = ["ssh", "rdp", "vnc", "web", "command", "document", "credential"] as const;
+    const all = types.map((entry_type) => entry({ id: entry_type, name: entry_type, entry_type, folder_id: "f1" }));
+    const gateway = entry({ id: "g", name: "Edge", entry_type: "credential", credential_type: "rd_gateway", folder_id: "f1" });
+    const { container } = await setup({ entries: [...all, gateway] });
+    const tiles = container.querySelector("[data-cv-type-tiles]") as HTMLElement;
+    expect(tiles.textContent).toBe("SSH 1 · RDP 1 · VNC 1 · Web 1 · Command 1 · Document 1 · Credential 1 · RD Gateway 1");
+  });
+
   it("counts RD Gateways apart from credentials", async () => {
     const gateway = entry({ id: "g", name: "Edge", entry_type: "credential", credential_type: "rd_gateway", folder_id: "f1" });
     const { container } = await setup({ entries: [ENTRIES[2], gateway] });
@@ -489,6 +498,22 @@ describe("FolderDashboard rows of open entries", () => {
     await act(async () => undefined);
     expect(screen.queryByText(/Open \d+ connections/)).toBeNull();
     expect(openEntry.mock.calls.map((c) => c[0])).toEqual(["s0", "s1", "s3", "s4", "s5"]);
+  });
+
+  it("are not jumped to when one is opened while Open all is still going", async () => {
+    const onScreen = { id: "shell", type: "local_shell" as const, title: "Terminal", status: "connected" as const };
+    const desktops = ["s0", "s1"].map((id) => entry({ id, name: id, entry_type: "rdp", folder_id: "f1" }));
+    useSessionStore.getState().addSession(onScreen);
+    openEntry.mockImplementation(async (id) => {
+      if (id === "s0") useSessionStore.setState((s) => ({ sessions: [...s.sessions, { id: "s1", type: "rdp", title: "s1", status: "connected", entryId: "s1", vaultId: "v1" }] }));
+    });
+    await setup({ entries: desktops });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    await act(async () => undefined);
+
+    expect(openEntry.mock.calls.map((c) => c[0])).toEqual(["s0"]);
+    expect(useSessionStore.getState().activeSessionId).toBe("shell");
   });
 
   it("leave Open all with nothing to do, and it says so", async () => {

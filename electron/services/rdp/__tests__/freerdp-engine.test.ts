@@ -91,9 +91,10 @@ describe('a message longer than the helper ever sends', () => {
   const UNREADABLE = 'The remote desktop helper sent something Conduit could not read.';
 
   it('ends the session with a plain reason, once, and stops the helper', async () => {
-    const { closed } = await open();
+    const { closed, onPurpose } = await open();
     await sends(connected, tooLong);
     expect(closed).toEqual([UNREADABLE]);
+    expect(onPurpose).toEqual([false]);
     expect(helper.kill).toHaveBeenCalledWith('SIGKILL');
 
     helper.emit('exit', null, 'SIGKILL');
