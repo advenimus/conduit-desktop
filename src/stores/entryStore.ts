@@ -203,6 +203,8 @@ interface EntryState extends VaultEntriesShape {
 // Tabs with a connect in flight, so a double-click does not start a second session in one.
 const connectingTabs = new Set<string>();
 
+export const isConnectInFlight = (tabId: string): boolean => connectingTabs.has(tabId);
+
 function toastEntryLocked(): void {
   toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
 }
@@ -773,6 +775,8 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     const session = sessionStore.sessions.find((s) => s.id === sessionId);
     if (!session?.entryId) return;
     if (session.metadata?.reconnecting) return; // guard against double-click
+    // A first connect changes the tab's id as it finishes, which would leave this reconnect with no tab to finish on.
+    if (connectingTabs.has(sessionId)) return;
 
     const entryId = session.entryId;
     const sessionType = session.type;

@@ -78,3 +78,26 @@ describe("a chat's remote desktop beside the person's own tab of the same entry"
     expect(tabs()).toEqual([back("r1"), back("chat-tab")]);
   });
 });
+
+describe("Reconnect picked while the tab is still connecting", () => {
+  it("is left alone, and the tab ends connected and not marked as reconnecting", async () => {
+    useSessionStore.setState({ sessions: [], activeSessionId: null });
+    let connected!: (id: string) => void;
+    let closed!: () => void;
+    invoke.mockImplementation((command: string) => {
+      if (command === "ssh_session_create") return new Promise((resolve) => (connected = resolve));
+      if (command === "terminal_close") return new Promise<void>((resolve) => (closed = () => resolve()));
+      return Promise.resolve(null);
+    });
+    const opening = useEntryStore.getState().openEntry("a1");
+    await vi.waitFor(() => expect(connected).toBeDefined());
+
+    const again = reconnect("a1");
+    connected("new-1");
+    await opening;
+    closed?.();
+    await again;
+
+    expect(tabs()).toEqual([back("new-1")]);
+  });
+});
