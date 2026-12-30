@@ -142,6 +142,9 @@ JSON-RPC error, then exit code 3) and records it in `state().diverged` when:
   and `canUseTool` when the recording asks about tool calls;
 - Claude is started with no MCP server, or more than one;
 - the host answers a tool call differently from the recording (allow where it recorded deny);
+- a recording has the host send a message, stop the turn or take a message back while a turn runs, and
+  the host does it differently: no `PostToolBatch` hook, no message before that hook answers, a message
+  without an id, priority `next` and a human origin, or another message taken back;
 - the host starts a new session where the recording resumes, resumes the original where the
   recording resumes a fork, or sends more messages than the recording holds;
 - a Codex client sends a different method, leaves out a field the recorded client sent (for
@@ -170,12 +173,20 @@ Extra fields are allowed. Values are only compared for thread and turn ids and f
 - Claude: an `allow` answer that returns the offered `localSettings` rule writes
   `.claude/settings.local.json` in the chat folder. The file's content is the stand-in's own guess;
   that a file is written there is recorded behaviour.
+- Claude: a message sent while the `PostToolBatch` hook runs is read in the same turn: Claude Code says
+  so (`command_lifecycle`, `started`), saves it as a `queued_command` attachment, which the SDK's reader
+  lists as a user message under the host's id, and one result names both messages. A message that starts
+  with a slash is not read that way: it runs as a turn of its own once the result came.
+- Claude: `interrupt` and `cancel_async_message` are answered only where the recording has them. A
+  stopped turn ends in an error result, and the process lives on.
+- Claude: a process killed with such a message queued leaves no trace of it that a resume picks up.
 - Codex: a process killed with a question open, then a new process: `thread/turns/list` reads the
   turn as `interrupted`, the question is not asked again, and a new turn asks afresh.
 
 ## The recordings
 
-Claude recordings were made with Claude Code 2.1.335 and Agent SDK 0.3.335 on a small model. The
+Claude recordings were made with Claude Code 2.1.335 and Agent SDK 0.3.335 on a small model, except
+those `RECORDED_LATER` in `claude/tape.mjs` names, made with Claude Code 2.1.358. The
 oldest Claude Code a chat starts on (`OLDEST_VERSIONS` in `electron/services/ai/providers/provider-versions.ts`)
 follows Claude Code's own stable channel, which can be older than the recordings: it is 2.1.332, checked
 with the `real-providers` live suite (`CONDUIT_VERIFY_CLAUDE` pointed at a scratch install of that
@@ -203,6 +214,10 @@ real provider.
 | `thinking-text` | Constructed from `resume-after-restart`: its first process alone, with a thinking block ahead of the reply whose text is shared (`thinking_display` `summarized`), as Claude Code streams it when thinking is shown in full. The recordings' own thinking blocks carry empty text |
 | `wide-reply` | Constructed from `thinking-text`: the same process, with a reply whose text holds a wide table, nested lists, long inline code, a long link and a long command in a code block, to measure that a chat wraps its text |
 | `vault-reach` | Constructed from `ask-allow-deny` for a chat limited to one of two open vaults: `entry_list` names the vault in reach and the user allows it once; `entry_list` names a vault outside the reach and the host refuses it without asking, so the reason reaches the agent as an error tool result |
+| `waiting-read-mid-reply` | A message handed over in the `PostToolBatch` hook is read in the same reply; a second turn, `forkSession` at the message before it, the fork resumed |
+| `waiting-runs-after-reply` | A handed over message that starts with a slash: not read mid-reply, not given back, run as its own turn |
+| `stop-with-waiting` | `interrupt` with `cancel_queued` while a handed over message is queued: it is cancelled, the turn ends, and the same process takes the next message. A turn between the two was cut |
+| `killed-with-waiting` | Killed with a handed over message queued, then resumed with a message |
 | `defer-and-resume`, `defer-resume-with-message`, `defer-resume-input-closed` | Reference only (the defer hook, which Conduit does not use) |
 | `resume-session-at-in-place` | Reference only (starts in a session recorded elsewhere) |
 
@@ -241,8 +256,8 @@ Codex's generated app-server types (`codex app-server generate-ts`, `v2/ModelLis
 tested catalog's models. Make it again when the pinned version moves, from that version's generated types.
 
 Not recorded yet: a real `item/commandExecution/requestApproval` or `item/permissions/requestApproval` (they do not occur
-with the shell removed; `other-requests-declined` builds them from the protocol source), and a real-provider Codex reply. The Claude stand-in does not replay
-`interrupt`; it answers that control request with an error.
+with the shell removed; `other-requests-declined` builds them from the protocol source), and a real-provider Codex reply. The Claude
+recordings made without a `PostToolBatch` hook never call the host's.
 
 ## Re-recording when a provider updates
 
@@ -264,13 +279,15 @@ Claude:
 3. Write one JSON object per line: a `header` line (`scenario`, `note`, `claudeCodeVersion`,
    `agentSdkVersion`, `model`, `recordedOn`, `platform`, `permissionMode`, `options`), then
    `{ ms, kind, data }` with kind `sdk` for every SDK message as yielded, `canUseTool` and
-   `canUseToolAnswer` for each approval, `hook` for each hook call, `kill` where the script killed
+   `canUseToolAnswer` for each approval, `hook` for each hook call (a `PostToolBatch` one with its `event`
+   and `tool_use_ids`, and a `hookAnswer` once it answered), `push` for a message sent while a turn ran,
+   `interrupt` and `cancel` with `interruptAnswer` and `cancelAnswer`, `kill` where the script killed
    the process, and `process` where a new process starts. Put a `label` on SDK messages to name each
    sub-run (each sub-run is one process).
 4. Scrub: home and scratch paths to `/home/user` and `/work`; every UUID to a placeholder
    (`00000000-0000-4000-8000-` plus twelve digits, the same UUID always the same placeholder within a
    file); names, emails, organisation and plan name; thinking signatures; plan usage numbers and
-   reset times; login end dates; the init lists of skills, slash commands, agents and plugins;
+   reset times and scopes; login end dates; the init lists of skills, slash commands, agents and plugins;
    `memory_paths`. Read the result for paths, names, emails and tokens before committing.
 
 Codex:
