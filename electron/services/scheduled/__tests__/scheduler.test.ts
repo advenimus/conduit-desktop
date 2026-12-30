@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLAN_KEEP_MS, Scheduler, type SchedulerDeps } from '../scheduler.js';
 import type { ScheduledChatSetup } from '../scheduled-chat.js';
+import { runWhileWanted } from '../../request-caller.js';
 import type { ChatStartOptions } from '../../chats/chat-host.js';
 import type { ChatProvider } from '../../chats/chat-events.js';
 
@@ -127,6 +128,34 @@ async function running(w: ReturnType<typeof world>) {
 }
 
 describe('saved scheduled chats', () => {
+  it.each([
+    ['a new one', (scheduler: Scheduler) => scheduler.create(setup({ name: 'Second' }))],
+    ['a change', (scheduler: Scheduler, id: string) => scheduler.update(id, setup({ name: 'Changed' }))],
+    ['a pause', (scheduler: Scheduler, id: string) => scheduler.setPaused(id, true)],
+    ['a deletion', (scheduler: Scheduler, id: string) => scheduler.remove(id)],
+  ])('stay as they are when the agent left while it waited for its turn: %s', async (_what, act) => {
+    const w = world();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    const save = w.deps.store.save;
+    let go = () => {};
+    w.deps.store.save = async (list) => {
+      await new Promise<void>((resolve) => (go = resolve));
+      await save(list);
+    };
+    const saving = scheduler.setPaused(id, false);
+    let left = false;
+    const answer = runWhileWanted<unknown>(() => (left ? 'left' : null), () => act(scheduler, id));
+    await vi.advanceTimersByTimeAsync(0);
+    left = true;
+    w.deps.store.save = save;
+    go();
+    await saving;
+    expect(await answer).toBe('left');
+    expect(scheduler.list().map(({ name, paused }) => [name, paused])).toEqual([['Backup check', false]]);
+    scheduler.stop();
+  });
+
   it('does not publish a pause or a deletion that failed to save', async () => {
     const w = world();
     const scheduler = await running(w);

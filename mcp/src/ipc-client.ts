@@ -555,10 +555,10 @@ export class ConduitClient {
   }
 
   async rdpType(connectionId: string, text: string, delayMs: number, vault?: unknown): Promise<void> {
-    await this.sendRequest({
-      type: 'RdpType',
-      payload: { connection_id: connectionId, text, delay_ms: delayMs, ...vaultArg({ vault }) },
-    });
+    await this.sendRequestWithTimeout(
+      { type: 'RdpType', payload: { connection_id: connectionId, text, delay_ms: delayMs, ...vaultArg({ vault }) } },
+      REQUEST_TIMEOUT_MS + text.length * delayMs,
+    );
   }
 
   async rdpSendKey(

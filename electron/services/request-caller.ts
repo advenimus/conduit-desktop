@@ -41,6 +41,40 @@ export function currentChat(): ChatRef | null {
   return chatStorage.getStore() ?? null;
 }
 
+/** Throws when the caller no longer wants the request; `done` is how much of a text went out already. */
+export type Wanted = (done?: number) => void;
+
+const wantedStorage = new AsyncLocalStorage<Wanted>();
+
+/**
+ * Runs an act its caller may stop wanting meanwhile. `left` gives the answer to a caller that did,
+ * else null; it is asked wherever the act calls `mustStillBeWanted`, and its answer then stands.
+ */
+export async function runWhileWanted<R>(left: (done: number) => R | null, run: () => Promise<R>): Promise<R> {
+  const cut: { answer: R | null } = { answer: null };
+  const wanted: Wanted = (done = 0) => {
+    cut.answer ??= left(done);
+    if (cut.answer !== null) throw new Error('The caller no longer wants this.');
+  };
+  try {
+    const answer = await wantedStorage.run(wanted, run);
+    return cut.answer ?? answer;
+  } catch (err) {
+    if (cut.answer !== null) return cut.answer;
+    throw err;
+  }
+}
+
+/** The check of the request being served, for an act that goes out from a callback, where nothing says whose it is. */
+export function wantedNow(): Wanted {
+  return wantedStorage.getStore() ?? (() => {});
+}
+
+/** Called after every wait of an act, right before more of it goes out. The user's own acts always pass. */
+export function mustStillBeWanted(done?: number): void {
+  wantedNow()(done);
+}
+
 /** `sessionId`: the open session the request acts in; null when it acts in none. */
 export function runInSession<T>(sessionId: string | null, fn: () => T): T {
   return sessionStorage.run(sessionId, fn);

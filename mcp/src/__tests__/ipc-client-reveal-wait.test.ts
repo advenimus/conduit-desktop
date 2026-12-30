@@ -72,7 +72,7 @@ describe('ConduitClient reveal wait', () => {
     await stubApp();
     const client = await ConduitClient.connect();
     const limits = armedLimits();
-    await client.rdpType('s', 'hello {{not a ref}}', 10);
+    await client.rdpType('s', 'hello {{not a ref}}', 0);
     await client.connectionOpen('ssh', 'h', 22, null, 'u', 'typed');
     expect(limits()).toEqual([30_000, 30_000]);
   });

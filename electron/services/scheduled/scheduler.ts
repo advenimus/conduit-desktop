@@ -18,6 +18,7 @@ import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView, 
 import { runGate, type RunGate } from './scheduled-run-gate.js';
 import { ranLate, waitsOnUnlock } from './run-notes.js';
 import { SCHEDULED_PLAN_MESSAGE } from './scheduled-plan-gate.js';
+import { mustStillBeWanted } from '../request-caller.js';
 import type { SealedStoreStatus } from '../secure-store/sealed-store.js';
 
 export type { RunWaiting, ScheduledChatView };
@@ -169,6 +170,7 @@ export class Scheduler {
 
   async remove(id: string): Promise<void> {
     await this.serial(async () => {
+      mustStillBeWanted();
       this.own(id);
       await this.save(this.chats.filter((c) => c.id !== id));
     });
@@ -372,7 +374,10 @@ export class Scheduler {
 
   /** Applies a change, saves, tells the window and checks for due runs; resolves to the changed chat. */
   private async change(apply: () => Promise<string>): Promise<ScheduledChatView> {
-    const id = await this.serial(apply);
+    const id = await this.serial(() => {
+      mustStillBeWanted();
+      return apply();
+    });
     this.deps.changed();
     await this.check();
     const view = this.list().find((c) => c.id === id);

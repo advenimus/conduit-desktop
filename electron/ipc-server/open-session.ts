@@ -14,6 +14,7 @@ import { AppState } from '../services/state.js';
 import { SESSION_CLOSED_EVENT } from '../services/session-closed-event.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import type { SessionOrigin } from '../services/session-record.js';
+import { mustStillBeWanted } from '../services/request-caller.js';
 import { refuseIfLocked } from '../services/vault-lock-scope.js';
 import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
@@ -114,6 +115,7 @@ export async function openRdpSession(
 ): Promise<OpenedSession> {
   // Ensure FreeRDP helper binary is available (auto-builds if missing)
   await ensureFreeRdpReady();
+  mustStillBeWanted();
 
   const sessionId = randomUUID();
   const session = state.rdpManager.create(sessionId, { ...opts.config, checkIdentity: opts.checkIdentity });

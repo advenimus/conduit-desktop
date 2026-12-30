@@ -95,9 +95,13 @@ describe('an action record', () => {
     });
 
     it('is refused when Conduit\'s rules stopped it before it ran', () => {
-      for (const code of ['EXTERNAL_AGENTS_OFF', 'TIER_RESTRICTED', 'VAULT_LOCKED', 'SESSION_IN_USE', 'DESTINATION_CHANGED', 'CALLER_GONE']) {
+      for (const code of ['EXTERNAL_AGENTS_OFF', 'TIER_RESTRICTED', 'VAULT_LOCKED', 'SESSION_IN_USE', 'DESTINATION_CHANGED', 'CALLER_GONE', 'CHAT_ENDED']) {
         expect(buildActionRecord(facts({ outcome: err(code), approvals: [] }))).toMatchObject({ result: 'refused', error_code: code, approval: 'not_asked' });
       }
+    });
+
+    it('is failed when a part of it went out before its caller left', () => {
+      expect(buildActionRecord(facts({ outcome: { type: 'Error', payload: { code: 'CHAT_ENDED', message: 'x', typed: 4 } } }))).toMatchObject({ result: 'failed', error_code: 'CHAT_ENDED' });
     });
 
     it('is failed for any other error, and when the request threw', () => {
