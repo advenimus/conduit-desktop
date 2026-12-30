@@ -33,6 +33,9 @@ function heldWords({ messages }: WaitingList): string {
   if (messages.every((m) => m.needsEdit)) return one ? "Not sent. Edit it first, or remove it." : "Not sent. Edit them first, or remove them.";
   // One the agent may have read goes with nothing else, so nobody sends it twice without knowing.
   if (messages.every((m) => m.state !== "waiting")) return one ? "Not sent again by itself. Press Send now, or remove it." : "Not sent again by themselves. Press Send now on one, or remove it.";
+  const plain = messages.filter((m) => m.state === "waiting" && !m.needsEdit).length;
+  if (plain === 0) return "None of these goes by itself.";
+  if (plain < messages.length) return `Send a new message and the unmarked ${plain === 1 ? "one goes" : "ones go"} with it.`;
   return one ? "Not sent. Send a new message and this goes with it, or press Send now." : "Not sent. Send a new message and these go with it, or press Send now on one.";
 }
 

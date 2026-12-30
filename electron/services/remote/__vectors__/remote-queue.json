@@ -1,0 +1,549 @@
+{
+  "about": "Waiting messages on the chat link (docs/REMOTE_LINK.md, Waiting messages). pushes: for a chat's list on the host (list), the exact chat.queue push a phone gets; hides: texts the host's scrub replaces with [secret]; scrubFails: the scrub throws for a text holding this; maxBytes: a small stand-in for the 8 MiB the messages of one push may take. requests: a request as the phone sends it and, for one the host does not take, the error it answers. answers: the results of requests that act.",
+  "pushes": [
+    {
+      "name": "nothing waits",
+      "list": {
+        "held": false,
+        "messages": []
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": false,
+        "messages": []
+      }
+    },
+    {
+      "name": "nothing waits, and the agent can read during its reply",
+      "list": {
+        "held": false,
+        "messages": [],
+        "midReply": true
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": true,
+        "messages": []
+      }
+    },
+    {
+      "name": "two wait, read after this step",
+      "list": {
+        "held": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "waiting"
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting"
+          }
+        ],
+        "midReply": true
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": true,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "one waits, read only after this reply",
+      "list": {
+        "held": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "waiting"
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "held",
+      "list": {
+        "held": true,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "waiting"
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": true,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "one on its way, which nobody can change",
+      "list": {
+        "held": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "sending"
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting"
+          }
+        ],
+        "midReply": true
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": true,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "sending",
+            "needsEdit": false,
+            "editable": false
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "one that may already have been read",
+      "list": {
+        "held": true,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "unsure"
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": true,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "unsure",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "one that needs an edit first",
+      "list": {
+        "held": true,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Log in with [secret]",
+            "state": "waiting",
+            "needsEdit": true
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": true,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Log in with [secret]",
+            "state": "waiting",
+            "needsEdit": true,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "one that needs an edit and may already have been read",
+      "list": {
+        "held": true,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Log in with [secret]",
+            "state": "unsure",
+            "needsEdit": true
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": true,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Log in with [secret]",
+            "state": "unsure",
+            "needsEdit": true,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a secret in one is hidden, so that one cannot be edited here",
+      "hides": [
+        "hunter2"
+      ],
+      "list": {
+        "held": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Log in with hunter2",
+            "state": "waiting"
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting"
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Log in with [secret]",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": false
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "one that could not be checked is kept without its words",
+      "scrubFails": "web-02",
+      "list": {
+        "held": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Skip web-02",
+            "state": "waiting"
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting"
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "[not shown: could not be checked for secrets]",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": false
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "one too long for the phone is cut, so it cannot be edited here",
+      "maxBytes": 400,
+      "list": {
+        "held": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Read these lines first. 012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+            "state": "waiting"
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting"
+          }
+        ]
+      },
+      "push": {
+        "v": 1,
+        "t": "chat.queue",
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "held": false,
+        "midReply": false,
+        "messages": [
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01",
+            "text": "Read these lines first. 0123456789012345678901234567890123456789012345678901\n\n[Cut here: the rest is too long to send to a phone. It is all in the chat on the computer.]",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": false
+          },
+          {
+            "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a02",
+            "text": "Then mail me",
+            "state": "waiting",
+            "needsEdit": false,
+            "editable": true
+          }
+        ]
+      }
+    }
+  ],
+  "requests": [
+    {
+      "name": "watch with the waiting messages",
+      "t": "chat.watch",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "from": 0,
+        "queue": true
+      }
+    },
+    {
+      "name": "watch as an older phone does",
+      "t": "chat.watch",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "from": 0
+      }
+    },
+    {
+      "name": "send from a screen that shows the waiting messages",
+      "t": "chat.send",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "text": "Skip web-02",
+        "queue": true
+      }
+    },
+    {
+      "name": "send as an older phone does",
+      "t": "chat.send",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "text": "Skip web-02"
+      }
+    },
+    {
+      "name": "remove a waiting message",
+      "t": "chat.queue_remove",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01"
+      }
+    },
+    {
+      "name": "send a waiting message now",
+      "t": "chat.queue_send_now",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01"
+      }
+    },
+    {
+      "name": "a queue that is not true or false in a watch",
+      "t": "chat.watch",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "from": 0,
+        "queue": "yes"
+      },
+      "error": {
+        "code": "bad_request",
+        "message": "Say whether the phone shows what waits."
+      }
+    },
+    {
+      "name": "a queue that is not true or false in a send",
+      "t": "chat.send",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "text": "Skip web-02",
+        "queue": 1
+      },
+      "error": {
+        "code": "bad_request",
+        "message": "Say whether the phone shows what waits."
+      }
+    },
+    {
+      "name": "a removal that names no message",
+      "t": "chat.queue_remove",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10"
+      },
+      "error": {
+        "code": "bad_request",
+        "message": "No message was named."
+      }
+    },
+    {
+      "name": "a removal that names no chat",
+      "t": "chat.queue_remove",
+      "args": {
+        "id": "5a1c0a4e-7d1b-4b3e-9a51-0c6d2f7e8a01"
+      },
+      "error": {
+        "code": "bad_request",
+        "message": "No chat was named."
+      }
+    },
+    {
+      "name": "a send now that names no message",
+      "t": "chat.queue_send_now",
+      "args": {
+        "chatId": "0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10",
+        "id": ""
+      },
+      "error": {
+        "code": "bad_request",
+        "message": "No message was named."
+      }
+    }
+  ],
+  "answers": [
+    {
+      "name": "a send that went, or was added to those waiting",
+      "t": "chat.send",
+      "queue": true,
+      "results": [
+        {
+          "outcome": "sent"
+        },
+        {
+          "outcome": "waiting"
+        }
+      ]
+    },
+    {
+      "name": "a send as an older phone does",
+      "t": "chat.send",
+      "queue": false,
+      "results": [
+        {}
+      ]
+    },
+    {
+      "name": "a removal",
+      "t": "chat.queue_remove",
+      "results": [
+        {}
+      ]
+    },
+    {
+      "name": "a send now that went, or goes once the reply stopped",
+      "t": "chat.queue_send_now",
+      "results": [
+        {
+          "outcome": "sent"
+        },
+        {
+          "outcome": "waiting"
+        }
+      ]
+    }
+  ]
+}

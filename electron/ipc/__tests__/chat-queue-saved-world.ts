@@ -8,7 +8,7 @@ import path from 'node:path';
 import { FakeIpc } from './sync-fakes.js';
 import { FakeProvider } from './chat-queue-world.js';
 import { registerChatHandlers, type ChatIpcDeps } from '../chats.js';
-import { ChatHost, type Handover, type ProviderChat } from '../../services/chats/chat-host.js';
+import { ChatHost, type ProviderChat, type ProviderChatPorts } from '../../services/chats/chat-host.js';
 import type { ChatEvent, ChatProvider, WaitingList } from '../../services/chats/chat-events.js';
 import { savedWaiting } from '../../services/chats/chat-queue-file.js';
 import { chatRecorder } from '../../services/chats/chat-recorder.js';
@@ -45,6 +45,8 @@ export interface AppOptions {
   scrub?: () => ((text: string) => string) | null;
   /** The ids the provider's own history holds. */
   history?: { has(id: string): boolean };
+  /** A chat opened again waits for this first. */
+  opens?: Promise<void>;
   /** Refuses the first message of a chat opened again. */
   sendRefusal?: Error;
   provider?: ChatProvider;
@@ -61,16 +63,16 @@ export function app(options: AppOptions = {}) {
   const tap = savedEventTap(saved);
   const recorder = chatRecorder({ store: () => tap.store, ownerId: () => viewer.id, scrub: () => scrub.fn(), now: () => clock });
   const providers: FakeProvider[] = [];
-  const make = (emit: (event: ChatEvent) => void, beginHandover?: () => Handover | null): ProviderChat => {
-    const provider = new SavedProvider(emit, beginHandover);
+  const make = (emit: (event: ChatEvent) => void, ports?: ProviderChatPorts): ProviderChat => {
+    const provider = new SavedProvider(emit, ports?.beginHandover, ports?.takesMidReply);
     provider.history = options.history ?? new Set();
     providers.push(provider);
     return provider;
   };
   const host = new ChatHost(
     {
-      [name]: (_id: string, emit: (event: ChatEvent) => void, _options: unknown, ports?: { beginHandover(): Handover | null }) => {
-        const provider = make(emit, ports?.beginHandover);
+      [name]: (_id: string, emit: (event: ChatEvent) => void, _options: unknown, ports?: ProviderChatPorts) => {
+        const provider = make(emit, ports);
         // Names its conversation at once, so the chat can continue on it.
         queueMicrotask(() => emit({ type: 'conversation', id: 'session-1', model: null }));
         return provider;
@@ -80,15 +82,16 @@ export function app(options: AppOptions = {}) {
     () => CHAT,
     recorder.started,
     {
-      [name]: async (_id: string, emit: (event: ChatEvent) => void, _resume: unknown, ports?: { beginHandover(): Handover | null }) => {
-        const provider = make(emit, ports?.beginHandover);
+      [name]: async (_id: string, emit: (event: ChatEvent) => void, _resume: unknown, ports?: ProviderChatPorts) => {
+        await options.opens;
+        const provider = make(emit, ports);
         providers[providers.length - 1].refusal = options.sendRefusal ?? null;
         return provider;
       },
     },
     { now: () => 0, closeSessions: async () => {}, waiting: savedWaiting({ store: () => tap.store, scrub: () => scrub.fn() }) },
   );
-  const deps = { host, saved: tap.store, recorder, viewerId: () => viewer.id, removeWorkFolder: () => {}, autoDeleteDays: () => 0, now: () => clock } as unknown as ChatIpcDeps;
+  const deps = { host, saved: tap.store, recorder, viewerId: () => viewer.id, scrub: () => scrub.fn(), removeWorkFolder: () => {}, autoDeleteDays: () => 0, now: () => clock } as unknown as ChatIpcDeps;
   const ipc = new FakeIpc();
   registerChatHandlers(deps, ipc);
   const ask = (channel: string, args: Record<string, unknown> = {}) => ipc.invoke(channel, { chatId: CHAT, ...args });
@@ -105,6 +108,7 @@ export function app(options: AppOptions = {}) {
     ipc,
     deps,
     saved: tap.store,
+    onSaved: tap.onSaved,
     recorder,
     viewer,
     scrub,

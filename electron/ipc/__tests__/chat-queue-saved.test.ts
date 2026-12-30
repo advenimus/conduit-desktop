@@ -153,6 +153,30 @@ describe('waiting messages after a restart', () => {
     expect(waitingFiles(a)).toEqual([]);
   });
 
+  it('stay listed, kept and named as any other once Stop called one back and it goes with the next message', async () => {
+    const a = await waitingApp([]);
+    a.provider().end();
+    const start = deferred();
+    a.provider().startUp = start.promise;
+    const sent = a.says('Skip web-02');
+    await settle();
+    const stopped = a.ask('chat_interrupt');
+    start.resolve();
+    await Promise.all([sent, stopped]);
+    const id = await a.idOf('Skip web-02');
+    const again = deferred();
+    a.provider().startUp = again.promise;
+    const next = a.says('Go on');
+    await settle();
+    expect((await a.list()).messages).toEqual([['Skip web-02', 'sending']]);
+    await a.written();
+    expect((await a.restart().list()).messages).toEqual([['Skip web-02', 'unsure']]);
+    again.resolve();
+    await next;
+    await a.written();
+    expect((await a.saved.read(CHAT, VIEWER))!.events.at(-1)).toMatchObject({ text: 'Skip web-02\n\nGo on', waitingIds: [id] });
+  });
+
   it('are kept sealed, in a file only the user can open', async () => {
     const a = await waitingApp(['Skip web-02']);
     expect(waitingFiles(a)).toEqual([`${CHAT}.waiting`]);

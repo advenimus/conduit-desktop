@@ -1,0 +1,439 @@
+// @vitest-environment node
+// A chat's waiting messages on a paired phone: the phone's session, the host link and the phone's
+// chat actions over the real chat host, queue and saved chats.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { phonePushes, type PhonePush } from '../../services/remote/phone-push.js';
+import type { RemoteActionEntry } from '../../services/remote/host-link.js';
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
+vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
+vi.mock('../../services/chats/app-saved-chats.js', () => ({ appSavedChats: () => ({}), openVaultsScrub: () => null }));
+
+const { app, CHAT, removeFolders, VIEWER } = await import('./chat-queue-saved-world.js');
+const { deferred, settle } = await import('./chat-queue-world.js');
+const { createRemoteChats } = await import('../remote-chats.js');
+const { HostLink } = await import('../../services/remote/host-link.js');
+const { pairedLink, RemotePhone } = await import('../../services/remote/__tests__/remote-phone.js');
+
+type App = ReturnType<typeof app>;
+type Phone = Awaited<ReturnType<typeof phoneOf>>;
+interface Said {
+  re?: string;
+  t?: string;
+  ok?: boolean;
+  result?: unknown;
+  error?: { code: string; message: string };
+  chatId?: string;
+  event?: { waitingIds?: string[] };
+  held?: boolean;
+  midReply?: boolean;
+  messages?: Array<{ id: string; text: string; state: string; needsEdit: boolean; editable: boolean }>;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  removeFolders();
+});
+
+/** A phone paired to the computer `a` runs on, in session. */
+async function phoneOf(a: App) {
+  const { link, phoneKey } = pairedLink();
+  const remote = createRemoteChats({
+    chat: a.deps,
+    questions: () => [],
+    answer: () => 'accepted',
+    callKey: Buffer.alloc(32, 3),
+    hostName: () => 'Desk',
+    openVaults: () => [],
+    onSaved: a.onSaved,
+    sessionPictures: { owned: () => [], openName: () => null, take: async () => null },
+    hostState: () => ({ needsUnlock: false, lockedVaults: [] }),
+  });
+  const sent: Buffer[] = [];
+  const logged: RemoteActionEntry[] = [];
+  const wrote: string[] = [];
+  const host = new HostLink(link, {
+    chats: remote,
+    scheduled: { list: async () => [], setPaused: async () => [], runNow: async () => 'run' } as never,
+    send: (frames) => sent.push(...frames),
+    log: (entry) => logged.push(entry),
+    signedIn: () => a.viewer.id !== null,
+    planAllows: async () => true,
+    now: () => 1000,
+    wrote: (chatId) => wrote.push(chatId),
+  });
+  const phone = new RemotePhone(link, phoneKey);
+  const open = async () => {
+    await host.receive(phone.hello());
+    phone.answer(sent.splice(0)[0]);
+  };
+  await open();
+  /** Everything the phone got since it last looked. */
+  const got = () => phone.read(sent.splice(0)) as Said[];
+  const tell = async (t: string, args: Record<string, unknown> = {}, id?: string) => {
+    for (const frame of phone.request(t, { chatId: CHAT, ...args }, id).frames) await host.receive(frame);
+  };
+  const ask = async (t: string, args: Record<string, unknown> = {}, id?: string) => {
+    await tell(t, args, id);
+    return got();
+  };
+  return { remote, host, open, got, tell, ask, logged, wrote };
+}
+
+const lists = (said: Said[]) => said.filter((m) => m.t === 'chat.queue').map(({ held, messages }) => [held, messages!.map((m) => [m.text, m.state])]);
+const answerIn = (said: Said[]) => said.find((m) => m.re !== undefined)!;
+const total = async (a: App) => (await a.saved.read(CHAT, VIEWER))!.events.length;
+
+/** A chat with a reply running, these messages waiting, and a phone that watches it. */
+async function watched(texts: string[], queue: Record<string, unknown> = { queue: true }) {
+  const a = app();
+  const claude = await a.replying('Check the backups');
+  for (const text of texts) await a.says(text);
+  const phone = await phoneOf(a);
+  const first = await phone.ask('chat.watch', { from: await total(a), ...queue });
+  return { a, claude, phone, first };
+}
+
+describe('a phone that watches a chat with its waiting messages', () => {
+  it('gets the list right after the answer, and again when the computer removes one', async () => {
+    const { a, phone, first } = await watched(['Skip web-02', 'Then mail me']);
+    const id = await a.idOf('Skip web-02');
+    expect(first.map((m) => m.t ?? 'answer')).toEqual(['answer', 'chat.queue']);
+    expect(first[1]).toEqual({
+      v: 1, t: 'chat.queue', chatId: CHAT, held: false, midReply: false,
+      messages: [
+        { id, text: 'Skip web-02', state: 'waiting', needsEdit: false, editable: true },
+        { id: await a.idOf('Then mail me'), text: 'Then mail me', state: 'waiting', needsEdit: false, editable: true },
+      ],
+    });
+    await a.ask('chat_queue_remove', { id });
+    expect(lists(phone.got())).toEqual([[false, [['Then mail me', 'waiting']]]]);
+  });
+
+  it('gets an empty list too, which tells it that this computer can hold messages', async () => {
+    const { a, phone, first } = await watched([]);
+    expect(lists(first)).toEqual([[false, []]]);
+    await a.says('Skip web-02');
+    expect(lists(phone.got())).toEqual([[false, [['Skip web-02', 'waiting']]]]);
+  });
+
+  it('gets every change in order: held, on its way, gone, and whether the agent reads during its reply', async () => {
+    const { a, claude, phone } = await watched(['Skip web-02']);
+    claude.takesMidReply(true);
+    expect(phone.got().map((m) => m.midReply)).toEqual([true]);
+    await a.ask('chat_interrupt');
+    await a.says('Go on');
+    await a.says('And the logs');
+    const handover = claude.beginHandover()!;
+    handover.unsure();
+    expect(lists(phone.got())).toEqual([
+      [true, [['Skip web-02', 'waiting']]],
+      [false, [['Skip web-02', 'sending']]],
+      [false, []],
+      [false, [['And the logs', 'waiting']]],
+      [false, [['And the logs', 'sending']]],
+      [false, [['And the logs', 'unsure']]],
+    ]);
+  });
+
+  it('gets the message that names a waiting one before the list without it, sent or read during a reply', async () => {
+    const { a, claude, phone } = await watched(['Skip web-02']);
+    const sent = await a.idOf('Skip web-02');
+    claude.end();
+    await settle();
+    await a.says('Then mail me');
+    const read = await a.idOf('Then mail me');
+    claude.beginHandover()!.read();
+    const said = phone.got();
+    for (const id of [sent, read]) {
+      const named = said.findIndex((m) => m.t === 'chat.event' && m.event?.waitingIds?.includes(id) === true);
+      const listed = said.map((m) => m.t === 'chat.queue' && m.messages!.some((row) => row.id === id)).lastIndexOf(true);
+      const gone = said.findIndex((m, i) => i > listed && m.t === 'chat.queue');
+      expect(named).toBeGreaterThan(-1);
+      expect(named).toBeLessThan(gone);
+    }
+  });
+
+  it('misses no change made while the watch was set up, and gets no older list after a newer one', async () => {
+    const a = app();
+    await a.replying('Check the backups');
+    await a.says('One');
+    const phone = await phoneOf(a);
+    const from = await total(a);
+    const load = a.host.queue.load.bind(a.host.queue);
+    const loaded = deferred();
+    vi.spyOn(a.host.queue, 'load').mockImplementation(async (chatId) => {
+      await load(chatId);
+      await loaded.promise;
+    });
+    const asked = phone.tell('chat.watch', { from, queue: true });
+    await vi.waitFor(() => expect(a.host.queue.load).toHaveBeenCalled());
+    await a.says('Two');
+    expect(lists(phone.got())).toEqual([]);
+    loaded.resolve();
+    await asked;
+    await a.says('Three');
+    const said = phone.got();
+    expect(said[0].re).toBeDefined();
+    expect(lists(said)).toEqual([
+      [false, [['One', 'waiting'], ['Two', 'waiting']]],
+      [false, [['One', 'waiting'], ['Two', 'waiting'], ['Three', 'waiting']]],
+    ]);
+  });
+
+  it('gets the messages of a chat that is not open, held, as they were kept', async () => {
+    const before = app();
+    await before.replying('Check the backups');
+    await before.says('Skip web-02');
+    await before.written();
+    const a = before.restart();
+    const phone = await phoneOf(a);
+    const said = await phone.ask('chat.watch', { from: await total(a), queue: true });
+    expect(lists(said)).toEqual([[true, [['Skip web-02', 'waiting']]]]);
+  });
+
+  it.each([
+    ['it stops watching', async (_a: App, phone: Phone) => void (await phone.ask('chat.unwatch'))],
+    ['its session ends', async (_a: App, phone: Phone) => {
+      phone.host.drop();
+      await phone.open();
+    }],
+    ['its plan lapsed', async (_a: App, phone: Phone) => phone.host.stopWatches()],
+    ['another account signed in here', async (a: App) => void (a.viewer.id = 'user-2')],
+  ])('gets no more once %s', async (_what, end) => {
+    const { a, phone } = await watched(['Skip web-02']);
+    await end(a, phone);
+    a.host.queue.hold(CHAT);
+    expect(phone.got()).toEqual([]);
+  });
+
+  it('starts no list for a watch that ended before it began to listen', async () => {
+    const a = app();
+    await a.replying('Check the backups');
+    const { remote } = await phoneOf(a);
+    const watch = await remote.watch(CHAT, true);
+    watch.stop();
+    const told = vi.fn();
+    watch.listenQueue!(told);
+    await a.says('Skip web-02');
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it('gets each change once after it watched the chat again', async () => {
+    const { a, phone } = await watched(['Skip web-02']);
+    await phone.ask('chat.watch', { from: await total(a), queue: true });
+    a.host.queue.hold(CHAT);
+    expect(lists(phone.got())).toEqual([[true, [['Skip web-02', 'waiting']]]]);
+  });
+
+  it('gets nothing about another chat', async () => {
+    const { a, phone } = await watched([]);
+    a.host.queue.add('7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10', 'Not yours to see');
+    expect(phone.got()).toEqual([]);
+  });
+
+  it('gets no list of a chat of another account, nor of one signed out while the list was read', async () => {
+    const a = app();
+    await a.replying('Check the backups');
+    await a.says('Skip web-02');
+    a.host.closeAll();
+    const phone = await phoneOf(a);
+    const from = await total(a);
+    a.viewer.id = 'user-2';
+    expect(await phone.ask('chat.watch', { from: 0, queue: true })).toMatchObject([{ ok: false, error: { code: 'not_found' } }]);
+    a.viewer.id = VIEWER;
+    const load = vi.spyOn(a.host.queue, 'load').mockImplementation(async () => void (a.viewer.id = 'user-2'));
+    expect(await phone.ask('chat.watch', { from, queue: true })).toMatchObject([{ ok: false, error: { code: 'not_found' } }]);
+    load.mockRestore();
+    a.viewer.id = VIEWER;
+    a.host.queue.hold(CHAT);
+    a.host.queue.add(CHAT, 'Later');
+    expect(phone.got()).toEqual([]);
+  });
+
+  it('gets words with secrets hidden, and a message that could not be checked without its words', async () => {
+    const { a, phone } = await watched([]);
+    a.scrub.fn = () => (text) => text.replaceAll('hunter2', '[secret]');
+    await a.says('Log in with hunter2');
+    expect(phone.got()[0].messages).toMatchObject([{ text: 'Log in with [secret]', editable: false }]);
+    a.scrub.fn = () => {
+      throw new Error('no key');
+    };
+    await a.says('Then mail me');
+    expect(phone.got()[0].messages).toMatchObject([
+      { text: '[not shown: could not be checked for secrets]', editable: false },
+      { text: '[not shown: could not be checked for secrets]', editable: false },
+    ]);
+  });
+});
+
+describe('a phone from before waiting messages', () => {
+  it('gets no list, and its messages are refused while a reply runs and sent alone after', async () => {
+    const { a, claude, phone, first } = await watched(['Skip web-02'], {});
+    expect(first).toEqual([{ v: 1, re: expect.any(String), ok: true, result: { total: await total(a) } }]);
+    expect(answerIn(await phone.ask('chat.send', { text: 'From the phone' })).error).toEqual({ code: 'failed', message: 'Wait for the reply before sending another message.' });
+    await a.ask('chat_interrupt');
+    phone.got();
+    const said = await phone.ask('chat.send', { text: 'From the phone' });
+    expect(answerIn(said).result).toEqual({});
+    expect(said.map((m) => m.t ?? 'answer')).toEqual(['chat.event', 'answer']);
+    expect(claude.sent).toEqual(['Check the backups', 'From the phone']);
+    expect(await a.list()).toEqual({ held: true, messages: [['Skip web-02', 'waiting']] });
+  });
+});
+
+describe("a message from a phone that shows the list", () => {
+  it('waits while a reply runs, and goes when it ends', async () => {
+    const { a, claude, phone } = await watched(['Skip web-02']);
+    const said = await phone.ask('chat.send', { text: 'Then mail me', queue: true });
+    expect(answerIn(said).result).toEqual({ outcome: 'waiting' });
+    expect(lists(said)).toEqual([[false, [['Skip web-02', 'waiting'], ['Then mail me', 'waiting']]]]);
+    claude.end();
+    await settle();
+    expect(claude.sent).toEqual(['Check the backups', 'Skip web-02\n\nThen mail me']);
+    expect(phone.wrote).toEqual([CHAT]);
+    expect(await a.list()).toEqual({ held: false, messages: [] });
+  });
+
+  it('is told as replied once, when the last reply ends and not the one it waited for', async () => {
+    const { a, claude, phone } = await watched([]);
+    const pushed: PhonePush[] = [];
+    const pushes = phonePushes({
+      hostIds: () => ['host-1'],
+      waiting: async () => 0,
+      send: async (push) => (pushed.push(push), true),
+      presence: { idleState: () => 'idle', idleSeconds: () => 999, onAway: () => () => {}, onResume: () => () => {} },
+      goesOn: (chatId) => a.host.goesOn(chatId),
+    });
+    a.onSaved((chatId, event) => pushes.chatEvent(chatId, event));
+    await phone.ask('chat.send', { text: 'Then mail me', queue: true });
+    phone.wrote.forEach((chatId) => pushes.phoneWrote(chatId));
+    claude.end();
+    await settle();
+    expect(claude.sent).toEqual(['Check the backups', 'Then mail me']);
+    expect(pushed).toEqual([]);
+    claude.end();
+    await settle();
+    expect(pushed).toEqual([{ kind: 'replied', chatId: CHAT, hostId: 'host-1', badge: 0 }]);
+  });
+
+  it('goes at once to a free chat, with the held ones ahead of it', async () => {
+    const { a, claude, phone } = await watched(['Skip web-02']);
+    await a.ask('chat_interrupt');
+    expect(answerIn(await phone.ask('chat.send', { text: 'Go on', queue: true })).result).toEqual({ outcome: 'sent' });
+    expect(claude.sent).toEqual(['Check the backups', 'Skip web-02\n\nGo on']);
+  });
+
+  it('opens a chat that is not open, with the held ones ahead of it', async () => {
+    const before = app();
+    const claude = await before.replying('Check the backups');
+    await before.says('Skip web-02');
+    await before.ask('chat_interrupt');
+    claude.emit({ type: 'ended' });
+    await before.written();
+    const a = before.restart();
+    const phone = await phoneOf(a);
+    expect(answerIn(await phone.ask('chat.send', { text: 'Go on', queue: true })).result).toEqual({ outcome: 'sent' });
+    expect(a.provider().sent).toEqual(['Skip web-02\n\nGo on']);
+  });
+
+  it('joins those waiting while the computer still opens the chat', async () => {
+    const before = app();
+    await before.replying('Check the backups');
+    before.provider().end();
+    await before.written();
+    const opening = deferred();
+    const a = before.restart({ opens: opening.promise });
+    const phone = await phoneOf(a);
+    const opened = a.ask('chat_continue');
+    await vi.waitFor(() => expect(a.host.isContinuing(CHAT)).toBe(true));
+    expect(answerIn(await phone.ask('chat.send', { text: 'From the phone', queue: true })).result).toEqual({ outcome: 'waiting' });
+    opening.resolve();
+    await opened;
+    await settle();
+    expect(a.provider().sent).toEqual(['From the phone']);
+  });
+
+  it('is refused with the words of the computer when it is one too many, and is not counted as written', async () => {
+    const { phone } = await watched(Array.from({ length: 20 }, (_, i) => `Message ${i + 1}`));
+    expect(answerIn(await phone.ask('chat.send', { text: 'Message 21', queue: true })).error).toEqual({
+      code: 'failed',
+      message: '20 messages are already waiting in this chat. Remove one, or wait until they are sent.',
+    });
+    expect(phone.wrote).toEqual([]);
+  });
+});
+
+describe('what a phone does to a waiting message', () => {
+  it('removes it once, however often it asks under one id, and the computer sees it gone', async () => {
+    const { a, phone } = await watched(['Skip web-02', 'Then mail me']);
+    const id = await a.idOf('Skip web-02');
+    const said = await phone.ask('chat.queue_remove', { id }, 'once');
+    expect(answerIn(said)).toEqual({ v: 1, re: 'once', ok: true, result: {} });
+    expect(lists(said)).toEqual([[false, [['Then mail me', 'waiting']]]]);
+    expect(await phone.ask('chat.queue_remove', { id }, 'once')).toEqual([{ v: 1, re: 'once', ok: true, result: {} }]);
+    expect((await a.list()).messages).toEqual([['Then mail me', 'waiting']]);
+    expect(answerIn(await phone.ask('chat.queue_remove', { id })).error).toEqual({ code: 'failed', message: 'That message is not waiting any more.' });
+  });
+
+  it('sends it now, once, and is told how it stands', async () => {
+    const { a, claude, phone } = await watched(['Skip web-02', 'Stop at once']);
+    const id = await a.idOf('Stop at once');
+    expect(answerIn(await phone.ask('chat.queue_send_now', { id }, 'now')).result).toEqual({ outcome: 'waiting' });
+    await settle();
+    expect(answerIn(await phone.ask('chat.queue_send_now', { id }, 'now')).result).toEqual({ outcome: 'waiting' });
+    expect(claude.sent).toEqual(['Check the backups', 'Stop at once']);
+    expect((await a.list()).messages).toEqual([['Skip web-02', 'waiting']]);
+    expect(phone.wrote).toEqual([CHAT]);
+  });
+
+  it('is refused for one on its way, and for one that needs an edit first', async () => {
+    const { a, claude, phone } = await watched(['Skip web-02']);
+    const handover = claude.beginHandover()!;
+    const id = await a.idOf('Skip web-02');
+    for (const t of ['chat.queue_remove', 'chat.queue_send_now']) {
+      expect(answerIn(await phone.ask(t, { id })).error).toEqual({ code: 'failed', message: 'That message is already being sent.' });
+    }
+    handover.notRead();
+
+    const before = app({ scrub: () => (text) => text.replaceAll('hunter2', '[secret]') });
+    await before.replying('Check the backups');
+    await before.says('Log in with hunter2');
+    await before.written();
+    const after = before.restart();
+    const other = await phoneOf(after);
+    const [, list] = await other.ask('chat.watch', { from: await total(after), queue: true });
+    expect(list.messages).toMatchObject([{ text: 'Log in with [secret]', needsEdit: true, editable: true }]);
+    expect(answerIn(await other.ask('chat.queue_send_now', { id: list.messages![0].id })).error).toEqual({
+      code: 'failed',
+      message: 'A password was removed from this message. Edit it before sending.',
+    });
+  });
+
+  it('is refused in a chat of another account, as a chat that is not there', async () => {
+    const { a, phone } = await watched(['Skip web-02']);
+    const id = await a.idOf('Skip web-02');
+    a.host.closeAll();
+    a.viewer.id = 'user-2';
+    for (const [t, args] of [['chat.queue_remove', { id }], ['chat.queue_send_now', { id }], ['chat.send', { text: 'x', queue: true }]] as const) {
+      expect(answerIn(await phone.ask(t, args)).error).toEqual({ code: 'not_found', message: 'This chat was not found.' });
+    }
+    a.viewer.id = VIEWER;
+    expect((await a.list()).messages).toEqual([['Skip web-02', 'waiting']]);
+    expect(phone.wrote).toEqual([]);
+  });
+
+  it('is written to the action log with its chat, and never its words', async () => {
+    const { a, phone } = await watched(['Skip web-02', 'Then mail me']);
+    await phone.ask('chat.queue_remove', { id: await a.idOf('Skip web-02') });
+    await phone.ask('chat.queue_send_now', { id: 'gone' });
+    await phone.ask('chat.send', { text: 'And the logs', queue: true });
+    expect(phone.logged.map((e) => [e.request, e.chatId, e.result, e.errorCode])).toEqual([
+      ['chat.watch', CHAT, 'ran', null],
+      ['chat.queue_remove', CHAT, 'ran', null],
+      ['chat.queue_send_now', CHAT, 'failed', 'FAILED'],
+      ['chat.send', CHAT, 'ran', null],
+    ]);
+    expect(JSON.stringify(phone.logged)).not.toMatch(/web-02|mail|logs/);
+  });
+});

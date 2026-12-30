@@ -245,9 +245,19 @@ describe("the list", () => {
     expect(button("Remove", line)).toBeEnabled();
     expect(screen.getByRole("heading", { name: /1 message on hold/ })).toHaveTextContent("Not sent. Edit it first, or remove it.");
     push({ held: true, messages: [{ ...waits("Log in with [secret]"), needsEdit: true }, waits("Two")] });
-    expect(screen.getByRole("heading", { name: /2 messages on hold/ })).toHaveTextContent("Not sent. Send a new message and these go with it, or press Send now on one.");
     push({ held: true, messages: [{ ...waits("Log in with [secret]", "unsure"), needsEdit: true }] });
     expect(row("Log in with [secret]")).toHaveTextContent("May already have been read. A password was removed.");
+  });
+
+  it("promises only the plain messages to go with a new one when others on hold cannot", async () => {
+    await open();
+    const says = (words: string) => expect(screen.getByRole("heading", { name: /messages on hold/ })).toHaveTextContent(words);
+    push({ held: true, messages: [waits("One", "unsure"), waits("Two")] });
+    says("Send a new message and the unmarked one goes with it.");
+    push({ held: true, messages: [{ ...waits("Log in with [secret]"), needsEdit: true }, waits("Two"), waits("Three")] });
+    says("Send a new message and the unmarked ones go with it.");
+    push({ held: true, messages: [waits("One", "unsure"), { ...waits("Log in with [secret]"), needsEdit: true }] });
+    says("None of these goes by itself.");
   });
 
   it("does not say the agent reads a message next that needs an edit first", async () => {

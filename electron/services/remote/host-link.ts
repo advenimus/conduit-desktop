@@ -321,10 +321,11 @@ export class HostLink {
         return this.answer(request.id, request.reply);
       case 'chat.read':
         return { reply: ok(request.id, await chats.read(request.chatId, request.before, request.limit)), chatId: request.chatId };
-      case 'chat.send':
-        await chats.send(request.chatId, request.text);
+      case 'chat.send': {
+        const result = request.queue ? await chats.submit(request.chatId, request.text) : await chats.send(request.chatId, request.text);
         this.deps.wrote?.(request.chatId);
-        return { reply: ok(request.id, {}), chatId: request.chatId };
+        return { reply: ok(request.id, result ?? {}), chatId: request.chatId };
+      }
       case 'chat.stop':
         await chats.stop(request.chatId);
         return { reply: ok(request.id, {}), chatId: request.chatId };
@@ -334,7 +335,7 @@ export class HostLink {
         return { reply: ok(request.id, { chatId: started.chatId }), chatId: started.chatId };
       }
       case 'chat.watch':
-        return this.watch(request.id, request.chatId, request.from, generation);
+        return this.watch(request, generation);
       case 'chat.unwatch':
         this.watches.get(request.chatId)?.stop();
         this.watches.delete(request.chatId);
@@ -363,6 +364,14 @@ export class HostLink {
       case 'chat.switch_back':
       case 'chats.search':
         return this.chatAction(request);
+      case 'chat.queue_remove':
+        await chats.queueRemove(request.chatId, request.messageId);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.queue_send_now': {
+        const sent = await chats.queueSendNow(request.chatId, request.messageId);
+        this.deps.wrote?.(request.chatId);
+        return { reply: ok(request.id, sent), chatId: request.chatId };
+      }
       case 'memory.undo':
       case 'memory.keep':
       case 'memory.offer_decline':
@@ -475,10 +484,10 @@ export class HostLink {
     return !this.watches.has(chatId) && this.watches.size >= WATCH_MAX ? { code: 'refused', message: `Watch at most ${WATCH_MAX} chats at once.` } : null;
   }
 
-  private async watch(id: string, chatId: string, from: number, generation: number): Promise<Outcome> {
+  private async watch({ id, chatId, from, queue }: Extract<RemoteRequest, { t: 'chat.watch' }>, generation: number): Promise<Outcome> {
     const full = this.watchRefusal(chatId);
     if (full) throw new Refused(full);
-    const watch = await this.deps.chats.watch(chatId);
+    const watch = await (queue ? this.deps.chats.watch(chatId, true) : this.deps.chats.watch(chatId));
     const total = watch.events.length;
     // The cap is checked again now: other watches may have been kept while this one opened.
     const refusal = generation !== this.generation ? SESSION_ENDED : (this.watchRefusal(chatId) ?? fromRefusal(from, total));
@@ -495,6 +504,7 @@ export class HostLink {
       after: () => {
         watch.events.slice(from).forEach((e, i) => this.push(event(from + i, e), generation));
         watch.listen((index, e) => this.push(event(index, e), generation));
+        watch.listenQueue?.((list) => this.push({ v: REMOTE_PROTOCOL, t: 'chat.queue', chatId, ...list }, generation));
       },
     };
   }
