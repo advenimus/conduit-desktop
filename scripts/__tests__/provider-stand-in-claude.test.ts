@@ -182,6 +182,34 @@ describe('the Claude stand-in through the Agent SDK', () => {
     expect(s.state().diverged).toContain('the host answered "deny"');
   });
 
+  it('fails loudly when the recording hands a message over as a batch of tool calls ends and the host does not', async () => {
+    const goOn = { PostToolBatch: [{ hooks: [async () => ({})] }] };
+    for (const [hooks, why] of [[undefined, 'the host registered none'], [goOn, 'the host sent none']] as const) {
+      const s = standIn('waiting-read-mid-reply');
+      const prompt = promptStream();
+      const q = query({ prompt: prompt.iterable, options: chatOptions(s, chatFolder(), hooks ? { hooks } : {}) });
+      prompt.send('Echo hello.');
+      await expect(drain(q)).rejects.toThrow(why);
+      prompt.end();
+    }
+  });
+
+  it('refuses to stop a turn the recording does not stop', async () => {
+    const s = standIn('ask-allow-deny');
+    const prompt = promptStream();
+    let stopped: Promise<unknown> | undefined;
+    const q = query({ prompt: prompt.iterable, options: chatOptions(s, chatFolder(), { canUseTool: async (_name, input) => {
+      stopped ??= q.interrupt().catch((err: Error) => err.message);
+      await stopped;
+      return { behavior: 'allow', updatedInput: input };
+    } }) });
+    prompt.send('Echo hello.');
+    await readTurns(q, 1);
+    prompt.end();
+    await drain(q);
+    expect(await stopped).toContain('does not replay "interrupt"');
+  });
+
   it('fails loudly when the host starts Claude without the options the recording used', async () => {
     const s = standIn('resume-after-restart');
     const prompt = promptStream();

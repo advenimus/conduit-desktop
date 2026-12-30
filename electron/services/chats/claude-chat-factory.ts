@@ -18,7 +18,7 @@ import { NO_LINES, type AgentLine } from './chat-lines.js';
 import { usableConversation } from './chat-record.js';
 import type { ChatEvent } from './chat-events.js';
 import type { ChatEffort } from './chat-effort.js';
-import type { ProviderChatFactory, ProviderChatResumer } from './chat-host.js';
+import type { ProviderChatFactory, ProviderChatPorts, ProviderChatResumer } from './chat-host.js';
 
 export interface ClaudeChatFactoryOptions {
   /** The agent helper program that runs Conduit's MCP server, or null when Conduit's tools are off. */
@@ -34,7 +34,7 @@ function chatFolder(dataDir: string, chatId: string): string {
   return dir;
 }
 
-function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event: ChatEvent) => void, model: string | null, effort: ChatEffort | null, resume?: ClaudeChatResume): ClaudeChat {
+function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event: ChatEvent) => void, model: string | null, effort: ChatEffort | null, ports?: ProviderChatPorts, resume?: ClaudeChatResume): ClaudeChat {
   return new ClaudeChat(
     {
       query,
@@ -67,6 +67,7 @@ function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event
         }),
       model,
       effort,
+      ...(ports ? { beginHandover: () => ports.beginHandover() } : {}),
       ...(resume ? { resume } : {}),
     },
     emit,
@@ -74,7 +75,7 @@ function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event
 }
 
 export function claudeChatFactory(opts: ClaudeChatFactoryOptions): ProviderChatFactory {
-  return (chatId, emit, { model, effort }) => claudeChat(opts, chatId, emit, model, effort ?? null);
+  return (chatId, emit, { model, effort }, ports) => claudeChat(opts, chatId, emit, model, effort ?? null, ports);
 }
 
 const savedLine = (line: AgentLine): SavedClaudeLine => ({
@@ -88,10 +89,10 @@ const savedLine = (line: AgentLine): SavedClaudeLine => ({
  * come back too, so it can switch back to them.
  */
 export function claudeChatResumer(opts: ClaudeChatFactoryOptions): ProviderChatResumer {
-  return async (chatId, emit, { conversationId, model, effort = null, lines = NO_LINES, firstMessage = null }) => {
+  return async (chatId, emit, { conversationId, model, effort = null, lines = NO_LINES, firstMessage = null }, ports) => {
     const hidden = new Map([...lines.hidden].map(([part, line]) => [part, savedLine(line)]));
     const current = { ...savedLine(lines.current), sessionId: conversationId };
-    const chat = claudeChat(opts, chatId, emit, model, effort, { current, hidden, firstMessage });
+    const chat = claudeChat(opts, chatId, emit, model, effort, ports, { current, hidden, firstMessage });
     await chat.open();
     return chat;
   };

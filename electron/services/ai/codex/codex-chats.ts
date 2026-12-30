@@ -13,11 +13,13 @@ import { answerServerRequest, type ServerRequestReply } from './codex-server-req
 import { TOOL_APPROVAL_METHOD } from './codex-tool-requests.js';
 import { CodexToolApproval, type ChatApprover } from './codex-tool-approval.js';
 import { chatEventsFor } from './codex-chat-events.js';
+import { CodexSteering, type HandoverPorts } from './codex-steering.js';
 import type { ChatEvent, ModelChoice } from '../../chats/chat-events.js';
-import type { ProviderChat } from '../../chats/chat-host.js';
+import type { ProviderChat, ProviderChatPorts } from '../../chats/chat-host.js';
 import type { ConduitServer } from './codex-chat-settings.js';
 import { defaultEffort, type ChatEffort } from '../../chats/chat-effort.js';
 import { NO_TOOLS_MESSAGE } from '../../chats/conduit-tools.js';
+import { withDetails } from '../../chats/error-detail.js';
 
 export interface CodexInstall {
   path: string | null;
@@ -39,7 +41,7 @@ export interface CodexChatsDeps {
   toolApproval?: (token: string, chat: () => ChatRef, emit: (event: ChatEvent) => void) => ChatApprover;
 }
 
-export interface ChatOptions {
+export interface ChatOptions extends Partial<ProviderChatPorts> {
   model: string | null;
   /** The effort the thread opens at; absent or null: medium. */
   effort?: ChatEffort | null;
@@ -48,18 +50,28 @@ export interface ChatOptions {
   chat?: () => ChatRef;
 }
 
+const NO_HANDOVERS: HandoverPorts = { beginHandover: () => null, holdsMessage: async () => false };
+
 const STOPPED = 'Codex stopped working on this chat';
 
 type Params = Record<string, unknown>;
 
+const isRecord = (v: unknown): v is Params => v !== null && typeof v === 'object' && !Array.isArray(v);
+
 interface RunningTurn {
+  /** Null until Codex answers with the turn it started. */
   id: string | null;
-  stopAsked: boolean;
+  /** What Codex sent before that answer was dealt with, in order. */
+  early: Array<() => void>;
+  /** Settles once Codex named the turn, or did not start one. */
+  named: Promise<void>;
 }
 
 export class CodexChat implements ProviderChat {
   private turn: RunningTurn | null = null;
+  /** Takes no more messages: it closed, or its app-server is gone. */
   private ended = false;
+  private finished = false;
   /** The effort picked after the thread opened, sent with each turn from then on; null while the thread's own stands. */
   private turnEffort: ChatEffort | null = null;
   /** The model picked after the thread opened, sent with each turn from then on; null while the thread's own stands. */
@@ -67,6 +79,7 @@ export class CodexChat implements ProviderChat {
   /** The Codex turn of each message this chat sent, by the message's id; a fork keeps these turn ids. */
   readonly turnIds = new Map<string, string>();
   private readonly unlisten: () => void;
+  private readonly steering: CodexSteering;
 
   constructor(
     private readonly server: CodexAppServer,
@@ -74,10 +87,12 @@ export class CodexChat implements ProviderChat {
     private readonly emit: (event: ChatEvent) => void,
     private readonly onClosed: () => void,
     private readonly approval: CodexToolApproval | null = null,
+    handovers: HandoverPorts = NO_HANDOVERS,
   ) {
+    this.steering = new CodexSteering((turnId, message) => server.steerTurn(threadId, turnId, message), handovers);
     this.unlisten = server.listen(threadId, {
-      notification: (method, params) => this.received(method, params),
-      serverRequest: (method, params, id) => this.serverRequest(method, params, id),
+      notification: (method, params) => this.inOrder(() => this.received(method, params)),
+      serverRequest: (method, params, id) => new Promise((resolve) => this.inOrder(() => resolve(this.serverRequest(method, params, id)))),
       exit: () => this.end(STOPPED),
     });
   }
@@ -88,26 +103,35 @@ export class CodexChat implements ProviderChat {
   }
 
   /**
-   * Sends the user's message; settles once Codex took the turn, as a Claude chat's send settles once
-   * its process took the message. The reply comes as events, ending with `turn_ended`.
+   * Sends the user's message, shown once Codex started its turn; settles then, as a Claude chat's send
+   * settles once its process took the message. The reply comes as events, ending with `turn_ended`.
    */
-  async send(text: string): Promise<void> {
+  async send(text: string, _ownWords?: string, stopped?: AbortSignal): Promise<void> {
+    stopped?.throwIfAborted();
     if (this.ended) throw new Error('This chat has ended. Start a new chat to carry on.');
     if (this.turn) throw new Error('A reply is still running in this chat.');
-    const turn: RunningTurn = { id: null, stopAsked: false };
+    let markNamed!: () => void;
+    const turn: RunningTurn = { id: null, early: [], named: new Promise((resolve) => (markNamed = resolve)) };
     this.turn = turn;
     const id = randomUUID();
-    this.emit({ type: 'user_message', text, id });
     try {
-      turn.id = await this.server.startTurn(this.threadId, text, { effort: this.turnEffort ?? undefined, model: this.turnModel ?? undefined });
+      turn.id = await this.startTurn(text);
       this.turnIds.set(id, turn.id);
-      // Stopped before Codex named the turn: asked to, or the chat closed meanwhile.
-      if (this.ended || (turn.stopAsked && this.turn === turn)) await this.server.interruptTurn(this.threadId, turn.id);
+      // Closed meanwhile: nobody is left to show it to, and its reply has to stop.
+      if (this.ended) this.stopClosed(turn.id);
+      else this.emit({ type: 'user_message', text, id });
+    } finally {
+      if (turn.id === null && this.turn === turn) this.finishTurn();
+      for (const tell of turn.early.splice(0)) tell();
+      markNamed();
+    }
+  }
+
+  private async startTurn(text: string): Promise<string> {
+    try {
+      return await this.server.startTurn(this.threadId, text, { effort: this.turnEffort ?? undefined, model: this.turnModel ?? undefined });
     } catch (err) {
-      if (this.turn === turn) {
-        this.emit({ type: 'turn_ended', outcome: 'error', message: 'Codex could not start this reply', detail: err instanceof Error ? err.message : String(err) });
-        this.finishTurn();
-      }
+      throw new Error(withDetails('Codex could not start this reply', err instanceof Error ? err.message : String(err)));
     }
   }
 
@@ -123,22 +147,33 @@ export class CodexChat implements ProviderChat {
 
   /** Stops the running reply, if any. */
   async interrupt(): Promise<void> {
+    if (this.ended) return this.steering.giveUp();
     const turn = this.turn;
     if (!turn) return;
-    if (turn.id === null) turn.stopAsked = true;
-    else await this.server.interruptTurn(this.threadId, turn.id);
+    if (turn.id === null) await turn.named;
+    if (turn.id !== null && this.turn === turn) await this.server.interruptTurn(this.threadId, turn.id);
   }
 
   /** Closes the chat: its reply stops and its token stops working. */
   close(): void {
-    if (this.ended) return;
+    if (this.finished) return;
     const running = this.turn?.id;
-    if (running) this.server.interruptTurn(this.threadId, running).catch((err) => console.warn('[codex] could not stop the reply of a closed chat:', err));
+    if (running && !this.ended) this.stopClosed(running);
     this.ended = true;
     this.unlisten();
     this.approval?.end('chat_closed');
-    this.finishTurn();
-    this.onClosed();
+    this.steering.giveUp();
+    this.finish();
+  }
+
+  /** Codex can speak of a turn right behind its answer that names it: that waits until the message is shown. */
+  private inOrder(tell: () => void): void {
+    if (this.turn && this.turn.id === null) this.turn.early.push(tell);
+    else tell();
+  }
+
+  private stopClosed(turnId: string): void {
+    this.server.interruptTurn(this.threadId, turnId).catch((err) => console.warn('[codex] could not stop the reply of a closed chat:', err));
   }
 
   private async serverRequest(method: string, params: Params, id: number | string): Promise<ServerRequestReply> {
@@ -148,16 +183,18 @@ export class CodexChat implements ProviderChat {
   }
 
   private received(method: string, params: Params): void {
+    if (this.ended) return;
     this.approval?.notification(method, params);
     const ending = method === 'turn/completed';
     if (ending && !this.isRunningTurn(params)) return;
+    if (ending) this.steering.turnEnded(isRecord(params.turn) ? params.turn.status : null);
     for (const event of chatEventsFor(method, params)) this.emit(event);
+    if (this.turn?.id && isRecord(params.item)) this.steering.item(method, params.item, this.turn.id);
     if (ending) this.finishTurn();
   }
 
   private isRunningTurn(params: Params): boolean {
-    const id = (params.turn as { id?: unknown } | undefined)?.id;
-    return this.turn !== null && (this.turn.id === null || this.turn.id === id);
+    return this.turn !== null && isRecord(params.turn) && params.turn.id === this.turn.id;
   }
 
   private finishTurn(): void {
@@ -169,7 +206,17 @@ export class CodexChat implements ProviderChat {
     this.ended = true;
     this.unlisten();
     this.approval?.end('process_ended');
-    this.emit({ type: 'ended', message });
+    // The chat closes as it says it ended, so what became of a message handed over is learned first.
+    const settled = this.steering.processEnded();
+    if (settled) void settled.then(() => this.finish(message));
+    else this.finish(message);
+  }
+
+  /** Lets go of the thread; `message` is what the chat says it ended with, when it did not close itself. */
+  private finish(message?: string): void {
+    if (this.finished) return;
+    this.finished = true;
+    if (message !== undefined) this.emit({ type: 'ended', message });
     this.finishTurn();
     this.onClosed();
   }
@@ -205,14 +252,24 @@ export class CodexChats {
     return (await this.appServer()).listTurns(threadId);
   }
 
-  /** The models Codex offers, for an open chat to change to; the app-server stays up only while a chat is open. */
-  async listModels(): Promise<ModelChoice[]> {
+  /** The models Codex offers, for an open chat to change to. */
+  listModels(): Promise<ModelChoice[]> {
+    return this.asking((server) => server.listModels());
+  }
+
+  /** Whether the latest turn of a thread, as Codex saved it, holds the message handed over under `messageId`. */
+  holdsMessage(threadId: string, messageId: string): Promise<boolean> {
+    return this.asking((server) => server.holdsMessage(threadId, messageId));
+  }
+
+  /** Asks the app-server something outside a chat; it stays up afterwards only while a chat is open. */
+  private async asking<T>(ask: (server: CodexAppServer) => Promise<T>): Promise<T> {
     this.opening++;
     try {
-      return await (await this.appServer()).listModels();
+      return await ask(await this.appServer());
     } finally {
       this.opening--;
-      if (this.server) this.stopWhenIdle(this.server);
+      this.stopWhenIdle();
     }
   }
 
@@ -226,16 +283,15 @@ export class CodexChats {
   }
 
   private async openChat(
-    { model, effort = null, onEvent, chat: chatRef }: ChatOptions,
+    { model, effort = null, onEvent, chat: chatRef, beginHandover }: ChatOptions,
     /** The thread the chat is already saved on; any other thread is named to the chat. */
     known: string | null,
     open: (server: CodexAppServer, setup: ThreadSetup) => Promise<OpenedThread & { turns: CodexTurn[] }>,
   ): Promise<{ chat: CodexChat; turns: CodexTurn[] }> {
     this.opening++;
-    let server: CodexAppServer | null = null;
     let chat: CodexChat | null = null;
     try {
-      const running = (server = await this.appServer());
+      const running = await this.appServer();
       const launch = this.deps.tokens.forNewAgent();
       const approver = chatRef && this.deps.toolApproval ? this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], chatRef, onEvent) : null;
       let opened: OpenedThread & { turns: CodexTurn[] };
@@ -256,9 +312,10 @@ export class CodexChats {
         () => {
           launch.release();
           this.open.delete(opening);
-          this.stopWhenIdle(running);
+          this.stopWhenIdle();
         },
         approval,
+        beginHandover && { beginHandover, holdsMessage: (id) => this.holdsMessage(opened.threadId, id) },
       );
       chat = opening;
       this.open.add(chat);
@@ -270,14 +327,14 @@ export class CodexChats {
       return { chat, turns: opened.turns };
     } finally {
       this.opening--;
-      if (chat === null && server !== null) this.stopWhenIdle(server);
+      if (chat === null) this.stopWhenIdle();
     }
   }
 
-  private stopWhenIdle(server: CodexAppServer): void {
-    if (this.open.size > 0 || this.opening > 0 || this.server !== server) return;
+  private stopWhenIdle(): void {
+    if (this.open.size > 0 || this.opening > 0) return;
+    this.server?.close();
     this.server = null;
-    server.close();
   }
 
   private appServer(): Promise<CodexAppServer> {

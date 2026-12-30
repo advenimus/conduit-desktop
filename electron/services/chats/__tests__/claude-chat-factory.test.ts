@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeQuery } from './claude-chat-fake.js';
+import { fakeQuery, settle } from './claude-chat-fake.js';
 import { PATH_WITHOUT_NODE, standInServerScript, startsWithoutNodeOnPath } from '../../ai/__tests__/tool-server-start.js';
 
 const sdk = vi.hoisted(() => ({ fake: null as ReturnType<typeof import('./claude-chat-fake.js').fakeQuery> | null }));
@@ -46,6 +46,26 @@ describe("a Claude chat's tool server", () => {
     const server = (sdk.fake.calls[0].options.mcpServers as Record<string, { command: string; args: string[]; env: Record<string, string> }>).conduit;
     expect(server.env).toMatchObject({ CONDUIT_SOCKET_PATH: '/tmp/conduit-test.sock', CONDUIT_ENV: 'preview', CONDUIT_INTERNAL_AGENT: '1' });
     expect(startsWithoutNodeOnPath(server)).toBe('started');
+    chat.close();
+  });
+
+  it.each(['new', 'saved'])('asks its host for what waits as a step of a reply ends: a %s chat', async (which) => {
+    sdk.fake = fakeQuery();
+    const script = standInServerScript();
+    cleanups.push(script.remove);
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-claude-data-'));
+    cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+    const options = { mcpServerPath: () => script.file, dataDir: () => dataDir, approvals: () => ({ describe: () => ({ kind: 'refused' as const, message: 'not asked here' }), asksItself: () => false, queue: new ApprovalQueue() }) };
+    const beginHandover = vi.fn(() => null);
+    const chat = which === 'new'
+      ? claudeChatFactory(options)('chat-1', () => {}, { model: null }, { beginHandover })
+      : await claudeChatResumer(options)('chat-1', () => {}, { conversationId: 'session-a', model: null }, { beginHandover });
+    await chat.send('hello');
+    sdk.fake.emit({ type: 'system', subtype: 'init', capabilities: ['msg_lifecycle_v1', 'interrupt_cancel_queued_v1'], session_id: 'session-a' });
+    await settle();
+    const { PostToolBatch } = sdk.fake.calls[0].options.hooks as { PostToolBatch: Array<{ hooks: Array<(...args: unknown[]) => Promise<unknown>> }> };
+    expect(await PostToolBatch[0].hooks[0]({}, undefined, { signal: new AbortController().signal })).toEqual({});
+    expect(beginHandover).toHaveBeenCalledTimes(1);
     chat.close();
   });
 

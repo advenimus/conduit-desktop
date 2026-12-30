@@ -139,6 +139,10 @@ async function main() {
   const chat = new Chat({ segment, init: init.request, state });
   await chat.start(init);
   for (const turn of segment.turns) {
+    if (chat.startsByItself(turn)) {
+      await chat.playSteps(turn);
+      continue;
+    }
     const prompt = await peer.nextPrompt();
     if (prompt === null) process.exit(0);
     await chat.playTurn(turn, prompt);
@@ -150,6 +154,15 @@ async function main() {
 
 let mcpStatus = [];
 
+/** The host's requests to stop the turn or take a message back, answered where the recording has them. */
+const HOST_ASKS = { interrupt: 'interrupt', cancel_async_message: 'cancel' };
+const asks = { recorded: [], arrived: [], waiting: null };
+
+function nextAsk() {
+  const arrived = asks.arrived.shift();
+  return arrived ? Promise.resolve(arrived) : new Promise((resolve) => (asks.waiting = resolve));
+}
+
 async function answerControl(msg) {
   const { subtype } = msg.request;
   if (subtype === 'mcp_status') return peer.respond(msg.request_id, { mcpServers: mcpStatus });
@@ -160,6 +173,14 @@ async function answerControl(msg) {
   if (subtype === 'apply_flag_settings') {
     log({ kind: 'control', subtype, settings: msg.request.settings ?? {} });
     return peer.respond(msg.request_id, {});
+  }
+  if (asks.recorded[0] === HOST_ASKS[subtype]) {
+    asks.recorded.shift();
+    log({ kind: 'control', subtype });
+    if (asks.waiting) asks.waiting(msg);
+    else asks.arrived.push(msg);
+    asks.waiting = null;
+    return undefined;
   }
   log({ kind: 'control', subtype, refused: true });
   return peer.respondError(msg.request_id, `The Claude stand-in does not replay "${subtype}"`);
@@ -185,6 +206,16 @@ class Chat {
     this.denyNotes = new Map();
     this.heldToolUses = new Map();
     this.toolMeta = new Map();
+    this.uses = new Map();
+    /** Messages the host sent while a turn ran, by their id, until Claude Code starts on them. */
+    this.pushed = new Map();
+    this.stopped = false;
+    asks.recorded = segment.turns.flat().map((step) => step.kind).filter((kind) => Object.values(HOST_ASKS).includes(kind));
+  }
+
+  /** The turn runs a message the host sent during the one before, so it waits for no new one. */
+  startsByItself(turn) {
+    return turn.some((s) => s.kind === 'sdk' && s.data.type === 'command_lifecycle' && s.data.state === 'started' && this.pushed.has(this.ids[s.data.command_uuid]));
   }
 
   saveIds() {
@@ -261,11 +292,23 @@ class Chat {
     if (queued && prompt.uuid && !this.ids[queued.data.command_uuid]) this.ids[queued.data.command_uuid] = prompt.uuid;
     this.transcript.append({ type: 'user', uuid: promptUuid, message: { role: 'user', content: prompt.message?.content ?? '' } });
     log({ kind: 'prompt', tape: this.tape.name });
+    await this.playSteps(turn);
+  }
+
+  async playSteps(turn) {
+    let hookAnswer;
+    let ask;
+    this.stopped = false;
     for (let i = 0; i < turn.length; i++) {
       const step = turn[i];
       if (step.kind === 'sdk') await this.emit(step.data);
       else if (step.kind === 'canUseTool') await this.askHost(step, turn[i + 1], turn);
+      else if (step.kind === 'hook' && step.data.event === 'PostToolBatch') hookAnswer = this.runBatchHook(step.data);
       else if (step.kind === 'hook') await this.runHook(step, turn.slice(i + 1));
+      else if (step.kind === 'hookAnswer') await hookAnswer;
+      else if (step.kind === 'push') await this.takePush(step.data, hookAnswer);
+      else if (step.kind === 'interrupt' || step.kind === 'cancel') ask = await this.takeAsk(step);
+      else if (step.kind === 'interruptAnswer' || step.kind === 'cancelAnswer') await peer.respond(ask.request_id, this.materialize(step.data));
       else if (step.kind === 'kill') {
         this.saveIds();
         log({ kind: 'kill', signal: step.data.signal });
@@ -282,13 +325,61 @@ class Chat {
     this.saveIds();
   }
 
+  async runBatchHook({ tool_use_ids: ids }) {
+    const [matcher] = this.init.hooks?.PostToolBatch ?? [];
+    if (!matcher) await diverge(`the recording "${this.tape.name}" runs a PostToolBatch hook; the host registered none`);
+    const tool_calls = ids.map((id) => ({ tool_name: this.uses.get(id).name, tool_input: this.uses.get(id).input, tool_use_id: id }));
+    await peer.request({
+      subtype: 'hook_callback',
+      callback_id: matcher.hookCallbackIds[0],
+      input: { hook_event_name: 'PostToolBatch', session_id: sessionId, transcript_path: this.transcript.file, cwd: process.cwd(), permission_mode: 'default', tool_calls },
+    });
+    log({ kind: 'hook', event: 'PostToolBatch' });
+  }
+
+  /** The message the host sent while the turn ran, as the recording's host did: read at the next chance, and said by the user. */
+  async takePush({ uuid }, hookAnswer) {
+    const msg = await Promise.race([peer.nextPrompt(), hookAnswer]);
+    if (msg === undefined) await diverge(`the recording "${this.tape.name}" has the host send a message before its PostToolBatch hook answers; the host sent none`);
+    if (msg === null) process.exit(0);
+    log({ kind: 'push', priority: msg.priority, origin: msg.origin });
+    if (msg.priority !== 'next' || msg.origin?.kind !== 'human' || !msg.uuid) {
+      await diverge(`the recording "${this.tape.name}" has a message sent during a turn with an id, priority "next" and a human origin; the host's had not`);
+    }
+    this.ids[uuid] = msg.uuid;
+    this.pushed.set(msg.uuid, msg.message?.content ?? '');
+  }
+
+  async takeAsk(step) {
+    const msg = await nextAsk();
+    if (step.kind === 'interrupt') {
+      if ((msg.request.cancel_queued === true) !== (step.data.cancelQueued === true)) {
+        await diverge(`the recording "${this.tape.name}" stops the turn with cancel_queued ${step.data.cancelQueued === true}; the host did not`);
+      }
+      this.stopped = true;
+    } else if (msg.request.message_uuid !== this.ids[step.data.uuid]) {
+      await diverge(`the recording "${this.tape.name}" takes back another message than the host did`);
+    }
+    return msg;
+  }
+
+  /** A message sent during a turn is saved once Claude Code starts on it: inside that turn as an attachment, else as a prompt. */
+  startPushed(uuid, midTurn) {
+    const text = this.pushed.get(uuid);
+    if (text === undefined) return;
+    this.pushed.delete(uuid);
+    if (!midTurn) this.transcript.append({ type: 'user', uuid, message: { role: 'user', content: text } });
+    else this.transcript.append({ type: 'attachment', uuid: randomUUID(), attachment: { type: 'queued_command', prompt: text, source_uuid: uuid, commandMode: 'prompt', origin: { kind: 'human' }, humanTurn: true } });
+  }
+
   async emit(recorded) {
     if (recorded.type === 'stream_event' && !this.partial) return;
     let data = this.materialize(recorded);
     if (data.type === 'user') data = this.withHostNotes(data);
     this.remember(data);
     await peer.send(data);
-    if (data.type === 'result' && data.is_error) {
+    // A turn the host stopped ends in an error result too, and the process lives on.
+    if (data.type === 'result' && data.is_error && !this.stopped) {
       this.saveIds();
       process.exit(1);
     }
@@ -306,10 +397,14 @@ class Chat {
   /** Writes the session file the way Claude Code does: a call reaches the file once its result is in. */
   remember(data) {
     if (data.parent_tool_use_id) return;
+    if (data.type === 'result') this.midTurn = false;
+    if (data.type === 'assistant') this.midTurn = true;
+    if (data.type === 'command_lifecycle' && data.state === 'started') this.startPushed(data.command_uuid, this.midTurn);
     if (data.type === 'assistant') {
       const uses = data.message.content.filter((b) => b.type === 'tool_use');
       for (const meta of data.tool_use_meta ?? []) this.toolMeta.set(meta.id, meta);
       const entry = { type: 'assistant', uuid: data.uuid, message: data.message, requestId: data.request_id };
+      for (const use of uses) this.uses.set(use.id, use);
       if (uses.length > 0) for (const use of uses) this.heldToolUses.set(use.id, { entry, use });
       else this.transcript.append(entry);
     } else if (data.type === 'user') {
