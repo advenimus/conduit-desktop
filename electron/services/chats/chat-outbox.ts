@@ -7,6 +7,7 @@ import type { ChatEvent } from './chat-events.js';
 import type { Batch, ChatQueue, Submitted } from './chat-queue.js';
 import { splitDetails } from './error-detail.js';
 import type { Handover, ProviderChat } from './provider-chat.js';
+import { replyStops } from './reply-stops.js';
 
 export type Send = (chat: ProviderChat, stopped: AbortSignal) => Promise<void>;
 
@@ -294,8 +295,12 @@ export class ChatOutbox {
     this.next.delete(chatId);
   }
 
-  /** Stops the reply that runs, calling a message on its way back first. */
-  async stop(chatId: string): Promise<void> {
+  /** Stops the reply that runs, calling a message on its way back first. No tool call of it starts to act from here on. */
+  stop(chatId: string): Promise<void> {
+    return replyStops.during(chatId, () => this.stopping.has(chatId), () => this.stopReply(chatId));
+  }
+
+  private async stopReply(chatId: string): Promise<void> {
     const going = this.going.get(chatId);
     if (going) {
       going.cancelled = true;
