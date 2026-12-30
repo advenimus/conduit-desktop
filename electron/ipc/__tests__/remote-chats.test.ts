@@ -63,6 +63,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     setApprovalMode: vi.fn(async () => {}),
     setReach: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === RUNNING || id === 'new-chat'),
+    isContinuing: vi.fn(() => false),
     isRunning: vi.fn((id: string) => id === RUNNING),
     rewindPlan: vi.fn(async (_chatId: string, _messageId: string): Promise<RewindPlan | null> => null),
     rewind: vi.fn(async (_chatId: string, _messageId: string, _options: unknown) => {}),

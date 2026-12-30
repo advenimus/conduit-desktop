@@ -516,12 +516,14 @@ change until the watch ends, the host pushes the whole list, also when it is emp
   withheld or cut. Such a message can be edited only on the computer.
 
 The first push of a watch is how a phone learns that its host can hold messages. It forgets that with
-the link's session. Until then, and with an older host, it shows Stop as before and sends without
-`queue`.
+the link's session. Until then, and with an older host, it shows Stop as before. Watching a chat again
+in the same session pushes the list again.
 
 **`chat.send` with `queue`.** The host does what its own window does: it sends the message, or adds it
 to those waiting while the chat works. Held messages go along, ahead of it, also in a chat that is not
-open. The answer says which: `{"outcome":"sent"}` or `{"outcome":"waiting"}`. A 21st message, or one
+open. The answer says which: `{"outcome":"sent"}` or `{"outcome":"waiting"}`. A phone whose chat screen shows
+the list sends `queue` always: an older host ignores it, refuses the message while a reply runs and
+otherwise answers `{}`, which means sent. A 21st message, or one
 that makes them too long together, is `failed` with the desktop's words, and its text stays in the
 phone's box.
 
@@ -1167,6 +1169,8 @@ either app ships it. A dash means that side has no such control.
 | Running | spinner | `ProgressView` | Over the message box and in the chat list; the desktop's header says Running in words |
 | Needs you | `hand` | `needsYou`: `hand.raised` | |
 | Paused | `pauseCircle` | `paused`: `pause.circle` | A paused chat, run or scheduled chat |
+| Messages waiting | `clock` | `waiting`: `clock` | The head of the waiting list, over the message box; the shape of a scheduled run, which never stands there |
+| Messages on hold | `pauseCircle` | `onHold`: `pause.circle` | The same head while the list is held; the shape of Paused |
 | Paused by a locked vault | `lock` | `vaultLocked`: `lock.fill` | |
 | Chat, Chats | `message` (MessageSquare) | `chat`, `chatFilled`: `bubble.left`, `bubble.left.fill` | |
 | New chat | `compose` (SquarePen) | `newChat`: `square.and.pencil` | |

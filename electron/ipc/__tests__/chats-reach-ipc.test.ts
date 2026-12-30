@@ -38,6 +38,7 @@ function setup() {
       reaches.set(chatId, reach);
     }),
     isOpen: vi.fn(() => true),
+    isContinuing: vi.fn(() => false),
     isRunning: vi.fn(() => false),
     rewindPlan: vi.fn(async () => null),
     rewind: vi.fn(async () => {}),

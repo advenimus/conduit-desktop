@@ -6,9 +6,11 @@ import type { WaitingList } from '../../chats/chat-events.js';
 import { PHONE_MESSAGE_MAX_BYTES } from '../remote-wire.js';
 import { parseRemoteRequest } from '../remote-request.js';
 import { phoneWaiting } from '../phone-queue.js';
+import { linkWorld } from './host-link-world.js';
 
 interface Vector {
   pushes: Array<{ name: string; hides?: string[]; scrubFails?: string; maxBytes?: number; list: WaitingList; push: Record<string, unknown> }>;
+  answers: Array<{ name: string; t: string; queue?: boolean; results: Array<Record<string, unknown>> }>;
   requests: Array<{ name: string; t: string; args: Record<string, unknown>; error?: { code: string; message: string } }>;
 }
 
@@ -43,5 +45,18 @@ describe('the requests about waiting messages', () => {
 
   it('read a phone that says it does not show them as one that does not say', () => {
     expect(parseRemoteRequest({ v: 1, id: 'r-1', t: 'chat.watch', args: { chatId: 'c1', from: 0, queue: false } })).toStrictEqual({ ok: true, request: { id: 'r-1', t: 'chat.watch', chatId: 'c1', from: 0 } });
+  });
+});
+
+describe('the answers about waiting messages', () => {
+  it.each(vector.answers)('$name', async ({ t, queue, results }) => {
+    for (const result of results) {
+      const w = linkWorld();
+      w.chats.submit.mockResolvedValue(result);
+      w.chats.queueSendNow.mockResolvedValue(result);
+      await w.connect();
+      const args = { chatId: 'c1', ...(t === 'chat.send' ? { text: 'Skip web-02', ...(queue ? { queue } : {}) } : { id: 'w-1' }) };
+      expect(await w.ask(t, args, 'r-1')).toEqual([{ v: 1, re: 'r-1', ok: true, result }]);
+    }
   });
 });

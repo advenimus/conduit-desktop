@@ -554,7 +554,7 @@ export class ChatHost {
   }
 
   /** A saved chat is being opened again by Continue, and takes messages once it is. */
-  private isContinuing(chatId: string): boolean {
+  isContinuing(chatId: string): boolean {
     return this.resuming.get(chatId)?.closed === false && !this.waking.has(chatId);
   }
 

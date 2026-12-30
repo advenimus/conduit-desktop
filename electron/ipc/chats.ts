@@ -35,7 +35,7 @@ import { FULL_AUTO_LOCKED, modeUnderLock } from '../services/ai/full-auto-lock.j
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow' | 'resumeWith'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isContinuing' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow' | 'resumeWith'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'sees' | 'read' | 'readNamed' | 'picture' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** What a running chat has not saved yet; absent, a read holds what is saved so far. */
   recorder?: Pick<ChatRecorder, 'unsaved' | 'forget'>;
@@ -437,6 +437,13 @@ export async function sendToChat(deps: ChatIpcDeps, raw: unknown): Promise<void>
 export async function submitToChat(deps: ChatIpcDeps, raw: unknown): Promise<Submitted> {
   const chatId = chatIdOf(raw);
   return deps.host.submit(chatId, textOf(raw));
+}
+
+/** As `submitToChat`, for a screen that cannot tell whether the chat is open here: a saved one opens again with the message. */
+export async function submitOrContinue(deps: ChatIpcDeps, raw: unknown): Promise<Submitted> {
+  const chatId = chatIdOf(raw);
+  if (deps.host.isOpen(chatId) || deps.host.isContinuing(chatId)) return submitToChat(deps, raw);
+  return reopenWith(deps, chatId, { message: textOf(raw) });
 }
 
 /** The queue, with what waits in the chat read in. Refuses a chat the viewer cannot see; one open here is theirs, saved yet or not. */

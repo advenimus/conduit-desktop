@@ -157,6 +157,7 @@ export const securityParts = [
   'electron/services/remote/remote-wire.ts',
   'electron/services/remote/link-session.ts',
   'electron/services/remote/remote-request.ts',
+  'electron/services/remote/phone-queue.ts',
   'electron/services/remote/host-link.ts',
   'electron/services/remote/host-links.ts',
   'electron/services/remote/remote-action.ts',
