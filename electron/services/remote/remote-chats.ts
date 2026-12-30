@@ -7,6 +7,7 @@
 
 import type { Answer, AnswerResult, AnswerSource } from '../approval-queue.js';
 import type { ChatImage, ChatProvider } from '../chats/chat-events.js';
+import type { Submitted } from '../chats/chat-outbox.js';
 import type { NamedChatEvent } from '../chats/chat-screenshots.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from './remote-request.js';
 import type { RemoteChatSettings, RemoteChatState, RemoteNewChatModels } from './remote-chat-settings.js';
@@ -140,6 +141,10 @@ export interface RemoteChats {
   /** Up to `limit` events ending before `before` (null: the end). */
   read(chatId: string, before: number | null, limit: number): Promise<RemoteChatPage>;
   send(chatId: string, text: string): Promise<void>;
+  /** Takes a waiting message off the chat's list, as the desktop's Remove does. */
+  queueRemove(chatId: string, messageId: string): Promise<void>;
+  /** Stops the reply, if one runs, and sends a waiting message by itself, as the desktop's Send now does. */
+  queueSendNow(chatId: string, messageId: string): Promise<Submitted>;
   /** Stops the reply running in an open chat, as the desktop's Stop does; nothing happens when none is running. */
   stop(chatId: string): Promise<void>;
   start(start: RemoteChatStart, text: string): Promise<{ chatId: string }>;

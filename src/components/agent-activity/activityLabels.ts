@@ -68,6 +68,8 @@ const ACTIONS: Readonly<Record<string, string>> = {
   "chat.start": "Started a chat",
   "chat.send": "Sent a message",
   "chat.stop": "Stopped a reply",
+  "chat.queue_remove": "Removed a waiting message",
+  "chat.queue_send_now": "Sent a waiting message now",
   "chat.continue": "Continued a chat",
   "chat.rewind": "Rewound a chat",
   "chat.set_model": "Changed a chat's model",

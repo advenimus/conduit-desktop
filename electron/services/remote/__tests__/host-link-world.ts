@@ -15,6 +15,8 @@ export function linkWorld() {
     list: vi.fn(async () => ({ chats: [], needsYou: [] })),
     read: vi.fn(),
     send: vi.fn(async () => {}),
+    queueRemove: vi.fn(async () => {}),
+    queueSendNow: vi.fn(async () => ({ outcome: 'sent' })),
     start: vi.fn(),
     watch: vi.fn(),
     question: vi.fn(async () => null),

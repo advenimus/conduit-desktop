@@ -33,6 +33,8 @@ function world() {
     read: vi.fn(),
     send: vi.fn(),
     stop: vi.fn(),
+    queueRemove: vi.fn(async () => {}),
+    queueSendNow: vi.fn(async () => ({ outcome: 'sent' as const })),
     start: vi.fn(),
     watch: vi.fn(),
     question: vi.fn(),

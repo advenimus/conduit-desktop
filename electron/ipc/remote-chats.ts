@@ -22,7 +22,7 @@ import { questionTitle, questionWhy, type TitledDetail } from '../services/chats
 import type { SavedChat } from '../services/chats/saved-chats.js';
 import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { withImageNames, type NamedChatEvent } from '../services/chats/chat-screenshots.js';
-import { eventsThatFit, phoneSized } from '../services/remote/phone-sized.js';
+import { eventsThatFit, phoneSized, WITHHELD } from '../services/remote/phone-sized.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { modesUnderLock, modeUnderLock } from '../services/ai/full-auto-lock.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
@@ -53,7 +53,9 @@ import {
   markChat,
   searchChats,
   switchBackChat,
+  removeWaiting,
   rewindChat,
+  sendNowToChat,
   sendToChat,
   setChatApprovalMode,
   setChatEffort,
@@ -126,8 +128,6 @@ const NO_PICTURE = 'That picture is not in the chat.';
 export function remoteText(scrub: Scrub | null): (text: string) => string {
   return (text) => (scrub ? scrub(maskSecrets(text)) : maskSecrets(text));
 }
-
-const WITHHELD = '[not shown: could not be checked for secrets]';
 
 function mapStrings(value: unknown, change: (text: string) => string): unknown {
   if (typeof value === 'string') return change(value);
@@ -369,6 +369,16 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       await mustSee(chatId);
       if (chat.host.isOpen(chatId)) await sendToChat(chat, { chatId, text });
       else await continueChat(chat, { chatId, text });
+    },
+
+    async queueRemove(chatId, id) {
+      await mustSee(chatId);
+      await removeWaiting(chat, { chatId, id });
+    },
+
+    async queueSendNow(chatId, id) {
+      await mustSee(chatId);
+      return sendNowToChat(chat, { chatId, id });
     },
 
     async stop(chatId) {

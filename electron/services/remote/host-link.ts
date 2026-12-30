@@ -363,6 +363,14 @@ export class HostLink {
       case 'chat.switch_back':
       case 'chats.search':
         return this.chatAction(request);
+      case 'chat.queue_remove':
+        await chats.queueRemove(request.chatId, request.messageId);
+        return { reply: ok(request.id, {}), chatId: request.chatId };
+      case 'chat.queue_send_now': {
+        const sent = await chats.queueSendNow(request.chatId, request.messageId);
+        this.deps.wrote?.(request.chatId);
+        return { reply: ok(request.id, sent), chatId: request.chatId };
+      }
       case 'memory.undo':
       case 'memory.keep':
       case 'memory.offer_decline':
