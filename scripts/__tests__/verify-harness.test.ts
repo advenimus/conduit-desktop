@@ -447,6 +447,7 @@ describe('the trust suite', () => {
       ['web-session-window-closed', false],
       ['agent-web-session-window-closed', false],
       ['web-pages-run-no-xslt', false],
+      ['untrusted-certificate-site', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending)).toEqual([]);
   });
