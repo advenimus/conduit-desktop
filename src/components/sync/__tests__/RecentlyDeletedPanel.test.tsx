@@ -44,6 +44,12 @@ describe("RecentlyDeletedPanel", () => {
     expect(screen.queryByText(/Credential/)).not.toBeInTheDocument();
   });
 
+  it("says that a deleted folder is a folder", async () => {
+    showList([{ ...item("a", false), entryType: "folder" }]);
+    await screen.findByText("item a");
+    expect(document.querySelector("[data-cv-row-detail]")?.textContent).toMatch(/· Folder$/);
+  });
+
   it("disables it for an empty list", async () => {
     showList([]);
     expect(await screen.findByText("Nothing was deleted recently")).toBeInTheDocument();

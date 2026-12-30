@@ -27,6 +27,12 @@ describe("entry menu", () => {
     expect(byId(items, "new_here")?.children?.find((c) => c.label === "SSH")?.icon).toBe("terminal");
   });
 
+  it("moves the icon to Go to session when the entry has a session", () => {
+    const items = entryMenuItems({ ...SSH, hasSession: true, canOpenAnother: true });
+    const outsideTypes = walk(items.map((i) => (i.id === "new_here" ? { ...i, children: [] } : i)));
+    expect(outsideTypes.filter((i) => i.icon).map((i) => i.id)).toEqual(["go_to_session", "start_chat", "edit", "delete"]);
+  });
+
   it("leads with Go to session when the entry has one, then Open new session where a second is possible", () => {
     const labels = (items: PopupMenuItem[]) => items.slice(0, 3).map((i) => i.label);
     expect(labels(entryMenuItems({ ...SSH, hasSession: true, canOpenAnother: true }))).toEqual(["Go to session", "Open new session", "Open with"]);

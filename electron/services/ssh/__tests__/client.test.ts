@@ -183,7 +183,7 @@ describe('SshSession end', () => {
     const client = instances[0]!;
     client.emit('ready');
     await connecting;
-    return { client, closes };
+    return { session, client, closes };
   }
 
   it('ends with the shell, once, with its exit code, and ends the connection', async () => {
@@ -214,6 +214,15 @@ describe('SshSession end', () => {
     client.channel.emit('close', null, 'SIGKILL');
 
     expect(closes).toEqual([null]);
+  });
+
+  it('reports a connection that closes though its channel never does', async () => {
+    const { session, client, closes } = await openShell();
+
+    client.emit('close');
+
+    expect(closes).toEqual([null]);
+    expect(session.connected).toBe(false);
   });
 
   it('has no exit code when the connection drops', async () => {

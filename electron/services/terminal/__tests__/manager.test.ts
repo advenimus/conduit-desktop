@@ -445,6 +445,7 @@ describe('TerminalManager tells the window how a session ended', () => {
     ['a colour', '\x1b]11;rgb:0000/0000/0000\x1b\\'],
     ['a setting', '\x1bP1$r0m\x1b\\'],
     ['focus', '\x1b[I'],
+    ['two replies sent as one', '\x1b[?1;2c\x1b[24;80R'],
   ])('does not take the terminal\'s own %s reply for typing', async (_, reply) => {
     const { id, ssh } = await openSsh();
     manager.startReading(id);
@@ -465,6 +466,29 @@ describe('TerminalManager tells the window how a session ended', () => {
     expect(statuses).toMatchObject([{ ended: true }]);
   });
 
+  it.each([['before', 'ls\x1b[0n'], ['after', '\x1b[0nls']])('takes text typed %s a reply in the same write for typing', async (_, keys) => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, keys);
+
+    ssh.emit('close', 1);
+
+    expect(statuses).toMatchObject([{ ended: true }]);
+  });
+
+  it('says a write to a session that is gone did not find it', () => {
+    expect(() => type('gone', 'ls\r')).toThrow('Session gone not found');
+  });
+
+  it('gives no error for a local shell that exits cleanly, so its tab can close', () => {
+    const id = manager.createLocalShell(null, null);
+    manager.startReading(id);
+
+    fakes.state.lastPty!.exit(0);
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: null, ended: false }]);
+  });
+
   it('does not take an agent\'s keys for the person\'s typing', async () => {
     const { id, ssh } = await openSsh();
     manager.startReading(id);
@@ -472,6 +496,7 @@ describe('TerminalManager tells the window how a session ended', () => {
 
     ssh.emit('close', 1);
 
+    expect(ssh.written.map(String)).toEqual(['ls\r']);
     expect(statuses).toMatchObject([{ ended: false }]);
   });
 
@@ -534,6 +559,16 @@ describe('TerminalManager tells the window how a session ended', () => {
       await running;
 
       expect(statuses.at(-1)!.error).toBe('The server ended the session (exit code 3).\n$ logout-now\nGoodbye.');
+    });
+
+    it('drops the space around each line, and lines that are only space', async () => {
+      expect(await fails('one\r\n   two   \r\n   \r\n\t\r\nthree\r\n  \r\n')).toBe(
+        'The server ended the session (exit code 1).\none\ntwo\nthree',
+      );
+    });
+
+    it('keeps one of exactly 300 characters whole', async () => {
+      expect(await fails('y'.repeat(300))).toBe(`The server ended the session (exit code 1).\n${'y'.repeat(300)}`);
     });
 
     it('cuts a long one to its end', async () => {

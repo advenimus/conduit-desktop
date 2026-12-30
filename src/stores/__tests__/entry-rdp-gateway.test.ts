@@ -76,6 +76,16 @@ describe("an RDP entry opened again after it failed", () => {
 });
 
 describe("connectEntry RD Gateway", () => {
+  it("names the gateway on the tab while it is still connecting", async () => {
+    invoke.mockImplementation((cmd: string) => (cmd === "rdp_connect" ? new Promise(() => undefined) : Promise.resolve(null)));
+
+    await open({ gatewayId: "g1" });
+
+    expect(useSessionStore.getState().sessions).toEqual([
+      expect.objectContaining({ type: "rdp", status: "connecting", metadata: expect.objectContaining({ gatewayName: "Office gateway" }) }),
+    ]);
+  });
+
   it("sends no gateway id for an entry without a gateway", async () => {
     await open({});
     expect(rdpConnectArgs().gatewayId).toBeUndefined();

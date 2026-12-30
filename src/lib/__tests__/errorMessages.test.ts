@@ -348,3 +348,13 @@ describe("a session the server ended", () => {
     expect(connectionErrorText(HOW)).toBe(HOW);
   });
 });
+
+describe("a session the server ended with a longer exit code", () => {
+  it("is told the same way, with the server's words not read as a known error", () => {
+    const how = "The server ended the session (exit code 127).";
+    const raw = `${how}\nbash: connect: No route to host`;
+
+    expect(friendlyConnectionError(raw, "ssh")).toBe(how);
+    expect(mayBeLocalNetworkBlock(raw)).toBe(false);
+  });
+});

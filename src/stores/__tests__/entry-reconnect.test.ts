@@ -101,3 +101,43 @@ describe("Reconnect picked while the tab is still connecting", () => {
     expect(tabs()).toEqual([back("new-1")]);
   });
 });
+
+describe("a reconnect whose tab or entry changed meanwhile", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const connects = (command: string) => invoke.mock.calls.filter(([c]) => c === command).length;
+
+  it("does not bring back a tab closed while a remote desktop was waiting to reconnect", async () => {
+    vi.useFakeTimers();
+    const desktop = { id: "r1", type: "rdp" as const, title: "DC-01", status: "disconnected" as const, entryId: "r1" };
+    const other = dropped("s-a");
+    useSessionStore.setState({ sessions: [other, desktop], activeSessionId: "r1" });
+
+    const done = reconnect("r1");
+    useSessionStore.getState().removeSession("r1");
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+
+    expect(connects("rdp_connect")).toBe(0);
+    expect(useSessionStore.getState().sessions).toEqual([other]);
+  });
+
+  it("finds the entry of a tab from a vault that is not in front in that vault's lists", async () => {
+    useEntryStore.setState({ entries: [], shownVaultId: "front", byVault: { other: { entries: [ssh], hiddenEntries: [], folders: [] } } } as never);
+    useSessionStore.setState({ sessions: [{ ...dropped("s-a"), vaultId: "other" }], activeSessionId: "s-a" });
+
+    await reconnect("s-a");
+
+    expect(tabs()).toEqual([back("new-1")]);
+    useEntryStore.setState({ shownVaultId: null, byVault: {} } as never);
+  });
+
+  it("connects nothing and stops reconnecting when the entry is gone", async () => {
+    useEntryStore.setState({ entries: [] } as never);
+
+    await reconnect("s-a");
+
+    expect(connects("ssh_session_create")).toBe(0);
+    expect(tabs()[0]).toMatchObject({ id: "s-a", reconnecting: false });
+  });
+});
