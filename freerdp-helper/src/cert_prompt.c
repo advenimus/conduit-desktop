@@ -9,6 +9,7 @@ static bool s_active = false;
 static DWORD s_owner_thread = 0;
 static int s_last_id = 0;
 static bool s_disconnect_requested = false;
+static bool s_refused_late = false;
 
 void cert_prompt_begin(void) {
     s_owner_thread = GetCurrentThreadId();
@@ -22,6 +23,10 @@ void cert_prompt_end(void) {
 
 bool cert_prompt_disconnect_requested(void) {
     return s_disconnect_requested;
+}
+
+bool cert_prompt_refused_late(void) {
+    return s_refused_late;
 }
 
 static bool wait_for_answer(int id) {
@@ -49,6 +54,7 @@ bool cert_prompt_ask(const CertRequest *req) {
     if (!s_active || GetCurrentThreadId() != s_owner_thread) {
         fprintf(stderr, "[conduit-freerdp] Certificate of %s:%d (%s) came outside the connect step; not trusting it\n",
                 host, req->port, hop);
+        if (!s_active) s_refused_late = true;
         return false;
     }
 

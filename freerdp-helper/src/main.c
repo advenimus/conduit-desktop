@@ -39,6 +39,10 @@
 #include <ws2tcpip.h>
 #endif
 
+#define MOVED_AFTER_OPENING \
+    "The server moved this session to another computer, and Conduit cannot ask you to trust that computer once a " \
+    "session is open. Connect to that computer directly."
+
 /* Global state */
 static freerdp *g_instance = NULL;
 static volatile bool g_running = false;
@@ -83,7 +87,7 @@ static DWORD WINAPI event_loop_thread(LPVOID arg) {
 
     /* Send disconnected notification */
     if (g_running) {
-        output_send_disconnected(NULL);
+        output_send_disconnected(cert_prompt_refused_late() ? MOVED_AFTER_OPENING : NULL);
     }
 
     fprintf(stderr, "[conduit-freerdp] Event loop thread exiting (g_running=%d g_connected=%d)\n",

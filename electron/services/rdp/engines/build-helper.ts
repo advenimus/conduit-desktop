@@ -6,7 +6,7 @@
  *
  * Build phases:
  *   1. Dependencies (OpenSSL, FFmpeg, FreeRDP) — first-time only, 10-20 minutes (macOS/Linux)
- *      Windows uses native SChannel/MediaFoundation, so only builds FreeRDP (~5 min)
+ *      (Windows builds OpenSSL, zlib and FreeRDP in one script)
  *   2. Helper binary (cmake + ninja) — fast, ~5 seconds when deps exist
  */
 

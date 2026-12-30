@@ -124,6 +124,10 @@ jobs:
           file freerdp-helper/bundle/linux/conduit-freerdp
           ldd freerdp-helper/bundle/linux/conduit-freerdp
 
+      - name: Check that a server cannot vouch for the next one (macOS, Linux)
+        if: matrix.platform != 'win32'
+        run: bash freerdp-helper/tests/run-redirect-check.sh
+
       # ── Upload artifact ─────────────────────────────────────────────
       - name: Upload bundle artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

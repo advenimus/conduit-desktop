@@ -1,7 +1,8 @@
 // @vitest-environment node
 // The RDP helper is built from source. Every source archive is checked against a pinned SHA-256 before
 // it is unpacked, and the FreeRDP version never falls below the first release with the client-side
-// memory fixes.
+// memory fixes. OpenSSL stays on a long-term support line and never looks for its settings in a folder
+// that a normal user could create.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -15,6 +16,7 @@ const sh = fs.readFileSync(path.join(helper, 'build-freerdp.sh'), 'utf-8');
 const ps1 = fs.readFileSync(path.join(helper, 'scripts', 'build-windows.ps1'), 'utf-8');
 
 const MIN_FREERDP = [3, 21, 0];
+const OPENSSL_LTS_LINE = '3.5';
 const SHA256 = /^[0-9a-f]{64}$/;
 
 const version = (text: string) => {
@@ -97,6 +99,28 @@ describe('FreeRDP helper source builds', () => {
     expect(assigned(ps1, 'OPENSSL_VERSION')).toBe(assigned(sh, 'OPENSSL_VERSION'));
     expect(assigned(ps1, 'FREERDP_SHA256')).toBe(assigned(sh, 'FREERDP_SHA256'));
     expect(assigned(ps1, 'OPENSSL_SHA256')).toBe(assigned(sh, 'OPENSSL_SHA256'));
+  });
+
+  it('builds OpenSSL from the long-term support line', () => {
+    expect(assigned(sh, 'OPENSSL_VERSION')?.split('.').slice(0, 2).join('.')).toBe(OPENSSL_LTS_LINE);
+  });
+
+  describe("OpenSSL's settings folder", () => {
+    it('is one only an administrator can create on macOS and Linux, and is checked in the built library', () => {
+      expect(sh.match(/OPENSSL_SETTINGS_DIR="([^"]+)"/g)).toEqual([
+        'OPENSSL_SETTINGS_DIR="/Library/Conduit/ssl"',
+        'OPENSSL_SETTINGS_DIR="/etc/conduit/ssl"',
+      ]);
+      expect(sh).toContain('--openssldir="$OPENSSL_SETTINGS_DIR"');
+      expect(sh).toMatch(/openssl" version -d/);
+    });
+
+    it('comes from the registry on Windows, and is checked in the built library', () => {
+      expect(assigned(ps1, 'OPENSSL_REGISTRY_CONTEXT')).toBe('Conduit');
+      expect(ps1).toContain('"-DOSSL_WINCTX=$OPENSSL_REGISTRY_CONTEXT"');
+      expect(ps1).not.toContain('--openssldir');
+      expect(ps1).toMatch(/openssl\.exe"\) version -d -e -m/);
+    });
   });
 
   it('builds a FreeRDP release that has the client-side memory fixes', () => {
