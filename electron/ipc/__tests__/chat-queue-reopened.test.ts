@@ -76,6 +76,40 @@ describe('messages that come while a saved chat is read', () => {
   });
 });
 
+describe('a saved chat that cannot open', () => {
+  it('gives the words it was opened with back, and holds the message that came meanwhile', async () => {
+    const w = await closedChat();
+    const start = deferred();
+    w.opening.wait = start.promise;
+    w.opening.refusal = new Error('Claude could not start.');
+    const first = answered(fromPhone(w, 'First'));
+    await settle();
+    expect(await fromPhone(w, 'Second')).toEqual({ outcome: 'waiting' });
+    start.resolve();
+    expect(await first).toEqual({ refused: 'Claude could not start.' });
+    expect(w.host.queue.isHeld(CHAT)).toBe(true);
+    expect(await w.list()).toEqual({ held: true, messages: [['Second', 'waiting']] });
+    expect(w.host.isWorking(CHAT)).toBe(false);
+  });
+});
+
+describe('a message sent by itself, by a caller who sees no list', () => {
+  it('is refused when the user stops it, and is not left on the list', async () => {
+    const w = world();
+    const claude = await w.replying();
+    claude.end();
+    const start = deferred();
+    claude.startUp = start.promise;
+    const sent = answered(w.host.send(CHAT, w.host.typed('From an older phone')));
+    await settle();
+    const stopped = stop(w);
+    start.resolve();
+    await stopped;
+    expect(await sent).toEqual({ refused: 'The chat was stopped before the message was sent.' });
+    expect(await w.list()).toEqual({ held: false, messages: [] });
+  });
+});
+
 describe('a paused chat whose opening the user stopped', () => {
   async function stoppedOpening() {
     const w = await closedChat({ paused: true });
@@ -158,6 +192,16 @@ describe('a question asked again as a paused chat goes on', () => {
     expect(w.events().some((e) => e.type === 'question_taken_down')).toBe(true);
     expect(await w.list()).toEqual({ held: text !== undefined, messages: text ? [[text, 'waiting']] : [] });
     expect(pausedChat(w.events())?.questions.map((q) => q.id)).toEqual(['q-1']);
+  });
+
+  it('lets the stopped chat go quiet after a while, as any other', async () => {
+    const { w } = await asking();
+    // The time from its opening passes while it still asks.
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    expect(w.provider().suspended).toBe(0);
+    await stop(w);
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    expect(w.provider().suspended).toBe(1);
   });
 
   it('refuses a second Continue meanwhile, and leaves the first alone', async () => {
