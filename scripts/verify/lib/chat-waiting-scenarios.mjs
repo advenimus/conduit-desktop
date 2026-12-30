@@ -295,6 +295,7 @@ export async function maybeReadStaysBehind(ctx, { device: name, password }) {
   await ctx.shot(device, 'waiting-maybe-read-stays');
   const left = await waiting(device);
   ctx.checkEqual(left?.rows.map((r) => [r.text, r.state, r.on]), [[FIRST, 'unsure', ['Send now', 'Edit', 'Remove']]], 'it is still on the list, marked, for the user to decide');
+  ctx.checkEqual(left.state, 'held', 'and on hold, as nothing sends it by itself');
   checkRecording(ctx, standIns.claude, 2);
   ctx.step('a new message took the plain held message along and left the one that may have been read');
 }
