@@ -61,6 +61,8 @@ export interface ChatRun {
   readonly chatId: string;
   /** Why the chat closed; null while it is open. */
   over: string | null;
+  /** Aborted as it closes, for what would wait for an answer nobody needs any more. */
+  readonly closed: AbortController;
   /** What goes to the agent once the reply that runs has ended. */
   next: Batch | null;
   going: Going | null;
@@ -90,7 +92,7 @@ export class ChatOutbox {
 
   /** The chat's run, which starts with the first step that asks for it. */
   runOf(chatId: string): ChatRun {
-    const run = this.runs.get(chatId) ?? { chatId, over: null, next: null, going: null, handover: null, late: null, stopping: false, unfinished: null, goesOn: false };
+    const run = this.runs.get(chatId) ?? { chatId, over: null, closed: new AbortController(), next: null, going: null, handover: null, late: null, stopping: false, unfinished: null, goesOn: false };
     this.runs.set(chatId, run);
     return run;
   }
@@ -218,6 +220,7 @@ export class ChatOutbox {
       return;
     }
     const waited = run.next !== null || this.deps.queue.isFree(chatId);
+    run.stopping = false;
     this.hold(chatId);
     if (waited) this.tellNotSent(chatId, failure);
     if (!this.deps.isHere(chatId)) this.runs.delete(chatId);
@@ -236,7 +239,7 @@ export class ChatOutbox {
   async goNow(chatId: string, batch: Batch): Promise<Submitted> {
     this.setNext(chatId, batch);
     try {
-      await this.stop(chatId);
+      await this.endReply(chatId);
     } catch (err) {
       // Its reply may have ended all the same, with the message on its way, or the chat closed and holds it.
       if (this.takeNext(chatId, batch)) batch.fail(err);
@@ -285,7 +288,10 @@ export class ChatOutbox {
     const run = this.runOf(chatId);
     this.tellLate(run);
     const chat = this.deps.chatOf(chatId);
-    if (!chat || chat.running || run.going || run.over !== null) return;
+    if (run.over !== null || run.going || chat?.running) return;
+    // No reply is left to stop: the message a Stop called back never started one.
+    run.stopping = false;
+    if (!chat) return;
     this.pick(run);
     this.launch(chatId);
   }
@@ -411,14 +417,24 @@ export class ChatOutbox {
     if (run) run.next = null;
   }
 
-  /** Stops the reply that runs, calling a message on its way back first. No tool call of it starts to act from here on. */
+  /** The user stops the chat: its reply, a message on its way, and a paused chat that was to go on. */
   stop(chatId: string): Promise<void> {
-    return replyStops.during(chatId, () => this.runs.get(chatId)?.stopping === true, () => this.stopReply(chatId));
+    this.runOf(chatId).goesOn = false;
+    return this.endReply(chatId);
   }
 
-  private async stopReply(chatId: string): Promise<void> {
+  /** Stops the reply that runs, calling a message on its way back first. No tool call of it starts to act from here on. */
+  private endReply(chatId: string): Promise<void> {
     const run = this.runOf(chatId);
-    run.goesOn = false;
+    // Through once the chat closed: its provider's answer is nothing to the chat opened next.
+    const stopped = () => unlessStopped(this.stopReply(run), run.closed.signal).catch((err) => {
+      if (run.over === null) throw err;
+    });
+    return replyStops.during(chatId, () => this.runs.get(chatId)?.stopping === true, stopped);
+  }
+
+  private async stopReply(run: ChatRun): Promise<void> {
+    const { chatId } = run;
     // From the press on: a reply whose end is held back is told as stopped too, since the user saw it work.
     const markStopped = () => {
       if (run.late || this.deps.chatOf(chatId)?.running) run.stopping = true;
@@ -460,6 +476,7 @@ export class ChatOutbox {
     run.over = why;
     run.stopping = false;
     this.runs.delete(chatId);
+    run.closed.abort();
     going?.stop.abort(new Error(why));
   }
 

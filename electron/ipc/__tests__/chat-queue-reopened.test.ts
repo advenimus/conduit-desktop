@@ -358,3 +358,137 @@ describe('a message the agent takes although Stop came first', () => {
     expect(w.events().slice(3)).toEqual([{ type: 'turn_ended', outcome: 'done' }, { type: 'notice', text: 'Stopped' }]);
   });
 });
+
+describe('a message that fails after the one before it was stopped', () => {
+  it('is told with its reason, not as stopped', async () => {
+    const w = world();
+    const claude = await w.replying();
+    claude.end();
+    const start = deferred();
+    claude.startUp = start.promise;
+    claude.refusal = new Error('Codex is signed out.');
+    const first = answered(w.says('First'));
+    await settle();
+    const stopped = stop(w);
+    await w.says('Second');
+    start.resolve();
+    await Promise.all([first, stopped]);
+    await settle();
+    expect(w.events().slice(2)).toEqual([{ type: 'turn_ended', outcome: 'error', message: 'Your waiting messages were not sent. Codex is signed out.' }]);
+    expect(await w.list()).toEqual({ held: true, messages: [['First', 'waiting'], ['Second', 'waiting']] });
+  });
+});
+
+describe('a move to another point of a chat that a lock closed and the user opened again meanwhile', () => {
+  /** Rewinds or switches back; the chat closes, opens again with "After", and then the move ends. */
+  async function movedLate(options: Parameters<typeof closedChat>[0], move: 'rewind' | 'switchBack', whenOpening: (w: World) => void = () => {}) {
+    const w: World = world(options);
+    const claude = await w.replying();
+    claude.emit({ type: 'conversation', id: 'session-1', model: null });
+    await w.says('Maybe read');
+    claude.beginHandover()!.unsure();
+    claude.end();
+    await settle();
+    if (move === 'switchBack') {
+      await w.host.rewind(CHAT, 'm-1', { closeSessions: false });
+      claude.emit({ type: 'conversation', id: 'session-2', model: null });
+    }
+    const moving = deferred();
+    claude[move] = () => moving.promise;
+    const part = w.events().find((e) => e.type === 'rewound');
+    const moved = answered(move === 'rewind' ? w.ipc.invoke('chat_rewind', { chatId: CHAT, messageId: 'm-1', closeSessions: true }) : w.host.switchBack(CHAT, part?.type === 'rewound' ? part.id : ''));
+    await settle();
+    w.saved.sees.mockResolvedValue(true);
+    w.host.pause(CHAT, LOCK);
+    whenOpening(w);
+    const opened = answered(goOn(w, 'After'));
+    await settle();
+    moving.resolve();
+    return { w, answer: await moved, opened };
+  }
+
+  it.each(['rewind', 'switchBack'] as const)('sends nothing in it ahead of its opening, and is told that it did not happen: %s', async (move) => {
+    const look = deferred();
+    const { w, answer, opened } = await movedLate({}, move, (o) => {
+      o.opening.holds = async () => {
+        await look.promise;
+        return false;
+      };
+    });
+    await settle();
+    expect(answer).toEqual({ refused: 'This chat was closed.' });
+    expect(w.provider().sent).toEqual([]);
+    look.resolve();
+    await opened;
+    await settle();
+    expect(w.provider().sent).toEqual([expect.stringMatching(/^Context from Conduit: the vault "Work" was locked[^]*\n\nAfter$/)]);
+  });
+
+  it('closes no session of it, and does not make it tell its memories again', async () => {
+    const memories = vi.fn(() => ({ vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0 }));
+    const closeSessions = vi.fn(async () => {});
+    const { w, opened } = await movedLate({ memories, closeSessions }, 'rewind');
+    await opened;
+    await settle();
+    w.provider().end();
+    const loaded = memories.mock.calls.length;
+    await w.says('Next');
+    expect(memories).toHaveBeenCalledTimes(loaded);
+    expect(closeSessions).not.toHaveBeenCalled();
+  });
+});
+
+describe('Send now while a paused chat still opens', () => {
+  it('goes with what the agent is told, and says nothing of a Stop', async () => {
+    const w = await closedChat();
+    await goOn(w, 'Click it');
+    await w.says('Maybe read');
+    w.provider().beginHandover();
+    w.host.pause(CHAT, LOCK);
+    const look = deferred();
+    w.opening.holds = async () => {
+      await look.promise;
+      return false;
+    };
+    const opened = goOn(w);
+    await settle();
+    const now = w.ipc.invoke('chat_send_now', { chatId: CHAT, text: 'Now' });
+    await settle();
+    look.resolve();
+    await Promise.all([opened, now]);
+    await settle();
+    expect(w.events().filter((e) => e.type === 'notice')).toEqual([]);
+    expect(w.provider().sent).toEqual([expect.stringMatching(/was locked[^]*\n\nNow$/)]);
+  });
+});
+
+describe('a chat locked while its quiet record is read, and opened again before that is through', () => {
+  it('takes a message as any chat that opens, and sends all there is in order', async () => {
+    const gate = deferred();
+    const w: World = world({
+      reopen: async () => {
+        await gate.promise;
+        return { point: { conversationId: 'session-1', model: null }, saved: w.events() };
+      },
+    });
+    const claude = await w.replying();
+    claude.emit({ type: 'conversation', id: 'session-1', model: null });
+    claude.end();
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    w.saved.sees.mockResolvedValue(true);
+    const before = answered(w.says('Before'));
+    await settle();
+    w.host.pause(CHAT, LOCK);
+    const start = deferred();
+    w.opening.wait = start.promise;
+    const opened = goOn(w, 'Go on');
+    await settle();
+    expect(await fromPhone(w, 'Also this')).toEqual({ outcome: 'waiting' });
+    gate.resolve();
+    expect(await before).toEqual({ value: { outcome: 'waiting' } });
+    start.resolve();
+    await opened;
+    await settle();
+    expect(w.provider().sent).toEqual([expect.stringMatching(/\n\nBefore\n\nGo on\n\nAlso this$/)]);
+  });
+});

@@ -395,17 +395,17 @@ export class ChatQueue {
       },
       takeFree: () => {
         const { entries: now } = this.of(chatId);
-        const own = members[members.length - 1];
-        const at = now.findIndex((e) => e.id === own.id);
-        const ahead = now.slice(0, at).filter(free);
-        if (ahead.length > 0) mustFit(ahead, own.text);
-        const taken = [...ahead, own];
+        const at = now.findIndex((e) => e.id === own?.id);
+        const first = now.filter((e, i) => e.batch === batch || (i < at && free(e)));
+        if (own && first.some(free)) mustFit(first.filter((e) => e.id !== own.id), own.text);
+        const taken = [...first];
         for (const later of now.slice(at + 1).filter(free)) {
           if (!fits(taken, later.text)) break;
           taken.push(later);
         }
-        members = taken;
-        this.change(chatId, (e) => (e.id !== own.id && taken.includes(e) ? leaving(e) : e));
+        if (taken.length === members.length) return;
+        members = now.filter((e) => taken.includes(e));
+        this.change(chatId, (e) => (e.batch !== batch && taken.includes(e) ? leaving(e) : e));
       },
       handed: () => settle((e) => ({ ...e, handover: batch })),
       sent: () => {

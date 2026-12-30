@@ -14,7 +14,7 @@ import { savedRules, type ChatApprovals } from './chat-approvals.js';
 import { ChatCarryOn, type CarryOnOptions } from './chat-carry-on.js';
 import { chatName } from './chat-name.js';
 import { ChatOpenings, REPLY_RUNNING, type OpeningWords, type SavedChatSource, type SavedChatToOpen } from './chat-opening.js';
-import { ChatOutbox, STOPPED_NOTE } from './chat-outbox.js';
+import { ChatOutbox, STOPPED_NOTE, type ChatRun } from './chat-outbox.js';
 import { ChatQueue, type SendNow, type Submitted } from './chat-queue.js';
 import type { WaitingStore } from './chat-queue-file.js';
 import type { ProviderChat, ProviderChatFactory, ProviderChatPorts, ProviderChatResume, ProviderChatResumer } from './provider-chat.js';
@@ -163,7 +163,7 @@ export class ChatHost {
       carrying: new ChatCarryOn(options, this.ahead, (chatId) => ({ ref: this.refOf(chatId), provider: this.providerOf(chatId), emit: this.emitters.get(chatId)! })),
       isHere: (chatId) => this.isOpen(chatId) || this.isContinuing(chatId),
       chatOf: (chatId) => this.chats.get(chatId),
-      awake: (chatId) => this.awake(chatId),
+      awake: (chatId) => this.awake(chatId, (chat) => chat),
       begun: (chatId) => this.begun(chatId),
       deliver: (chatId, chat, text, stopped) => this.ahead.deliver(chatId, chat, text, stopped),
       emit: (chatId, event) => this.note(chatId, event),
@@ -269,10 +269,10 @@ export class ChatHost {
     this.quiet.set(chatId, kept);
   }
 
-  /** The open chat's provider chat, opening a quiet chat again first. */
-  private async awake(chatId: string): Promise<ProviderChat> {
+  /** Acts on the open chat, opening a quiet one again first; in the step it is known to be open in, so on no other. */
+  private async awake<T>(chatId: string, act: (chat: ProviderChat) => T): Promise<Awaited<T>> {
     await this.openings.wake(chatId);
-    return this.open(chatId);
+    return await act(this.open(chatId));
   }
 
   private stillBusy(chatId: string): void {
@@ -344,15 +344,15 @@ export class ChatHost {
 
   /** Waiting questions stay waiting; the new mode decides the calls after it. */
   async setApprovalMode(chatId: string, mode: ApprovalMode): Promise<void> {
-    await this.awake(chatId);
-    this.rules?.setMode(chatId, mode);
+    await this.awake(chatId, () => this.rules?.setMode(chatId, mode));
   }
 
   /** The chat's next requests reach only these vaults; a request already running keeps the vault it chose. */
   async setReach(chatId: string, reach: VaultReach): Promise<void> {
-    await this.awake(chatId);
-    this.options.reaches?.set(chatId, reach);
-    this.reachRecorders.get(chatId)?.({ type: 'vault_reach', reach });
+    await this.awake(chatId, () => {
+      this.options.reaches?.set(chatId, reach);
+      this.reachRecorders.get(chatId)?.({ type: 'vault_reach', reach });
+    });
   }
 
   /**
@@ -417,22 +417,32 @@ export class ChatHost {
     return emit;
   }
 
-  /** Runs a provider's move, then publishes `marker` (when it succeeded) ahead of what the provider said meanwhile. */
-  private async moving(chatId: string, move: () => Promise<void>, marker: () => ChatEvent): Promise<void> {
+  /**
+   * Runs a provider's move, then publishes `marker` (when it succeeded) ahead of what the provider said
+   * meanwhile. Rejects when the chat closed first: the move is in no record then, so it did not happen.
+   */
+  private async moving(chatId: string, move: () => Promise<void>, marker: () => ChatEvent): Promise<ChatRun> {
+    const run = this.outbox.runOf(chatId);
     const emit = this.emitters.get(chatId)!;
     const said: ChatEvent[] = [];
     this.held.set(chatId, said);
-    let moved = false;
-    try {
-      await move();
-      moved = true;
-    } finally {
-      if (this.held.get(chatId) === said) this.held.delete(chatId);
+    const settled = (moved: boolean) => {
+      if (run.over !== null) return;
+      this.held.delete(chatId);
       if (moved) emit(marker());
       for (const event of said) emit(event);
       this.options.workChanged?.();
       this.outbox.advance(chatId);
+    };
+    try {
+      await move();
+    } catch (err) {
+      settled(false);
+      throw err;
     }
+    if (run.over !== null) throw new Error(run.over);
+    settled(true);
+    return run;
   }
 
   /** The chat takes messages here: running, waiting for one, or quiet and opened again by its next one. */
@@ -531,15 +541,17 @@ export class ChatHost {
   }
 
   async setModel(chatId: string, model: string): Promise<void> {
-    const chat = await this.awake(chatId);
-    if (!chat.setModel) throw new Error(NO_MODEL_CHANGE);
-    await chat.setModel(model);
+    await this.awake(chatId, (chat) => {
+      if (!chat.setModel) throw new Error(NO_MODEL_CHANGE);
+      return chat.setModel(model);
+    });
   }
 
   async setEffort(chatId: string, effort: ChatEffort | null): Promise<void> {
-    const chat = await this.awake(chatId);
-    if (!chat.setEffort) throw new Error(keepsEffort(this.providerOf(chatId)));
-    await chat.setEffort(effort);
+    await this.awake(chatId, (chat) => {
+      if (!chat.setEffort) throw new Error(keepsEffort(this.providerOf(chatId)));
+      return chat.setEffort(effort);
+    });
   }
 
   /** Words the user sent, with their copy to keep. Made where the words arrive, before anything is waited for. */
@@ -596,9 +608,10 @@ export class ChatHost {
 
   /** What rewinding to before the message would change; null when the message is not shown. */
   async rewindPlan(chatId: string, messageId: string): Promise<RewindPlan | null> {
-    await this.awake(chatId);
-    const transcript = this.transcripts.get(chatId);
-    return transcript ? rewindPlan(transcript, messageId) : null;
+    return this.awake(chatId, () => {
+      const transcript = this.transcripts.get(chatId);
+      return transcript ? rewindPlan(transcript, messageId) : null;
+    });
   }
 
   /**
@@ -614,8 +627,8 @@ export class ChatHost {
     if (!transcript || !plan) throw new Error('That message is not in the chat any more.');
     const first = !transcript.messages.slice(0, shownMessageIndex(transcript, messageId)).some((m) => m.role === 'user');
     const part = this.newId();
-    await this.moving(chatId, () => chat.rewind!(messageId, part), () => ({ type: 'rewound', id: part, messageId, at: this.options.now() }));
-    if (first) this.ahead.again(chatId);
+    const run = await this.moving(chatId, () => chat.rewind!(messageId, part), () => ({ type: 'rewound', id: part, messageId, at: this.options.now() }));
+    if (first && run.over === null) this.ahead.again(chatId);
     if (closeSessions && plan.sessions.length > 0) await this.options.closeSessions(plan.sessions);
   }
 

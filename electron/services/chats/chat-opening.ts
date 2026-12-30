@@ -65,7 +65,7 @@ export interface ChatOpeningDeps<Quiet extends { readonly provider: ChatProvider
 export class ChatOpenings<Quiet extends { readonly provider: ChatProvider }> {
   private readonly openings = new Map<string, Opening>();
   /** The quiet ones among them, from before their record is read. */
-  private readonly waking = new Map<string, Promise<void>>();
+  private readonly waking = new Map<string, { readonly run: ChatRun; readonly done: Promise<void> }>();
 
   constructor(private readonly deps: ChatOpeningDeps<Quiet>) {}
 
@@ -79,12 +79,17 @@ export class ChatOpenings<Quiet extends { readonly provider: ChatProvider }> {
 
   /** A quiet chat opens again, and nothing closed it meanwhile. */
   isWaking(chatId: string): boolean {
-    return this.waking.has(chatId) && this.isUnderWay(chatId);
+    return this.wakes(chatId) && this.isUnderWay(chatId);
   }
 
   /** A saved chat is being opened again by Continue, and nothing closed it meanwhile. */
   isContinuing(chatId: string): boolean {
-    return !this.waking.has(chatId) && this.isUnderWay(chatId);
+    return !this.wakes(chatId) && this.isUnderWay(chatId);
+  }
+
+  /** One a lock closed as its record was read may still be reading it, with the chat opened again since. */
+  private wakes(chatId: string): boolean {
+    return this.waking.get(chatId)?.run.over === null;
   }
 
   private isUnderWay(chatId: string): boolean {
@@ -120,6 +125,8 @@ export class ChatOpenings<Quiet extends { readonly provider: ChatProvider }> {
       await this.reopen(chatId, from, null, opening);
       // Free only from the step its first words go in, so nothing else goes before them.
       this.openings.delete(chatId);
+      // And whatever came while it opened.
+      if (words && 'message' in words) outbox.takeFree(chatId, batch);
       await this.goOn(run, batch);
     } catch (err) {
       if (this.openings.get(chatId) === opening) this.openings.delete(chatId);
@@ -163,7 +170,7 @@ export class ChatOpenings<Quiet extends { readonly provider: ChatProvider }> {
    */
   wake(chatId: string): Promise<void> {
     const known = this.waking.get(chatId);
-    if (known) return known;
+    if (known?.run.over === null) return known.done;
     const quiet = this.deps.quiet.get(chatId);
     const { reopen } = this.deps;
     if (quiet === undefined || !reopen) return Promise.resolve();
@@ -180,8 +187,10 @@ export class ChatOpenings<Quiet extends { readonly provider: ChatProvider }> {
         // A lock says more than what then failed.
         throw run.over === null || run.over === CLOSED ? err : new Error(run.over);
       }
-    })().finally(() => this.waking.delete(chatId));
-    this.waking.set(chatId, done);
+    })().finally(() => {
+      if (this.waking.get(chatId)?.run === run) this.waking.delete(chatId);
+    });
+    this.waking.set(chatId, { run, done });
     return done;
   }
 

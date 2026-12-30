@@ -614,10 +614,7 @@ describe('a message nobody knows was read, when its chat is opened again', () =>
     answer();
     await opened;
     await settle();
-    expect((await after.said()).slice(1)).toEqual(['Skip web-02', 'Then mail me\n\nGo on']);
-    after.provider().end();
-    await settle();
-    expect(after.provider().sent.at(-1)).toBe('Also web-05');
+    expect((await after.said()).slice(1)).toEqual(['Skip web-02', 'Then mail me\n\nGo on\n\nAlso web-05']);
   });
 
   it('lets nothing out before the answer after Continue alone either', async () => {

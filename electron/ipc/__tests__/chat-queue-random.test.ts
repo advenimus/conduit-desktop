@@ -159,7 +159,7 @@ async function play(seed: number): Promise<string[]> {
     archive: () => host.close(CHAT, 'archive'),
     lock: () => void host.pause(CHAT, LOCK),
     dies: () => w.provider().closed || w.provider().emit({ type: 'ended', message: 'Claude stopped working on this chat' }),
-    ends: () => w.provider().running && w.provider().end(chance(0.75) ? undefined : FAILED, { late: chance(0.3) }),
+    ends: () => w.provider().replying && w.provider().end(chance(0.75) ? undefined : FAILED, { late: chance(0.3) }),
     handsOver: () => {
       const provider = w.provider();
       const handover = provider.beginHandover();
@@ -187,7 +187,7 @@ async function play(seed: number): Promise<string[]> {
       // A provider's Stop always ends the reply, sooner or later, and never fails.
       provider.interrupt = async () => {
         await wait;
-        if (provider.running) provider.end(FAILED);
+        if (provider.replying) provider.end(FAILED);
       };
     },
     refuses: () => (w.provider().refusal = chance(0.5) ? new Error('Claude Code is signed out.') : null),
@@ -211,7 +211,7 @@ async function play(seed: number): Promise<string[]> {
     settlesLate: () => void (w.provider().settles = chance(0.6) ? gate() : null),
     closesAsking: () => {
       const provider = w.provider();
-      if (!provider.running) return;
+      if (!provider.replying) return;
       provider.emit({ ...QUESTION, id: `q-${words.length}` });
       host.close(CHAT);
     },

@@ -15,7 +15,10 @@ export const DONE: ChatEvent = { type: 'turn_ended', outcome: 'done' };
 export const FAILED: ChatEvent = { type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply' };
 
 export class FakeProvider implements ProviderChat {
-  running = false;
+  /** A reply runs. */
+  replying = false;
+  /** It has a message it did not take yet. */
+  private taking = false;
   closed = false;
   interrupted = 0;
   suspended = 0;
@@ -45,31 +48,50 @@ export class FakeProvider implements ProviderChat {
   /** What the provider's own history holds, by the handover's id. */
   history: { has(id: string): boolean } = new Set<string>();
 
+  /** As the real ones, from the start of a send on, before the agent has the message. */
+  get running(): boolean {
+    return this.replying || this.taking;
+  }
+
+  set running(replying: boolean) {
+    this.replying = replying;
+  }
+
   async send(text: string, _ownWords?: string, stopped?: AbortSignal): Promise<void> {
+    this.taking = !this.closed;
+    try {
+      await this.take(text, stopped);
+    } finally {
+      this.taking = false;
+    }
+    await this.settles;
+  }
+
+  private async take(text: string, stopped?: AbortSignal): Promise<void> {
     await this.startUp;
     if (!this.ignoresStop) stopped?.throwIfAborted();
     if (this.refusal) throw this.refusal;
-    if (this.running) throw new Error('Wait for the reply before sending another message.');
+    if (this.replying) throw new Error('Wait for the reply before sending another message.');
     if (stopped?.aborted) this.tooLate.push(text);
     this.sent.push(text);
     // As Codex, when a turn starts in the moment its chat closed: it has the message, and shows and runs nothing.
     if (this.closed) return;
-    this.running = true;
+    this.replying = true;
+    this.taking = false;
     this.asleep = false;
     this.emit({ type: 'user_message', text, id: `m-${this.sent.length}` });
-    await this.settles;
   }
 
   /** The reply ends. Codex says so before it counts as free; `late` plays that. */
   end(event: ChatEvent = DONE, { late = false } = {}): void {
-    if (!late) this.running = false;
+    if (!late) this.replying = false;
     this.emit(event);
-    this.running = false;
+    this.replying = false;
   }
 
   async interrupt(): Promise<void> {
     this.interrupted += 1;
-    if (this.running && this.onStop) this.end(this.onStop);
+    if (this.replying && this.onStop) this.end(this.onStop);
   }
 
   suspend(): void {
@@ -82,7 +104,8 @@ export class FakeProvider implements ProviderChat {
 
   close(): void {
     this.closed = true;
-    this.running = false;
+    this.replying = false;
+    this.taking = false;
   }
 }
 

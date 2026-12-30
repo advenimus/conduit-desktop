@@ -60,4 +60,21 @@ describe('the tool calls of a reply the user stops', () => {
     await w.ipc.invoke('chat_interrupt', { chatId: CHAT });
     expect(refusesNow()).toBe(false);
   });
+
+  it('are served in a chat opened again, though it closed before its provider answered the Stop', async () => {
+    const w = world();
+    const claude = await w.replying();
+    claude.emit({ type: 'conversation', id: 'session-1', model: null });
+    const before = replyStops.watch(CHAT);
+    claude.interrupt = () => new Promise(() => {});
+    const pressed = w.ipc.invoke('chat_interrupt', { chatId: CHAT });
+    await settle();
+    w.host.close(CHAT);
+    await pressed;
+    w.saved.sees.mockResolvedValue(true);
+    await w.ipc.invoke('chat_continue', { chatId: CHAT, text: 'Go on' });
+    await settle();
+    expect(w.provider().sent).toHaveLength(1);
+    expect([before(), refusesNow()]).toEqual([true, false]);
+  });
 });
