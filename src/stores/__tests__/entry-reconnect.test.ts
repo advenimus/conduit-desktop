@@ -140,4 +140,16 @@ describe("a reconnect whose tab or entry changed meanwhile", () => {
     expect(connects("ssh_session_create")).toBe(0);
     expect(tabs()[0]).toMatchObject({ id: "s-a", reconnecting: false });
   });
+
+  it.each([
+    ["was deleted", []],
+    ["is a credential now", [{ ...ssh, entry_type: "credential" }]],
+  ])("leaves the tab disconnected, saying so, when the entry %s", async (_, entries) => {
+    useEntryStore.setState({ entries } as never);
+
+    await reconnect("s-a");
+
+    expect(useSessionStore.getState().sessions[0]).toMatchObject({ status: "disconnected", error: "This entry is no longer available." });
+    expect(connects("ssh_session_create")).toBe(0);
+  });
 });

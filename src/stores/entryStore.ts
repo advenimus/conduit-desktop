@@ -849,7 +849,12 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     // 5. Connect again in the same tab: another tab of the entry may hold the entry id, or be reconnecting too.
     const { entries } = sessionVault === undefined ? get() : listsOf(sessionVault);
     const entry = entries.find((e) => e.id === entryId);
-    const tabId = entry && entry.entry_type !== "credential" ? await connectInTab(entry, sessionVault, sessionId) : sessionId;
+    if (!entry || entry.entry_type === "credential") {
+      sessionStore.updateSessionStatus(sessionId, "disconnected", "This entry is no longer available.");
+      sessionStore.updateSessionMetadata(sessionId, { reconnecting: false });
+      return;
+    }
+    const tabId = await connectInTab(entry, sessionVault, sessionId);
     useSessionStore.getState().updateSessionMetadata(tabId, { reconnecting: false });
   },
 
