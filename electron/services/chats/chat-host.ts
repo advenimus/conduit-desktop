@@ -13,8 +13,8 @@ import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
 import { pausedChat, type PausedChat, type PausedQuestion } from './chat-pause.js';
 import { chatName } from './chat-name.js';
-import { ChatOutbox, CLOSED, STOPPED_FIRST, type Submitted } from './chat-outbox.js';
-import { ChatQueue, type Batch } from './chat-queue.js';
+import { ChatOutbox, CLOSED, STOPPED_FIRST } from './chat-outbox.js';
+import { ChatQueue, type Batch, type Submitted } from './chat-queue.js';
 import type { WaitingStore } from './chat-queue-file.js';
 import type { ProviderChat, ProviderChatFactory, ProviderChatPorts, ProviderChatResume, ProviderChatResumer } from './provider-chat.js';
 import { chatTitleNow } from './chat-title-now.js';
@@ -30,7 +30,7 @@ import { withoutPictures } from './chat-screenshots.js';
 import { ToldAhead, type KeptAhead } from './told-ahead.js';
 
 export type { Handover, ProviderChat, ProviderChatFactory, ProviderChatOptions, ProviderChatPorts, ProviderChatResume, ProviderChatResumer } from './provider-chat.js';
-export type { Submitted } from './chat-outbox.js';
+export type { Submitted } from './chat-queue.js';
 
 export interface ChatHostOptions {
   now(): number;
@@ -151,6 +151,8 @@ export class ChatHost {
   private readonly providers = new Map<string, ChatProvider>();
   /** What each open chat shows, folded from what it published, so a rewind is checked against it. */
   private readonly transcripts = new Map<string, ChatTranscript>();
+  /** Chats closed before the agent got anything in them. */
+  private readonly neverBegan = new Set<string>();
   private readonly emitters = new Map<string, (event: ChatEvent) => void>();
   /** Archiving publishes its own end. Suspending leaves the chat open. Neither needs a late provider exit. */
   private readonly detached = new WeakSet<(event: ChatEvent) => void>();
@@ -180,7 +182,7 @@ export class ChatHost {
   private readonly ahead = new ToldAhead({
     memoryOff: (chatId) => this.isMemoryOff(chatId),
     memories: (chatId) => this.options.memories?.(chatId) ?? null,
-    record: (chatId, event) => (this.reachRecorders.get(chatId) ?? this.emitters.get(chatId))?.(event),
+    record: (chatId, event) => (this.reachRecorders.get(chatId) ?? this.emitOf(chatId))?.(event),
   });
   private readonly outbox: ChatOutbox;
 
@@ -203,10 +205,9 @@ export class ChatHost {
       queue: this.queue,
       chatOf: (chatId) => this.chats.get(chatId),
       awake: (chatId) => this.awake(chatId),
-      // A quiet chat has no transcript here, and is quiet because it had a reply.
-      begun: (chatId) => this.transcripts.get(chatId)?.messages.some((m) => m.role === 'user') ?? true,
+      begun: (chatId) => this.begun(chatId),
       deliver: (chatId, chat, text, stopped) => this.ahead.deliver(chatId, chat, text, stopped),
-      emit: (chatId, event) => this.emitters.get(chatId)?.(event),
+      emit: (chatId, event) => this.emitOf(chatId)?.(event),
       workChanged: () => this.options.workChanged?.(),
     });
   }
@@ -240,43 +241,40 @@ export class ChatHost {
     try {
       const { provider, point, saved } = await source.read();
       mustStillOpen(opening);
-      if (!this.queue.isLoaded(chatId)) await this.queue.load(chatId);
+      await this.queue.load(chatId);
       mustStillOpen(opening);
-      if (words !== null && !('alone' in words)) batch = this.claimToOpen(chatId, words, opening.stopped);
+      batch = this.claimToOpen(chatId, words);
       if (batch) this.outbox.setNext(chatId, batch);
-      const alone = words !== null && 'alone' in words ? words.alone : null;
-      return { outcome: (await this.reopenChat(chatId, provider, point, saved, alone ?? batch, null, opening)) ? 'sent' : 'waiting' };
+      if (opening.stopped) this.outbox.hold(chatId);
+      await this.reopenChat(chatId, provider, point, saved, batch, null, opening);
     } catch (err) {
       if (this.resuming.get(chatId) === opening) this.resuming.delete(chatId);
       this.queue.hold(chatId);
-      if (batch && this.outbox.takeNext(chatId, batch)) batch.refused();
-      throw err;
+      if (batch === null) throw err;
+      this.outbox.takeNext(chatId, batch);
+      batch.fail(err);
     }
+    return batch?.answer() ?? { outcome: 'waiting' };
   }
 
-  /** What goes first in a chat that opens; stopped already, it waits there, held, and nothing goes. */
-  private claimToOpen(chatId: string, words: { message: string } | { now: SendNow }, stopped: boolean): Batch | null {
-    if (!stopped) return 'message' in words ? this.queue.claimWith(chatId, words.message) : this.claimNow(chatId, words.now, true);
-    const text = 'message' in words ? words.message : 'text' in words.now ? words.now.text : null;
-    if (text !== null) this.queue.add(chatId, text);
-    this.queue.hold(chatId);
-    return null;
+  private claimToOpen(chatId: string, words: Parameters<ChatHost['openSaved']>[2]): Batch | null {
+    if (words === null) return null;
+    if ('message' in words) return this.queue.claimWith(chatId, words.message);
+    return this.claimNow(chatId, 'alone' in words ? { text: words.alone } : words.now, true);
   }
 
   /**
    * Opens a saved chat again; a quiet chat that cannot open stays quiet, so its next message or change
-   * tries again. `words` go once it is open; true when they went.
+   * tries again. `words` go once it is open.
    */
-  private async reopenChat(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[], words: Batch | string | null, quiet: QuietChat | null, opening: Reopening = { closed: null, stopped: false, still: () => true }): Promise<boolean> {
+  private async reopenChat(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[], words: Batch | null, quiet: QuietChat | null, opening: Reopening = { closed: null, stopped: false, still: () => true }): Promise<void> {
     const resumer = this.resumers[provider];
     if (!resumer) throw new Error(`${PROVIDER_NAMES[provider]} chats cannot continue after a restart yet. Start a new chat to carry on.`);
     // What is left here of the chat closes, not the chat that opens.
     this.resuming.delete(chatId);
     this.closeHere(chatId);
-    const batch = typeof words === 'string' ? null : words;
     this.resuming.set(chatId, opening);
     let paused: PausedChat | null = null;
-    let found = false;
     let stopped = false;
     try {
       const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved.map(withoutPictures)), chatLines(saved));
@@ -300,7 +298,7 @@ export class ChatHost {
       if (this.queue.doubts(chatId).length > 0) await this.outbox.lookUp(chatId, chat);
       mustStillOpen(opening);
       // What was to go was found read instead; one the user stopped meanwhile is no longer next.
-      found = batch !== null && batch.gone && this.outbox.takeNext(chatId, batch);
+      const found = words !== null && words.gone && this.outbox.takeNext(chatId, words);
       paused = pausedChat(saved);
       stopped = opening.stopped;
       if (stopped) {
@@ -318,27 +316,16 @@ export class ChatHost {
     } finally {
       this.resuming.delete(chatId);
     }
-    if (stopped) {
-      this.outbox.advance(chatId);
-      if (typeof words === 'string') throw new Error(STOPPED_FIRST);
-      return found;
-    }
-    if (paused !== null) return found;
-    if (typeof words === 'string') {
-      await this.send(chatId, words);
-      return true;
-    }
-    if (batch !== null && this.outbox.takeNext(chatId, batch)) return this.outbox.go(chatId, batch.text, batch);
-    this.outbox.advance(chatId);
-    return found;
+    if (paused !== null && !stopped) return;
+    if (words !== null && this.outbox.takeNext(chatId, words)) await this.outbox.submit(chatId, words);
+    else this.outbox.advance(chatId);
   }
 
   /** Asks again what was waiting, then tells the agent Conduit restarted; a failure is noted in the chat and holds what waits. */
-  private async carryOn(chatId: string, provider: ChatProvider, chat: ChatRef, paused: PausedChat, words: Batch | string | null): Promise<void> {
+  private async carryOn(chatId: string, provider: ChatProvider, chat: ChatRef, paused: PausedChat, batch: Batch | null): Promise<void> {
     const stop = new AbortController();
     this.carrying.set(chatId, stop);
     const emit = this.emitters.get(chatId)!;
-    const batch = typeof words === 'string' ? null : words;
     // Continue has answered by the time these go.
     batch?.keep();
     try {
@@ -360,7 +347,7 @@ export class ChatHost {
         this.outbox.advance(chatId);
         return;
       }
-      const ownWords = typeof words === 'string' ? words : (batch?.text ?? null);
+      const ownWords = batch?.text ?? null;
       const lock = paused.lock;
       const asSent = lock
         ? vaultPauseNote(lock, paused.sessions, this.options.isVaultOpen?.(lock.vault.id) ?? false, ownWords)
@@ -495,7 +482,7 @@ export class ChatHost {
    * which closes it, so it is saved and shown as a failed chat instead of vanishing. False when not open here.
    */
   fail(chatId: string, message: string): boolean {
-    const emit = this.providerEmits.get(chatId) ?? this.emitters.get(chatId);
+    const emit = this.emitOf(chatId);
     if (!this.chats.has(chatId) || !emit) return false;
     emit({ type: 'ended', message });
     return true;
@@ -514,8 +501,24 @@ export class ChatHost {
     this.reachRecorders.get(chatId)?.({ type: 'vault_reach', reach });
   }
 
+  /**
+   * How anything is told in an open chat from outside its provider. A new chat's first event brings what
+   * it was started with (its mode, vault reach and memory choice), which its record needs to open again.
+   */
+  private emitOf(chatId: string): ((event: ChatEvent) => void) | undefined {
+    return this.providerEmits.get(chatId) ?? this.emitters.get(chatId);
+  }
+
+  /** The user's words reached the agent in this chat at least once, shown or hidden by a rewind since. */
+  begun(chatId: string): boolean {
+    const transcript = this.transcripts.get(chatId);
+    // One not open here, or quiet, had a reply, unless it closed before it began.
+    return transcript ? transcript.messages.some((m) => m.role === 'user' || m.role === 'part') : !this.neverBegan.has(chatId);
+  }
+
   /** The chat's emit: what it shows is folded into its transcript, then published, unless held for a marker. */
   private emitter(chatId: string, transcript: ChatTranscript, lines: ChatLines): (event: ChatEvent) => void {
+    this.neverBegan.delete(chatId);
     this.transcripts.set(chatId, transcript);
     this.lines.set(chatId, lines);
     let ended = false;
@@ -633,7 +636,7 @@ export class ChatHost {
       this.publish({ chatId, event: { type: 'paused', reason: 'vault_locked', ...why } });
       return true;
     }
-    const emit = this.emitters.get(chatId);
+    const emit = this.emitOf(chatId);
     if (!this.chats.has(chatId) || !emit) return false;
     emit({ type: 'paused', reason: 'vault_locked', ...why });
     this.close(chatId);
@@ -645,7 +648,7 @@ export class ChatHost {
    * chat's own events. A chat not open here is saved and shown all the same.
    */
   note(chatId: string, event: ChatEvent): void {
-    const emit = this.emitters.get(chatId);
+    const emit = this.emitOf(chatId);
     if (emit) emit(event);
     else this.publish({ chatId, event });
   }
@@ -705,7 +708,7 @@ export class ChatHost {
       return { outcome: 'waiting' };
     }
     const batch = this.queue.claimWith(chatId, text);
-    return { outcome: (await this.outbox.go(chatId, batch.text, batch)) ? 'sent' : 'waiting' };
+    return this.outbox.submit(chatId, batch);
   }
 
   /**
@@ -716,8 +719,7 @@ export class ChatHost {
     if (this.carrying.has(chatId)) throw new Error(CARRYING_ON);
     const free = !this.isRunning(chatId);
     const batch = this.claimNow(chatId, what, free);
-    if (!free) return this.outbox.goNow(chatId, batch);
-    return { outcome: (await this.outbox.go(chatId, batch.text, batch)) ? 'sent' : 'waiting' };
+    return free ? this.outbox.submit(chatId, batch) : this.outbox.goNow(chatId, batch);
   }
 
   private claimNow(chatId: string, what: SendNow, free: boolean): Batch {
@@ -726,7 +728,7 @@ export class ChatHost {
 
   /** What the provider chat that tells its events to `emit` may take during a reply; one replaced since asks for a chat no longer its own. */
   private portsFor(chatId: string, emit: (event: ChatEvent) => void): ProviderChatPorts {
-    const own = () => (this.providerEmits.get(chatId) ?? this.emitters.get(chatId)) === emit;
+    const own = () => this.emitOf(chatId) === emit;
     return {
       beginHandover: () => (own() ? this.outbox.beginHandover(chatId, emit) : null),
       takesMidReply: (able) => {
@@ -825,6 +827,7 @@ export class ChatHost {
     this.chats.delete(chatId);
     this.ahead.forget(chatId);
     this.providers.delete(chatId);
+    if (this.transcripts.has(chatId) && !this.begun(chatId)) this.neverBegan.add(chatId);
     this.transcripts.delete(chatId);
     this.lines.delete(chatId);
     const emit = this.emitters.get(chatId);

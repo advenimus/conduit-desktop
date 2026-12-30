@@ -7,7 +7,7 @@
 
 import type { Answer, AnswerResult, AnswerSource } from '../approval-queue.js';
 import type { ChatImage, ChatProvider } from '../chats/chat-events.js';
-import type { Submitted } from '../chats/chat-outbox.js';
+import type { Submitted } from '../chats/chat-queue.js';
 import type { NamedChatEvent } from '../chats/chat-screenshots.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from './remote-request.js';
 import type { RemoteChatSettings, RemoteChatState, RemoteNewChatModels } from './remote-chat-settings.js';

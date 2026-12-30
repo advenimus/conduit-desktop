@@ -92,8 +92,8 @@ export function world(options: Partial<ChatHostOptions> = {}) {
   const published: ChatEventEnvelope[] = [];
   const providers: FakeProvider[] = [];
   const listeners: Array<(event: ChatEvent) => void> = [];
-  /** How a saved chat opens again: after `wait`, unless refused; `startUp` and `sendRefusal` hold up and refuse its messages. */
-  const opening = { wait: null as Promise<void> | null, refusal: null as Error | null, sendRefusal: null as Error | null, startUp: null as Promise<void> | null };
+  /** How a saved chat opens again: after `wait`, unless refused; `startUp` and `sendRefusal` hold up and refuse its messages, and `holds` answers whether it has one. */
+  const opening = { wait: null as Promise<void> | null, refusal: null as Error | null, sendRefusal: null as Error | null, startUp: null as Promise<void> | null, holds: null as ((id: string) => Promise<boolean>) | null };
   const events = () => published.map((p) => p.event).filter(isSavedEvent);
   const make = (emit: (event: ChatEvent) => void, ports?: ProviderChatPorts) => {
     const provider = new FakeProvider(emit, ports?.beginHandover, ports?.takesMidReply);
@@ -115,6 +115,7 @@ export function world(options: Partial<ChatHostOptions> = {}) {
         const provider = make(emit, ports);
         provider.refusal = opening.sendRefusal;
         provider.startUp = opening.startUp;
+        if (opening.holds) Object.assign(provider, { holdsMessage: opening.holds });
         return provider;
       },
     },

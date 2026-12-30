@@ -4,14 +4,9 @@
 // (chat-queue.ts) holds the messages; this knows when one may go.
 
 import type { ChatEvent } from './chat-events.js';
-import type { Batch, ChatQueue } from './chat-queue.js';
+import type { Batch, ChatQueue, Submitted } from './chat-queue.js';
 import { splitDetails } from './error-detail.js';
 import type { Handover, ProviderChat } from './provider-chat.js';
-
-/** What became of a message the user sent: 'waiting' is on the chat's list, held or not. */
-export interface Submitted {
-  readonly outcome: 'sent' | 'waiting';
-}
 
 export type Send = (chat: ProviderChat, stopped: AbortSignal) => Promise<void>;
 
@@ -72,7 +67,7 @@ export class ChatOutbox {
 
   /**
    * Sends a message to the provider, opening a quiet chat first; the chat works from this call on. A
-   * `batch` taken from the queue goes back there when it did not start. False when the user stopped it.
+   * `batch` taken from the queue is settled by it. False when the user stopped it.
    */
   go(chatId: string, text: string, batch: Batch | null = null, send: Send = (chat, stopped) => this.deps.deliver(chatId, chat, text, stopped)): Promise<boolean> {
     const going: Going = { batch, stop: new AbortController(), cancelled: false, shown: false, started: Promise.resolve(false) };
@@ -90,6 +85,8 @@ export class ChatOutbox {
       // Also lets a provider count as free: Codex says a reply ended just before it does.
       const chat = await this.deps.awake(chatId);
       signal.throwIfAborted();
+      // Found read as the chat opened, so the agent has it.
+      if (batch?.gone) return true;
       batch?.handed();
       await send(chat, signal);
       // The chat closed before it could show the message, so the user would never know it went.
@@ -100,22 +97,34 @@ export class ChatOutbox {
       batch?.sent();
       return true;
     } catch (err) {
-      // Stopped before the chat ever began, with nothing sent since: there is no chat to keep the message in.
-      const neverBegan = going.cancelled && !this.deps.begun(chatId) && this.deps.queue.isHeld(chatId);
-      if (going.cancelled && !neverBegan) {
-        batch?.back();
+      if (going.cancelled) {
+        // Stopped before the chat ever began, with nothing sent since: there is no chat to keep the message in.
+        if (!this.deps.begun(chatId) && this.deps.queue.isHeld(chatId)) batch?.giveBack();
+        else batch?.back();
         return false;
       }
-      this.deps.queue.hold(chatId);
-      batch?.refused();
-      throw neverBegan ? new Error(STOPPED_FIRST) : err;
+      // The chat may have closed and opened again since, and what waits there now is not this send's to hold.
+      if (this.isGoing(chatId, going)) this.deps.queue.hold(chatId);
+      batch?.fail(err);
+      throw err;
     } finally {
-      if (this.going.get(chatId) === going) {
+      if (this.isGoing(chatId, going)) {
         this.going.delete(chatId);
         this.deps.workChanged();
         this.advance(chatId);
       }
     }
+  }
+
+  private isGoing(chatId: string, going: Going): boolean {
+    return this.going.get(chatId) === going;
+  }
+
+  /** Sends the batch, and answers the call that brought it. */
+  async submit(chatId: string, batch: Batch): Promise<Submitted> {
+    // A failure is the batch's to tell.
+    await this.go(chatId, batch.text, batch).catch(() => {});
+    return batch.answer();
   }
 
   /** Stops the reply that runs and sends the batch by itself next. Settles once the reply was asked to stop. */
@@ -125,13 +134,11 @@ export class ChatOutbox {
     try {
       await this.stop(chatId);
     } catch (err) {
-      // Its reply ended all the same, and the message is on its way.
-      if (!this.takeNext(chatId, batch)) return { outcome: 'waiting' };
-      batch.refused();
-      throw err;
+      this.takeNext(chatId, batch);
+      // Unless its reply ended all the same, and the message is on its way.
+      if (this.going.get(chatId)?.batch !== batch) batch.fail(err);
     }
-    batch.keep();
-    return { outcome: 'waiting' };
+    return batch.answer();
   }
 
   /** Sets what goes next in a chat that only opens now, so Stop can take it back. */
@@ -157,7 +164,9 @@ export class ChatOutbox {
     if (!batch) return;
     this.next.delete(chatId);
     batch.keep();
+    const chat = this.deps.chatOf(chatId);
     this.go(chatId, batch.text, batch).catch((err) => {
+      if (this.deps.chatOf(chatId) !== chat) return;
       const { text, detail } = splitDetails(err instanceof Error ? err.message : String(err));
       this.deps.emit(chatId, { type: 'turn_ended', outcome: 'error', message: `${NOT_SENT} ${text}`, ...(detail ? { detail } : {}) });
     });
@@ -305,9 +314,7 @@ export class ChatOutbox {
 
   /** The chat stops being open: what waits is held, and what is on its way does not start. */
   shut(chatId: string): void {
-    this.deps.queue.hold(chatId);
-    this.next.get(chatId)?.refused();
-    this.next.delete(chatId);
+    this.hold(chatId);
     this.going.get(chatId)?.stop.abort(new Error(CLOSED));
     this.going.delete(chatId);
     this.giveUpHandover(chatId);

@@ -40,6 +40,7 @@ function setup() {
     }),
     isOpen: vi.fn(() => true),
     isContinuing: vi.fn(() => false),
+    begun: vi.fn(() => true),
     isRunning: vi.fn(() => false),
     rewindPlan: vi.fn(async () => null),
     rewind: vi.fn(async () => {}),

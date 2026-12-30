@@ -35,7 +35,7 @@ import { FULL_AUTO_LOCKED, modeUnderLock } from '../services/ai/full-auto-lock.j
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isContinuing' | 'isRunning' | 'openSaved' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isContinuing' | 'begun' | 'isRunning' | 'openSaved' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'sees' | 'read' | 'readNamed' | 'picture' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** What a running chat has not saved yet; absent, a read holds what is saved so far. */
   recorder?: Pick<ChatRecorder, 'unsaved' | 'forget'>;
@@ -549,7 +549,9 @@ export function appChatDeps(): ChatIpcDeps {
 async function fromHere<T>(deps: ChatIpcDeps, raw: unknown, act: () => Promise<T>): Promise<T> {
   const takeBack = deps.sentFromHere?.(chatIdOf(raw));
   try {
-    return await act();
+    const result = await act();
+    if ((result as Partial<Submitted> | undefined)?.outcome === 'stopped') takeBack?.();
+    return result;
   } catch (err) {
     takeBack?.();
     throw err;
@@ -574,7 +576,10 @@ export function registerChatHandlers(deps: ChatIpcDeps = appChatDeps(), ipc: Ipc
   ipc.handle('chat_rewind', async (_e, raw) => rewindChat(deps, raw));
   ipc.handle('chat_switch_back', async (_e, raw) => switchBackChat(deps, raw));
   ipc.handle('chat_close', async (_e, raw) => {
-    deps.host.close(chatIdOf(raw));
+    const chatId = chatIdOf(raw);
+    deps.host.close(chatId);
+    // The window takes the words of a chat that never began back into its box.
+    if (!deps.host.begun(chatId)) deps.host.queue.forget(chatId);
   });
   ipc.handle('chat_saved_latest', async () => latestSavedChat(deps));
   ipc.handle('chat_saved_start_over', async () => {

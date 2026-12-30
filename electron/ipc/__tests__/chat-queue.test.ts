@@ -240,10 +240,10 @@ describe('Stop while a message is on its way', () => {
     w.provider().startUp = start.promise;
     const sent = w.says('Check the backups');
     await w.says('Skip web-02');
-    const refused = expect(sent).rejects.toThrow('The chat was stopped before the message was sent.');
     const stopped = w.ipc.invoke('chat_interrupt', { chatId: CHAT });
     start.resolve();
-    await Promise.all([refused, stopped]);
+    expect(await sent).toEqual({ outcome: 'stopped' });
+    await stopped;
     await settle();
     expect(w.provider().sent).toEqual([]);
     expect(w.host.isRunning(CHAT)).toBe(false);

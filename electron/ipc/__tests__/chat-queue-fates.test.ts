@@ -1,0 +1,170 @@
+// @vitest-environment node
+// What becomes of words the user typed, whatever crosses their way: they are with the agent once, on
+// the list, or back with the caller, and never two of these or none.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
+vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
+vi.mock('../../services/chats/app-saved-chats.js', () => ({ appSavedChats: () => ({}), openVaultsScrub: () => null }));
+
+const { CHAT, deferred, settle, world } = await import('./chat-queue-world.js');
+const { CHAT_IDLE_STOP_MS } = await import('../../services/chats/chat-host.js');
+
+type World = ReturnType<typeof world>;
+const LOCK = { vault: { id: 'v-1', name: 'Work', kind: 'personal' as const, path: null }, cause: 'locked' as const, closed: [] };
+const answered = (asked: Promise<unknown>) => asked.then((value) => ({ value }), (err: Error) => ({ refused: err.message }));
+const listed = (w: World) => w.host.queue.list(CHAT).messages.map((m) => [m.text, m.state]);
+
+describe('words sent now while the chat closes and the reply still stops', () => {
+  const ENDS = {
+    'the provider ends': (w: World) => w.provider().emit({ type: 'ended', message: 'Claude stopped working on this chat' }),
+    'a vault lock pauses it': (w: World) => void w.host.pause(CHAT, LOCK),
+    'it is archived': (w: World) => w.host.close(CHAT, 'archive'),
+  };
+
+  async function closing(end: (w: World) => void, stops: 'resolves' | 'throws') {
+    const w = world();
+    const claude = await w.replying();
+    const stopping = deferred();
+    claude.interrupt = async () => {
+      await stopping.promise;
+      if (stops === 'throws') throw new Error('Codex did not answer.');
+    };
+    const now = answered(w.ipc.invoke('chat_send_now', { chatId: CHAT, text: 'Look at web-03' }));
+    await settle();
+    end(w);
+    stopping.resolve();
+    return { w, answer: await now };
+  }
+
+  it.each(Object.entries(ENDS))('are held on the list when %s', async (_what, end) => {
+    const { w, answer } = await closing(end, 'resolves');
+    expect(answer).toEqual({ value: { outcome: 'waiting' } });
+    expect(listed(w)).toEqual([['Look at web-03', 'waiting']]);
+    expect(w.host.queue.list(CHAT).held).toBe(true);
+  });
+
+  it.each(Object.entries(ENDS))('are back with the caller, and not on the list too, when %s and the stop fails', async (_what, end) => {
+    const { w, answer } = await closing(end, 'throws');
+    expect(answer).toEqual({ refused: 'Codex did not answer.' });
+    expect(listed(w)).toEqual([]);
+  });
+});
+
+describe('Send now on a message of a quiet chat that nobody knows was read', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it.each([
+    [true, []],
+    [false, ['Restart web-02']],
+  ])('goes only when the provider does not have it (it has it: %s)', async (has, sent) => {
+    const w: World = world({ reopen: async () => ({ point: { conversationId: 'session-1', model: null }, saved: w.events() }) });
+    const claude = await w.replying();
+    claude.emit({ type: 'conversation', id: 'session-1', model: null });
+    await w.says('Restart web-02');
+    claude.beginHandover()!.unsure();
+    claude.end();
+    await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
+    w.opening.holds = async () => has;
+    expect(await w.ipc.invoke('chat_send_now', { chatId: CHAT, id: await w.idOf('Restart web-02') })).toEqual({ outcome: 'sent' });
+    await settle();
+    expect(w.provider().sent).toEqual(sent);
+    expect(w.events().filter((e) => e.type === 'user_message' && e.text === 'Restart web-02')).toHaveLength(1);
+    expect(listed(w)).toEqual([]);
+  });
+});
+
+describe('a send that settles after its chat was closed and opened again', () => {
+  it('goes back to the list, and neither holds nor ends anything in the chat as it is now', async () => {
+    const w = world();
+    const old = await w.replying();
+    old.emit({ type: 'conversation', id: 'session-1', model: null });
+    await w.says('Second');
+    const start = deferred();
+    old.startUp = start.promise;
+    old.end();
+    await settle();
+    w.saved.sees.mockResolvedValue(true);
+    w.host.pause(CHAT, LOCK);
+    await w.ipc.invoke('chat_continue', { chatId: CHAT, text: 'Third' });
+    await settle();
+    await w.says('Fourth');
+    const before = w.events().length;
+    start.resolve();
+    await settle();
+    expect(w.events().slice(before)).toEqual([]);
+    expect(await w.list()).toEqual({ held: false, messages: [['Second', 'waiting'], ['Fourth', 'waiting']] });
+  });
+});
+
+describe('a message stopped before it went', () => {
+  async function stoppedStart(w: World, text: string) {
+    const start = deferred();
+    w.provider().startUp = start.promise;
+    const sent = answered(w.says(text));
+    await settle();
+    const stopped = w.ipc.invoke('chat_interrupt', { chatId: CHAT });
+    start.resolve();
+    await stopped;
+    return sent;
+  }
+
+  it('is held in a chat rewound to before its first message: it began, and its hidden part is there', async () => {
+    const w = world();
+    (await w.replying()).end();
+    await w.ipc.invoke('chat_rewind', { chatId: CHAT, messageId: 'm-1' });
+    expect(await stoppedStart(w, 'Again')).toEqual({ value: { outcome: 'waiting' } });
+    expect(await w.list()).toEqual({ held: true, messages: [['Again', 'waiting']] });
+  });
+
+  it('does not count as written from this computer', async () => {
+    const takeBack = vi.fn();
+    const w = world();
+    Object.assign(w.deps, { sentFromHere: () => takeBack });
+    w.host.start('claude');
+    expect(await stoppedStart(w, 'Check the backups')).toEqual({ value: { outcome: 'stopped' } });
+    expect(takeBack).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a new chat the window drops', () => {
+  it('takes what waits in it along, so none of it is kept or can go', async () => {
+    const w = world();
+    w.host.start('claude');
+    const start = deferred();
+    w.provider().startUp = start.promise;
+    const first = answered(w.says('Check the backups'));
+    await settle();
+    await w.says('Skip web-02');
+    w.provider().refusal = new Error('Claude Code is not installed.');
+    start.resolve();
+    expect(await first).toEqual({ refused: 'Claude Code is not installed.' });
+    expect(listed(w)).toEqual([['Skip web-02', 'waiting']]);
+    await w.ipc.invoke('chat_close', { chatId: CHAT });
+    await settle();
+    expect(listed(w)).toEqual([]);
+    expect(w.provider().sent).toEqual([]);
+  });
+
+  it('gives a message on its way back to its caller', async () => {
+    const w = world();
+    w.host.start('claude');
+    const start = deferred();
+    w.provider().startUp = start.promise;
+    const first = answered(w.says('Check the backups'));
+    await settle();
+    await w.ipc.invoke('chat_close', { chatId: CHAT });
+    start.resolve();
+    expect(await first).toEqual({ refused: 'This chat was closed.' });
+    expect(listed(w)).toEqual([]);
+  });
+
+  it('leaves the held messages of a chat that did begin', async () => {
+    const w = world();
+    await w.replying();
+    await w.says('Skip web-02');
+    await w.ipc.invoke('chat_close', { chatId: CHAT });
+    expect(listed(w)).toEqual([['Skip web-02', 'waiting']]);
+  });
+});

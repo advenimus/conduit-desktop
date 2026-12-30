@@ -10,6 +10,7 @@ import { FakeProvider } from './chat-queue-world.js';
 import { registerChatHandlers, type ChatIpcDeps } from '../chats.js';
 import { ChatHost, type ProviderChat, type ProviderChatPorts } from '../../services/chats/chat-host.js';
 import type { ChatEvent, ChatProvider, WaitingList } from '../../services/chats/chat-events.js';
+import type { ChatApprovals } from '../../services/chats/chat-approvals.js';
 import { savedWaiting } from '../../services/chats/chat-queue-file.js';
 import { chatRecorder } from '../../services/chats/chat-recorder.js';
 import { savedEventTap } from '../../services/chats/saved-event-tap.js';
@@ -52,6 +53,9 @@ export interface AppOptions {
   /** Refuses the first message of a chat opened again. */
   sendRefusal?: Error;
   provider?: ChatProvider;
+  rules?: ChatApprovals;
+  /** false: a new chat does not name its conversation at once. */
+  names?: boolean;
 }
 
 export function app(options: AppOptions = {}) {
@@ -82,7 +86,7 @@ export function app(options: AppOptions = {}) {
       [name]: (_id: string, emit: (event: ChatEvent) => void, _options: unknown, ports?: ProviderChatPorts) => {
         const provider = make(emit, ports);
         // Names its conversation at once, so the chat can continue on it.
-        queueMicrotask(() => emit({ type: 'conversation', id: 'session-1', model: null }));
+        if (options.names !== false) queueMicrotask(() => emit({ type: 'conversation', id: 'session-1', model: null }));
         return provider;
       },
     },
@@ -99,6 +103,7 @@ export function app(options: AppOptions = {}) {
       },
     },
     { now: () => 0, closeSessions: async () => {}, waiting: savedWaiting({ store: () => tap.store, scrub: () => scrub.fn() }) },
+    options.rules,
   );
   const deps = { host, saved: tap.store, recorder, viewerId: () => viewer.id, scrub: () => scrub.fn(), removeWorkFolder: () => {}, autoDeleteDays: () => 0, now: () => clock } as unknown as ChatIpcDeps;
   const ipc = new FakeIpc();

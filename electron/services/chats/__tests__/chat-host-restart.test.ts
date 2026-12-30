@@ -141,7 +141,7 @@ describe('continuing a chat that was working when Conduit closed', () => {
     expect(told.endsWith('\n\nUse port 51820 instead.')).toBe(true);
     expect(told).not.toContain('Carry on where you left off.');
     expect(ownWords).toBe('Use port 51820 instead.');
-    expect(shown()).toEqual([{ type: 'user_message', text: 'Use port 51820 instead.', context: 'Conduit told the agent it restarted' }]);
+    expect(shown()).toEqual([{ type: 'user_message', text: 'Use port 51820 instead.', context: 'Conduit told the agent it restarted', waitingIds: [expect.any(String)] }]);
   });
 
   it('asks the waiting question again first, naming the chat, and tells the agent only once the user answered', async () => {

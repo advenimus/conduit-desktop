@@ -11,6 +11,9 @@ vi.mock('../../services/chats/app-saved-chats.js', () => ({ appSavedChats: () =>
 
 const { app, CHAT, removeFolders, VIEWER } = await import('./chat-queue-saved-world.js');
 const { deferred, settle } = await import('./chat-queue-world.js');
+const { ChatApprovals, savedRules } = await import('../../services/chats/chat-approvals.js');
+const { savedReach } = await import('../../services/chats/vault-reach.js');
+const { savedMemoryOff } = await import('../../services/memory/memory-off.js');
 const { continueChat, sendToChat } = await import('../chats.js');
 const { fakeSecureStore } = await import('../../services/secure-store/__tests__/fake-secure-store.js');
 type App = ReturnType<typeof app>;
@@ -144,10 +147,11 @@ describe('waiting messages after a restart', () => {
     a.host.start('claude');
     const start = deferred();
     a.provider().startUp = start.promise;
-    const refused = expect(a.says('Check the backups')).rejects.toThrow('The chat was stopped before the message was sent.');
+    const sent = a.says('Check the backups');
     const stopped = a.ask('chat_interrupt');
     start.resolve();
-    await Promise.all([refused, stopped]);
+    expect(await sent).toEqual({ outcome: 'stopped' });
+    await stopped;
     await a.written();
     expect((await a.list()).messages).toEqual([]);
     expect(waitingFiles(a)).toEqual([]);
@@ -252,6 +256,38 @@ describe('waiting messages when the disk fails', () => {
     await after.says('Skip web-02');
     await after.written();
     expect((await after.restart().list()).messages).toEqual([['Skip web-02', 'waiting']]);
+  });
+});
+
+describe('a new chat whose first event is not its agent\'s', () => {
+  const REACH = { kind: 'chosen' as const, vaults: [{ id: 'v-work', name: 'Work' }] };
+
+  it.each([
+    ['its waiting message could not be sent', async (a: App): Promise<void> => {
+      const start = deferred();
+      a.provider().startUp = start.promise;
+      const first = a.says('Check the backups');
+      await settle();
+      const stopped = a.ask('chat_interrupt');
+      const second = a.says('Skip web-02');
+      a.provider().refusal = new Error('Claude Code is signed out.');
+      start.resolve();
+      await Promise.all([first, stopped, second]);
+    }],
+    ['a vault lock pauses it', async (a: App): Promise<void> => void a.host.pause(CHAT, LOCK)],
+    ['Conduit notes something in it', async (a: App): Promise<void> => a.host.note(CHAT, { type: 'notice', text: 'A memory was not saved.' })],
+  ] as const)('keeps what it may reach, its mode and its memory choice: %s', async (_what, first) => {
+    const rules = new ChatApprovals(() => true);
+    const a = app({ rules, names: false });
+    a.host.start('claude', { approvalMode: 'full_auto', reach: REACH, memoryOff: true });
+    await first(a);
+    await settle();
+    // What a reopening goes by.
+    const events = (await a.saved.read(CHAT, VIEWER))!.events;
+    expect(events.length).toBeGreaterThan(3);
+    expect(savedReach(events)).toEqual(REACH);
+    expect(savedRules(events).mode).toBe('full_auto');
+    expect(savedMemoryOff(events)).toBe(true);
   });
 });
 

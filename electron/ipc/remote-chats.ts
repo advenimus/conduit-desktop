@@ -30,6 +30,7 @@ import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import type { Answer, AnswerResult, AnswerSource, Question } from '../services/approval-queue.js';
 import { callTagOf } from '../services/remote/remote-approvals.js';
 import type { HostUnlockState } from '../services/remote/host-state.js';
+import { STOPPED_FIRST } from '../services/chats/chat-outbox.js';
 import { chatTitleNow } from '../services/chats/chat-title-now.js';
 import {
   RemoteChatNotFound,
@@ -375,7 +376,10 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async submit(chatId, text) {
       await mustSee(chatId);
-      return submitOrContinue(chat, { chatId, text });
+      const submitted = await submitOrContinue(chat, { chatId, text });
+      // A phone knows two outcomes, and keeps the text in its box when refused.
+      if (submitted.outcome === 'stopped') throw new Error(STOPPED_FIRST);
+      return submitted;
     },
 
     async queueRemove(chatId, id) {

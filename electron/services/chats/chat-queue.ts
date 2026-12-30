@@ -29,7 +29,20 @@ export interface TypedWords {
   readonly kept: string;
 }
 
-/** What goes to the agent together, as one message; settled once. */
+/**
+ * What became of words the user sent. 'sent': the agent has them. 'waiting': they are on the chat's
+ * list, held or not. 'stopped': the user stopped a chat that never began, so they are kept nowhere and
+ * belong back in the box.
+ */
+export interface Submitted {
+  readonly outcome: 'sent' | 'waiting' | 'stopped';
+}
+
+/**
+ * What goes to the agent together, as one message; settled once. The user's words are in one place at
+ * any time: `fail` and `giveBack` alone take the words of the call that is still open off the list, and
+ * they set what that call answers in the same step. So a call answers with `answer`, never by itself.
+ */
 export interface Batch {
   /** A UUID, which a provider can keep as its own id for the message. */
   readonly id: string;
@@ -46,12 +59,16 @@ export interface Batch {
   sent(): void;
   /** The agent never had it: its messages are again as they were. */
   back(): void;
-  /** As `back`, without the message the user is sending now: the call that brought it rejects, so it stays in their box. */
-  refused(): void;
-  /** The call that brought the user's message answers now, so whatever comes of it, the list keeps it. */
-  keep(): void;
   /** Nobody can tell whether the agent has it. */
   unsure(): void;
+  /** It did not go, for this reason: as `back`, but the open call rejects with it, and its words go back with the caller. */
+  fail(reason: unknown): void;
+  /** As `fail`, for a chat that never began and that the user stopped: the open call answers 'stopped'. */
+  giveBack(): void;
+  /** The call answers now, so whatever comes of its words, the list keeps them. */
+  keep(): void;
+  /** What the call that brought the batch answers, or throws. */
+  answer(): Submitted;
 }
 
 /** Messages handed to the provider together that nobody knows were read. */
@@ -71,6 +88,14 @@ interface Entry extends WaitingMessage {
   readonly kept: Pick<KeptWaiting, 'text' | 'masked'>;
   /** What the provider was given it as, or may have been. */
   readonly handover: string | null;
+  /** Why it left the list, noted for the call that brought it. */
+  readonly leaves: { why: 'agent' | 'user' | 'forgotten' | null };
+}
+
+/** Takes a message off the list, noting why. */
+function leftFor(why: 'agent' | 'user' | 'forgotten', entry: Entry): null {
+  entry.leaves.why = why;
+  return null;
 }
 
 interface Waiting {
@@ -146,6 +171,7 @@ export class ChatQueue {
       straight: false,
       kept: { text, ...(masked ? { masked } : {}) },
       handover: handover ?? null,
+      leaves: { why: null },
     }));
     if (entries.length > 0) this.set(chatId, { held: true, entries });
   }
@@ -203,7 +229,7 @@ export class ChatQueue {
   /** Takes a waiting message off the list and gives its words back. */
   take(chatId: string, id: string): string {
     const { text } = this.waiting(chatId, id);
-    this.change(chatId, (e) => (e.id === id ? null : e));
+    this.change(chatId, (e) => (e.id === id ? leftFor('user', e) : e));
     return text;
   }
 
@@ -213,7 +239,7 @@ export class ChatQueue {
 
   /** The chat was deleted: nothing of what waited stays. */
   forget(chatId: string): void {
-    this.set(chatId, NONE);
+    this.change(chatId, (e) => leftFor('forgotten', e));
   }
 
   /** Every message free to go, in order, as one; null when there is none. */
@@ -229,7 +255,7 @@ export class ChatQueue {
     const { entries: before } = this.of(chatId);
     const own = { ...this.entry(chatId, text, before.length === 0), straight: true };
     const entries = [...before, own];
-    return this.leave(chatId, { held: false, entries }, entries.filter(free), own.id);
+    return this.leave(chatId, { held: false, entries }, entries.filter(free), own);
   }
 
   /** One waiting message by itself; the others stay as they are. */
@@ -243,7 +269,7 @@ export class ChatQueue {
   claimAlone(chatId: string, text: string, straight: boolean): Batch {
     const own = { ...this.entry(chatId, text, true), straight };
     const { held, entries } = this.of(chatId);
-    return this.leave(chatId, { held, entries: [...entries, own] }, [own], own.id);
+    return this.leave(chatId, { held, entries: [...entries, own] }, [own], own);
   }
 
   /** The messages the provider may have read, by what it was given them as. */
@@ -257,14 +283,14 @@ export class ChatQueue {
 
   /** The provider's word on a doubt: what it has leaves the list, and what it does not have is not asked about again. */
   settleDoubt(chatId: string, handover: string, read: boolean): void {
-    this.change(chatId, (e) => (e.handover !== handover ? e : read ? null : { ...e, handover: null }));
+    this.change(chatId, (e) => (e.handover !== handover ? e : read ? leftFor('agent', e) : { ...e, handover: null }));
   }
 
   private entry(chatId: string, text: string, anyLength = false): Entry {
     const { entries } = this.of(chatId);
     if (entries.length >= WAITING_MAX) throw new Error(TOO_MANY);
     if (!anyLength && joined([...entries, { text }]).length > WAITING_TEXT_MAX) throw new Error(TOO_LONG);
-    return { id: randomUUID(), text, state: 'waiting', batch: null, before: 'waiting', straight: false, kept: this.store?.keep(text) ?? { text }, handover: null };
+    return { id: randomUUID(), text, state: 'waiting', batch: null, before: 'waiting', straight: false, kept: this.store?.keep(text) ?? { text }, handover: null, leaves: { why: null } };
   }
 
   /** The message, when the user may still act on it. */
@@ -275,13 +301,22 @@ export class ChatQueue {
     return entry;
   }
 
-  /** `list` as it was with `going` on its way. `sending`: the message the user is sending now. */
-  private leave(chatId: string, { held, entries }: Waiting, going: readonly Entry[], sending: string | null = null): Batch {
-    let own = sending;
+  /** `list` as it was with `going` on its way. `own`: the message the user is sending now, whose call is open. */
+  private leave(chatId: string, { held, entries }: Waiting, going: readonly Entry[], own: Entry | null = null): Batch {
     const batch = randomUUID();
+    const ids = going.map((e) => e.id);
+    let open = true;
+    let answer: { readonly error: unknown } | Submitted | null = null;
     const inIt = () => this.of(chatId).entries.filter((e) => e.batch === batch);
     const settle = (to: (entry: Entry) => Entry | null) => this.change(chatId, (e) => (e.batch === batch ? to(e) : e));
     const asBefore = (e: Entry): Entry => ({ ...e, state: e.before, batch: null, straight: false, handover: e.handover === batch ? null : e.handover });
+    /** The batch is over; the open call's own words leave the list when they are not on their way with another. */
+    const end = (as: { readonly error: unknown } | Submitted): void => {
+      const theirs = (e: Entry) => open && e.id === own?.id && (e.batch === batch || (e.batch === null && e.state === 'waiting'));
+      const taken = this.of(chatId).entries.some(theirs) || own?.leaves.why === 'forgotten';
+      if (open && (own === null || taken)) answer ??= as;
+      this.change(chatId, (e) => (theirs(e) ? null : e.batch === batch ? asBefore(e) : e));
+    };
     this.set(chatId, { held, entries: entries.map((e) => (going.includes(e) ? { ...e, state: 'sending', batch, before: e.state === 'unsure' ? 'unsure' : 'waiting' } : e)) });
     return {
       id: batch,
@@ -294,14 +329,24 @@ export class ChatQueue {
       text: joined(going),
       kept: joined(going.map((e) => e.kept)),
       handed: () => settle((e) => ({ ...e, handover: batch })),
-      sent: () => settle(() => null),
-      back: () => settle(asBefore),
-      refused: () => settle((e) => (e.id === own ? null : asBefore(e))),
-      keep: () => {
-        own = null;
-        this.change(chatId, (e) => (e.batch === batch ? { ...e, straight: false } : e));
+      sent: () => {
+        settle((e) => leftFor('agent', e));
       },
+      back: () => settle(asBefore),
       unsure: () => settle((e) => ({ ...e, state: 'unsure', straight: false })),
+      fail: (error) => end({ error }),
+      giveBack: () => end({ outcome: 'stopped' }),
+      keep: () => {
+        open = false;
+        settle((e) => ({ ...e, straight: false }));
+      },
+      answer: () => {
+        open = false;
+        if (answer !== null && 'error' in answer) throw answer.error;
+        if (answer !== null) return answer;
+        if (own !== null) return { outcome: own.leaves.why === 'agent' ? 'sent' : 'waiting' };
+        return { outcome: this.of(chatId).entries.some((e) => ids.includes(e.id)) ? 'waiting' : 'sent' };
+      },
     };
   }
 

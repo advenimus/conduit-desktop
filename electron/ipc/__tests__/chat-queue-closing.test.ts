@@ -154,9 +154,8 @@ describe('a saved chat on its way to open', () => {
     await settle();
     expect(a.providers.flatMap((p) => p.sent)).toEqual([]);
     expect(a.host.isRunning(CHAT)).toBe(false);
-    // An older phone shows no list, so its words stay in its box.
-    if (act === "an older phone's message") expect(answer).toBe('The chat was stopped before the message was sent.');
-    const typed = act === 'Continue with words' || act === "a phone's message" ? [['Go on', 'waiting']] : [];
+    expect(answer).toBe('opened');
+    const typed = act === 'Continue alone' || act === 'Send now' ? [] : [['Go on', 'waiting']];
     expect(await a.list()).toEqual({ held: true, messages: [['Was it read?', 'unsure'], ['Restart the server', 'waiting'], ...typed] });
   });
 

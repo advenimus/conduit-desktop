@@ -39,6 +39,7 @@ function setup(opts: { usable?: boolean; fullAutoAllowed?: boolean; restartOf?: 
     setReach: vi.fn(async () => {}),
     isOpen: vi.fn((id: string) => id === NEWER),
     isContinuing: vi.fn(() => false),
+    begun: vi.fn(() => true),
     isRunning: vi.fn((_id: string) => false),
     rewindPlan: vi.fn(async (_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
     rewind: vi.fn(async () => {}),
