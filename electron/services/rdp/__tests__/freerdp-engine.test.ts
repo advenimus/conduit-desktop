@@ -182,7 +182,6 @@ describe('the helper process', () => {
 
 describe('a session the server ends', () => {
   it.each([
-    ['an administrator disconnected it', 0x1],
     ['an administrator signed it out', 0x2],
     ['its user disconnected it', 0xb],
     ['its user signed out', 0xc],
@@ -196,6 +195,7 @@ describe('a session the server ends', () => {
   });
 
   it.each([
+    ['the server disconnects it and may have given no reason', { error: null, errorInfo: 0x1 }],
     ['the server gives another code, such as an idle limit', { error: null, errorInfo: 0x3 }],
     ['a dropped link or an older helper gives none', { error: null }],
     ['it also names a failure', { error: 'The link failed', errorInfo: 0xc }],
