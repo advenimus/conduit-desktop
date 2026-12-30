@@ -455,6 +455,7 @@ describe('the chats suite', () => {
       ['change-waiting', false],
       ['waiting-kept-after-quit', false],
       ['waiting-kept-after-kill', false],
+      ['maybe-read-stays-behind', false],
       ['lock-holds-waiting', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([]);

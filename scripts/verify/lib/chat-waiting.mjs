@@ -120,12 +120,14 @@ export function story(device) {
 
 export const chatStatus = (device) => device.page.evaluate((chat) => document.querySelector(`${chat} [data-cv-chat-status]`)?.getAttribute('data-cv-chat-status') ?? null, CHAT);
 
-/** Records, in the main process, each chat event and each change of a waiting list sent to the window. */
+/** Records, in the main process, each chat event and each change of a waiting list sent to the window; called again, it starts over. */
 export function record(ctx, device) {
   return ctx.ui.mainEval(device, (electron) => {
+    const again = globalThis.__cvWaitingLog !== undefined;
+    globalThis.__cvWaitingLog = [];
+    if (again) return;
     const contents = electron.BrowserWindow.getAllWindows()[0].webContents;
     const send = contents.send.bind(contents);
-    globalThis.__cvWaitingLog = [];
     contents.send = (channel, ...args) => {
       if (channel === 'chat:event') globalThis.__cvWaitingLog.push({ event: args[0].event });
       if (channel === 'chat:queue') globalThis.__cvWaitingLog.push({ list: args[0] });
@@ -178,6 +180,12 @@ export async function openChat(ctx, name, provider, standIns, password) {
   const device = await ctx.launchDevice(name, { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
   await ctx.flows.createVault(device, vaultAt(ctx, name), password);
+  await showNewChat(ctx, device, provider);
+  return device;
+}
+
+/** The Chat tab of a device with a vault open, on a new chat of `provider` that asks about every tool call. */
+export async function showNewChat(ctx, device, provider) {
   await ctx.ui.clickSelector(device, CHAT_TAB);
   await ctx.ui.waitForText(device, 'Chat with Claude');
   if (provider === 'Codex') {
@@ -186,7 +194,6 @@ export async function openChat(ctx, name, provider, standIns, password) {
   }
   await selectChatMode(device, 'ask');
   await record(ctx, device);
-  return device;
 }
 
 /** Sends `text` in a chat that is free and waits for the agent's question, which keeps the reply running. */

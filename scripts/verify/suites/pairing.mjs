@@ -25,6 +25,8 @@ import { alwaysAskNeedsPairingAgain, approveFromTheRemote, firstAnswerWins, reve
 import { fullAutoLockFromTheRemote, rewindFromTheRemote, scheduledChatsFromTheRemote, sessionPicturesOnlyOfTheChat } from '../lib/pairing-phone-scenarios.mjs';
 import { pickModelEffortModeAndReach } from '../lib/pairing-picker-scenarios.mjs';
 import { chatActionsFromTheRemote } from '../lib/pairing-chat-action-scenarios.mjs';
+import { onProviderStandIns } from '../lib/chat-guard.mjs';
+import { olderPhoneHearsNoList, waitingOnThePhone } from '../lib/pairing-waiting-scenarios.mjs';
 import { phoneChatNamedAfterFirstMessage } from '../lib/pairing-chat-name-scenarios.mjs';
 import { hostPushesThroughTheServer, lookupBesideTheApp } from '../lib/pairing-push-scenarios.mjs';
 import { freePlanCannotPair, hostNeedsUnlockAfterRestart, hostOffShowsLastSeen, lapsedPlanStopsAndResumes } from '../lib/pairing-state-scenarios.mjs';
@@ -266,6 +268,18 @@ export default {
       title: "The remote is told New chat's and a chat header's words by the host, names, pins, archives, searches and continues a chat, each through the desktop's own functions",
       needsBackend: true,
       run: chatActionsFromTheRemote,
+    },
+    {
+      id: 'waiting-messages-on-the-phone',
+      title: "The phone and the host's window show one list of waiting messages: either adds and removes, the phone's Send now stops the reply and sends one alone, and its Stop holds the list on both",
+      needsBackend: true,
+      run: onProviderStandIns(waitingOnThePhone),
+    },
+    {
+      id: 'older-phone-hears-no-list',
+      title: 'A phone from before waiting messages hears nothing of them: refused while a reply runs, and its message to a chat with held ones goes alone and leaves them held',
+      needsBackend: true,
+      run: onProviderStandIns(olderPhoneHearsNoList),
     },
     {
       id: 'phone-chat-named-after-first-message',

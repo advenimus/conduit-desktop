@@ -22,7 +22,7 @@ import { chatOpenedSessionsStayInChat } from '../lib/chat-own-sessions-scenario.
 import { WRAP_WIDTHS, measureTranscript } from '../lib/chat-wrap.mjs';
 import { chatsNamedAfterFirstMessage } from '../lib/chat-names-scenario.mjs';
 import { chatStaysFast } from '../lib/chat-stays-fast-scenario.mjs';
-import { changeWaiting, lockHoldsWaiting, sendNowOne, stopHoldsWaiting, waitingKeptAfterKill, waitingKeptAfterQuit, waitingReadMidReply } from '../lib/chat-waiting-scenarios.mjs';
+import { changeWaiting, lockHoldsWaiting, maybeReadStaysBehind, sendNowOne, stopHoldsWaiting, waitingKeptAfterKill, waitingKeptAfterQuit, waitingReadMidReply } from '../lib/chat-waiting-scenarios.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -1520,6 +1520,12 @@ export default {
       title: 'A message handed over as Conduit is killed comes back held and marked as maybe read, and only its own Send now sends it',
       needsBackend: false,
       run: onProviderStandIns((ctx) => waitingKeptAfterKill(ctx, { device: 'ch68', password: PASSWORD })),
+    },
+    {
+      id: 'maybe-read-stays-behind',
+      title: 'After a kill a new message takes the held messages along, but leaves the one the agent may already have read on the list',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => maybeReadStaysBehind(ctx, { device: 'ch72', password: PASSWORD })),
     },
     {
       id: 'lock-holds-waiting',
