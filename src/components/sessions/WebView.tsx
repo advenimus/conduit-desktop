@@ -5,7 +5,7 @@ import { useNativeViewVisibility } from "../../hooks/useNativeViewVisibility";
 import WebBrowserToolbar from "./web/WebBrowserToolbar";
 import WebSubTabBar from "./web/WebSubTabBar";
 import WebAutofillBar, { type PickerStep, type PickedSelectors } from "./web/WebAutofillBar";
-import WebCertWarning, { type CertError } from "./web/WebCertWarning";
+import WebCertWarning from "./web/WebCertWarning";
 import { Button } from "@conduit/design-system";
 import { SessionConnecting, SessionError } from "./SessionStates";
 import { toast } from "../common/Toast";
@@ -25,7 +25,6 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const containerRef = useRef<HTMLDivElement>(null);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [certError, setCertError] = useState<(CertError & { tabId: string }) | null>(null);
   const webviewCreated = useRef(false);
 
   // Autofill state
@@ -45,6 +44,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const tabs = tabState?.tabs ?? [];
   const activeTabId = tabState?.activeTabId ?? null;
   const activeTab = tabs.find((t) => t.id === activeTabId);
+  const certWarning = activeTab?.certWarning ?? null;
 
   // Navigation state from the active tab
   const navUrl = activeTab?.url ?? "";
@@ -325,14 +325,10 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const { shouldBeNative, frozenScreenshot, onScreenshotLoaded, onScreenshotError } = useNativeViewVisibility({
     sessionId,
     isActive,
-    webviewReady: isReady && certError === null,
+    // Not before the tabs are known: one drawn anew may have a warning up.
+    webviewReady: isReady && activeTab !== undefined && certWarning === null,
     syncBounds,
   });
-
-  // After the hook above, whose cleanup cancels a show still on its way: this hide is the last word.
-  useEffect(() => {
-    if (certError) invoke("web_session_hide", { sessionId }).catch(() => {});
-  }, [certError, sessionId]);
 
   // Re-sync bounds when layout changes (only when native view is live)
   useEffect(() => {
@@ -467,40 +463,6 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
       unlisten?.();
     };
   }, [sessionId, syncBounds]);
-
-  // Certificate errors
-  useEffect(() => {
-    let unlisten: (() => void) | null = null;
-    listen<{ sessionId: string; tabId: string; url: string; error: string; issuer: string; subject: string }>(
-      "web:cert-error",
-      (event) => {
-        if (event.payload.sessionId === sessionId) {
-          setCertError({
-            tabId: event.payload.tabId,
-            url: event.payload.url,
-            error: event.payload.error,
-            issuer: event.payload.issuer,
-            subject: event.payload.subject,
-          });
-        }
-      }
-    ).then((fn) => {
-      unlisten = fn;
-    });
-    return () => {
-      unlisten?.();
-    };
-  }, [sessionId]);
-
-  // The tab went on to another page: its certificate warning is over
-  useEffect(
-    () =>
-      listenSync<{ sessionId: string; tabId: string }>("web:cert-error-cleared", ({ payload }) => {
-        if (payload.sessionId !== sessionId) return;
-        setCertError((shown) => (shown?.tabId === payload.tabId ? null : shown));
-      }),
-    [sessionId],
-  );
 
   // Auto-autofill results
   useEffect(() => {
@@ -704,10 +666,8 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
     };
   }, []);
 
-  const handleAcceptCert = async () => {
-    setCertError(null);
-    await invoke("web_session_accept_cert", { sessionId });
-    // The hook will automatically show the native view if shouldBeNative is true
+  const handleAcceptCert = () => {
+    invoke("web_session_accept_cert", { sessionId, tabId: activeTabId }).catch(console.error);
   };
 
   // Hide native view on unmount
@@ -805,7 +765,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
             }
           />
         )}
-        {certError && <WebCertWarning sessionId={sessionId} certError={certError} onProceed={handleAcceptCert} />}
+        {certWarning && <WebCertWarning sessionId={sessionId} certError={certWarning} onProceed={handleAcceptCert} />}
       </div>
     </div>
   );

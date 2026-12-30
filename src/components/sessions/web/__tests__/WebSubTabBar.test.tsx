@@ -6,7 +6,7 @@ import WebSubTabBar from "../WebSubTabBar";
 const invoke = vi.hoisted(() => vi.fn(async (_command: string, _args?: unknown): Promise<unknown> => ({ lastTab: false })));
 vi.mock("../../../../lib/electron", () => ({ invoke, listen: vi.fn(async () => () => undefined), listenSync: vi.fn(() => () => undefined) }));
 
-const tab = (id: string, title: string): WebTabInfo => ({ id, title, url: `https://${id}.example.test/`, isLoading: false, canGoBack: false, canGoForward: false, isSecure: true, favicon: null, faviconImage: null });
+const tab = (id: string, title: string): WebTabInfo => ({ id, title, url: `https://${id}.example.test/`, isLoading: false, canGoBack: false, canGoForward: false, isSecure: true, favicon: null, faviconImage: null, certWarning: null });
 const TABS = [tab("a", "Status"), tab("b", ""), tab("c", "Reports")];
 
 beforeEach(() => {

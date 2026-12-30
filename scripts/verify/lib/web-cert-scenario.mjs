@@ -3,7 +3,7 @@
 // answer given while the page is being told frees the address the app is told next, so what the app
 // hears is the sign of that bug: it is wrong every time, while the crash comes only now and then.
 
-import { VAULT_PASSWORD, openEntry, withStores } from './restyle-data.mjs';
+import { VAULT_PASSWORD, openEntry, splitRight, withStores } from './restyle-data.mjs';
 import { vaultAt } from './scenario-helpers.mjs';
 import { selfSignedCert } from './self-signed-cert.mjs';
 import { startPageServer } from './page-server.mjs';
@@ -84,6 +84,9 @@ async function openWithWarning(ctx, device, { entry, url }, n, otherId) {
     await ctx.shot(device, 'certificate-warning');
     await leaveTabAndReturn(ctx, device, sessionId, otherId);
     await checkWarningShows(ctx, device, url, `warning ${n}, back from another tab`);
+    ctx.checkEqual(await splitRight(device, sessionId), 'split', 'the tab moves to a new pane');
+    await checkWarningShows(ctx, device, url, `warning ${n}, in another pane`);
+    await ctx.shot(device, 'certificate-warning-other-pane');
   }
 
   await ui.clickText(device, 'Proceed anyway', { exact: true, selector: 'button' });

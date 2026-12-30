@@ -10,6 +10,19 @@ import { WebContentsView } from 'electron';
 import type { CertException } from './cert-exceptions.js';
 import { PageSecret, type HistorySpot } from './page-secret.js';
 
+/** What the screen shows of a certificate the user is asked about. */
+export interface CertWarningInfo {
+  url: string;
+  error: string;
+  issuer: string;
+  subject: string;
+}
+
+export interface CertWarning extends CertWarningInfo {
+  /** Accepted if the user proceeds; never sent to the window. */
+  certificate: CertException | null;
+}
+
 export interface WebTabInfo {
   id: string;
   url: string;
@@ -21,6 +34,8 @@ export interface WebTabInfo {
   canGoBack: boolean;
   canGoForward: boolean;
   isSecure: boolean;
+  /** The certificate warning up in the tab, or null. */
+  certWarning: CertWarningInfo | null;
 }
 
 export class WebTab {
@@ -42,11 +57,8 @@ export class WebTab {
   /** Certificates the user accepted on a warning, each for the host it was shown for. */
   certExceptions: CertException[] = [];
 
-  /** The certificate the last warning showed, accepted if the user proceeds. */
-  certShown: CertException | null = null;
-
-  /** Whether a cert error notification has already been sent for this tab */
-  certErrorNotified = false;
+  /** The certificate warning up in the tab, instead of its page. */
+  certWarning: CertWarning | null = null;
 
   /** Whether auto-autofill has already been triggered for this tab */
   autoAutofilled = false;
@@ -86,6 +98,12 @@ export class WebTab {
     this.url = url;
   }
 
+  private certWarningInfo(): CertWarningInfo | null {
+    if (!this.certWarning) return null;
+    const { url, error, issuer, subject } = this.certWarning;
+    return { url, error, issuer, subject };
+  }
+
   toInfo(): WebTabInfo {
     return {
       id: this.id,
@@ -97,6 +115,7 @@ export class WebTab {
       canGoBack: this.canGoBack,
       canGoForward: this.canGoForward,
       isSecure: this.url.startsWith('https://') || this.url.startsWith('https:'),
+      certWarning: this.certWarningInfo(),
     };
   }
 }

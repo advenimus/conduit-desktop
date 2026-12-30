@@ -1,16 +1,10 @@
 import { Button, Card, Fact, FactList } from "@conduit/design-system";
+import type { CertWarning } from "../../../stores/webTabStore";
 import { SessionPage, SessionPageTitle } from "../SessionStates";
-
-export interface CertError {
-  url: string;
-  error: string;
-  issuer: string;
-  subject: string;
-}
 
 interface WebCertWarningProps {
   sessionId: string;
-  certError: CertError;
+  certError: CertWarning;
   onProceed: () => void;
 }
 

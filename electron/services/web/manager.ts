@@ -314,6 +314,11 @@ export class WebSessionManager implements EndsSessions {
 
   private putOnScreen(tab: WebTab, mainWindow: ViewParent): void {
     if (!tab.view) return;
+    // The app's window draws the certificate warning, and a page on screen would cover it.
+    if (tab.certWarning) {
+      this.parkView(tab);
+      return;
+    }
     tab.view.setBounds(tab.bounds ?? { x: 0, y: 0, width: 0, height: 0 });
     this.placeView(tab.view, mainWindow);
   }
@@ -713,15 +718,15 @@ export class WebSessionManager implements EndsSessions {
     tab.view.setBounds(!this.isOnScreen(tab) ? hostBoundsOf(bounds) : bounds);
   }
 
-  /** Accept certificate errors for the active tab and reload the page. */
-  acceptCert(sessionId: string): void {
+  /** Accepts the certificate the warning in the tab shows, and loads the page again. */
+  acceptCert(sessionId: string, tabId: string): void {
     const session = this.getSession(sessionId);
-    const tab = session.getActiveTab();
-    if (!tab) return;
+    const tab = session.getTab(tabId);
+    if (!tab?.certWarning) return;
 
-    if (tab.certShown) tab.certExceptions.push(tab.certShown);
-    tab.certShown = null;
-    tab.certErrorNotified = false;
+    if (tab.certWarning.certificate) tab.certExceptions.push(tab.certWarning.certificate);
+    tab.certWarning = null;
+    this.emitTabListChanged(session);
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       tab.view.webContents.loadURL(tab.url);
     }
@@ -1747,29 +1752,25 @@ export class WebSessionManager implements EndsSessions {
         answer(true);
         return;
       }
-      if (tab.certErrorNotified) {
-        answer(false);
-        return;
-      }
-      tab.certErrorNotified = true;
-      tab.certShown = certExceptionFor(url, certificate.fingerprint);
+      answer(false);
+      if (tab.certWarning) return;
 
       console.warn(`[web] cert error for session ${sessionId}: ${error} (${url})`);
-      answer(false);
-      this.send('web:cert-error', {
-        sessionId,
-        tabId,
+      tab.certWarning = {
         url,
         error,
         issuer: certificate.issuerName,
         subject: certificate.subjectName,
-      });
+        certificate: certExceptionFor(url, certificate.fingerprint),
+      };
+      this.parkView(tab);
+      this.emitTabListChanged(session);
     });
 
     // ── Load failures ──
     view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
       if (!isMainFrame) return;
-      if (tab.certErrorNotified && failedOnShownCertificate(tab.certShown, validatedURL, errorCode)) return;
+      if (failedOnShownCertificate(tab.certWarning?.certificate ?? null, validatedURL, errorCode)) return;
       console.warn(`[WebMgr] Load failed for session ${sessionId}: ${errorDescription} (code ${errorCode}, url: ${validatedURL})`);
       session.state = 'error';
       this.send('web:status', {
@@ -1814,10 +1815,10 @@ export class WebSessionManager implements EndsSessions {
       tab.isLoading = false;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
       tab.canGoForward = view.webContents.navigationHistory.canGoForward();
-      if (tab.certErrorNotified) this.send('web:cert-error-cleared', { sessionId, tabId });
-      tab.certErrorNotified = false;
-      tab.certShown = null;
+      const warned = tab.certWarning !== null;
+      tab.certWarning = null;
       this.emitNavState(sessionId, tab);
+      if (warned) this.emitTabListChanged(session);
     });
 
     view.webContents.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame) => {

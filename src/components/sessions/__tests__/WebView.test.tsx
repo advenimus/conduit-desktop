@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CertWarning, WebTabInfo } from "../../../stores/webTabStore";
 import WebView from "../WebView";
 
 const invoke = vi.hoisted(() => vi.fn(async (_command: string, _args?: unknown): Promise<unknown> => null));
@@ -40,102 +41,139 @@ it("says why a page could not be shown, without the word Error in front", async 
 });
 
 describe("a site with an untrusted certificate", () => {
-  const WARNING = "Your connection is not private";
-  const TAB = "tab-1";
+  const TITLE = "Your connection is not private";
+  const WARNING: CertWarning = { url: "https://router.example.lan/", error: "ERR_CERT", issuer: "x", subject: "x" };
+  const tab = (id: string, certWarning: CertWarning | null = null): WebTabInfo => ({
+    id, url: `https://${id}.example.lan/`, title: id, favicon: null, faviconImage: null, isLoading: false, canGoBack: false, canGoForward: false, isSecure: true, certWarning,
+  });
+  type TabList = { tabs: WebTabInfo[]; activeTabId: string };
+  const list = (...tabs: WebTabInfo[]): TabList => ({ tabs, activeTabId: tabs[0].id });
 
-  const calls = () => invoke.mock.calls.map(([command]) => command);
-  /** Whether the page is over the window: what the last call that shows or hides it did. */
-  const pageOnScreen = () => {
-    const placed = calls().filter((c) => /^web_session_(show|hide|create_webview|capture_and_hide)$/.test(c));
-    return ["web_session_show", "web_session_create_webview"].includes(placed[placed.length - 1]);
-  };
+  /** What the main process holds: it answers with this, and sends it when it changes. */
+  let held: TabList;
+  const change = (next: TabList) =>
+    act(async () => {
+      held = next;
+      for (const handler of listeners.get("web:tab-list-changed") ?? []) handler({ payload: { sessionId: "s1", ...next } });
+    });
+  const called = (command: string) => invoke.mock.calls.filter(([c]) => c === command);
+  const shows = () => called("web_session_show").length;
+  const warningUp = () => screen.queryByText(TITLE) !== null;
 
-  function fromMain(event: string, payload: Record<string, unknown>) {
-    for (const handler of listeners.get(event) ?? []) handler({ payload: { sessionId: "s1", ...payload } });
-  }
-  const certError = (tabId = TAB) => fromMain("web:cert-error", { tabId, url: "https://router.example.lan/", error: "ERR_CERT", issuer: "x", subject: "x" });
+  beforeEach(() => {
+    held = list(tab("router"));
+    invoke.mockImplementation(async (command) => (command === "web_session_get_tabs" ? held : null));
+  });
 
   async function openPage() {
-    invoke.mockImplementation(async (command) => (command === "web_session_get_tabs" ? { tabs: [], activeTabId: null } : null));
     const view = render(<WebView sessionId="s1" isActive />);
-    await waitFor(() => expect(calls()).toContain("web_session_show"));
+    await waitFor(() => expect(shows()).toBe(1));
     return view;
   }
   async function openWithWarning() {
     const view = await openPage();
-    await act(async () => certError());
-    expect(screen.getByText(WARNING)).toBeInTheDocument();
+    await change(list(tab("router", WARNING)));
+    expect(warningUp()).toBe(true);
     return view;
   }
 
-  it("hides the page under the warning", async () => {
+  it("shows the warning, then the page again once the user goes on in that tab", async () => {
     await openWithWarning();
+    expect(shows()).toBe(1);
 
-    expect(pageOnScreen()).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Proceed anyway" }));
+    expect(called("web_session_accept_cert")).toEqual([["web_session_accept_cert", { sessionId: "s1", tabId: "router" }]]);
+    await change(list(tab("router")));
+
+    expect(warningUp()).toBe(false);
+    await waitFor(() => expect(shows()).toBe(2));
   });
 
-  it("keeps the page hidden when a show was still on its way", async () => {
-    let positioned = () => {};
+  it("does not show the page of a tab drawn anew before it knows whether a warning is up", async () => {
+    held = list(tab("router", WARNING));
+    let answer = () => {};
+    const asked = new Promise<void>((done) => (answer = done));
     invoke.mockImplementation(async (command) => {
-      if (command === "web_session_update_position") await new Promise<void>((done) => (positioned = done));
-      return command === "web_session_get_tabs" ? { tabs: [], activeTabId: null } : null;
+      if (command !== "web_session_get_tabs") return null;
+      await asked;
+      return held;
     });
     render(<WebView sessionId="s1" isActive />);
-    await waitFor(() => expect(calls()).toContain("web_session_update_position"));
-    expect(calls()).not.toContain("web_session_show");
+    await waitFor(() => expect(screen.queryByText("Loading web session...")).not.toBeInTheDocument());
+    expect(called("web_session_create_webview")).toHaveLength(1);
 
-    // The show runs after the warning has arrived and before React has drawn it.
-    await act(async () => {
-      certError();
-      positioned();
-      await vi.waitFor(() => expect(calls()).toContain("web_session_show"));
-    });
+    await act(async () => answer());
 
-    expect(screen.getByText(WARNING)).toBeInTheDocument();
-    expect(pageOnScreen()).toBe(false);
+    expect(warningUp()).toBe(true);
+    expect(shows()).toBe(0);
   });
 
-  it("shows the page again once the user goes on", async () => {
-    await openWithWarning();
+  it("keeps the warning when its tab moves to another pane", async () => {
+    const { unmount } = await openWithWarning();
 
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Proceed anyway" })));
+    unmount();
+    render(<WebView sessionId="s1" isActive />);
 
-    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
-    await waitFor(() => expect(pageOnScreen()).toBe(true));
-    expect(calls()).toContain("web_session_accept_cert");
-    expect(calls().lastIndexOf("web_session_show")).toBeGreaterThan(calls().indexOf("web_session_accept_cert"));
+    expect(await screen.findByText(TITLE)).toBeInTheDocument();
+    await waitFor(() => expect(called("web_session_create_webview")).toHaveLength(2));
+    expect(shows()).toBe(1);
   });
 
-  it("keeps the warning uncovered when the user leaves the tab and returns", async () => {
+  it("keeps the page hidden when the user leaves the session and returns", async () => {
     const { rerender } = await openWithWarning();
-    const shows = calls().filter((c) => c === "web_session_show").length;
 
     await act(async () => rerender(<WebView sessionId="s1" isActive={false} />));
     await act(async () => rerender(<WebView sessionId="s1" isActive />));
 
-    expect(screen.getByText(WARNING)).toBeInTheDocument();
-    expect(calls().filter((c) => c === "web_session_show")).toHaveLength(shows);
-    expect(pageOnScreen()).toBe(false);
+    expect(warningUp()).toBe(true);
+    expect(shows()).toBe(1);
   });
 
-  it("takes the warning down and shows the page when that tab has loaded another one", async () => {
-    await openWithWarning();
+  it("does not show the page when a show was still on its way", async () => {
+    let positioned = () => {};
+    invoke.mockImplementation(async (command) => {
+      if (command === "web_session_update_position") await new Promise<void>((done) => (positioned = done));
+      return command === "web_session_get_tabs" ? held : null;
+    });
+    render(<WebView sessionId="s1" isActive />);
+    await waitFor(() => expect(called("web_session_update_position")).toHaveLength(1));
 
-    await act(async () => fromMain("web:cert-error-cleared", { tabId: TAB }));
+    await change(list(tab("router", WARNING)));
+    await act(async () => positioned());
 
-    expect(screen.queryByText(WARNING)).not.toBeInTheDocument();
-    await waitFor(() => expect(pageOnScreen()).toBe(true));
+    expect(warningUp()).toBe(true);
+    expect(shows()).toBe(0);
   });
 
-  it.each([
-    { whose: "another tab", payload: { tabId: "tab-2" } },
-    { whose: "another session", payload: { sessionId: "s2", tabId: TAB } },
-  ])("keeps the warning when the one of $whose is over", async ({ payload }) => {
+  it("warns only in the tab it is about", async () => {
     await openWithWarning();
 
-    await act(async () => fromMain("web:cert-error-cleared", payload));
+    await change({ tabs: [tab("router", WARNING), tab("status")], activeTabId: "status" });
+    expect(warningUp()).toBe(false);
+    await waitFor(() => expect(shows()).toBe(2));
 
-    expect(screen.getByText(WARNING)).toBeInTheDocument();
-    expect(pageOnScreen()).toBe(false);
+    await change({ tabs: [tab("router", WARNING), tab("status")], activeTabId: "router" });
+    expect(warningUp()).toBe(true);
+    expect(shows()).toBe(2);
+  });
+
+  it("shows the next tab's page when the one with the warning is closed", async () => {
+    await openWithWarning();
+    await change({ tabs: [tab("router", WARNING), tab("status")], activeTabId: "router" });
+
+    await change(list(tab("status")));
+
+    expect(warningUp()).toBe(false);
+    await waitFor(() => expect(shows()).toBe(2));
+  });
+
+  it("takes no notice of another session's tabs", async () => {
+    await openWithWarning();
+
+    await act(async () => {
+      for (const handler of listeners.get("web:tab-list-changed") ?? []) handler({ payload: { sessionId: "s2", ...list(tab("router")) } });
+    });
+
+    expect(warningUp()).toBe(true);
   });
 });

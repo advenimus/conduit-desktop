@@ -113,6 +113,19 @@ function raiseCertError(page: FakeWebContents, url: string, fingerprint: string)
   return { inEvent, onceTicksRan, allowed };
 }
 
+const activeTab = (sessionId: string) => {
+  const { tabs, activeTabId } = manager.getTabList(sessionId);
+  return tabs.find((tab) => tab.id === activeTabId)!;
+};
+
+const accept = (sessionId: string, tabId = activeTab(sessionId).id) => manager.acceptCert(sessionId, tabId);
+
+/** Each tab list the window was sent, as the warning of every tab in it. */
+const sentWarnings = () =>
+  main.sent
+    .filter(([channel]) => channel === 'web:tab-list-changed')
+    .map(([, payload]) => (payload as ReturnType<typeof manager.getTabList>).tabs.map((tab) => tab.certWarning));
+
 /** Whether the page went on past a certificate error. */
 function certError(page: FakeWebContents, url: string, fingerprint: string): Promise<boolean> {
   return raiseCertError(page, url, fingerprint).allowed();
@@ -129,7 +142,7 @@ describe('accepting a certificate warning', () => {
     const { sessionId, page } = await open();
     expect(await certError(page, 'https://router.example.lan/', ROUTER_CERT)).toBe(false);
 
-    manager.acceptCert(sessionId);
+    accept(sessionId);
 
     expect(await certError(page, 'https://router.example.lan/status', ROUTER_CERT)).toBe(true);
   });
@@ -137,7 +150,7 @@ describe('accepting a certificate warning', () => {
   it('accepts no other certificate on that host', async () => {
     const { sessionId, page } = await open();
     await certError(page, 'https://router.example.lan/', ROUTER_CERT);
-    manager.acceptCert(sessionId);
+    accept(sessionId);
 
     expect(await certError(page, 'https://router.example.lan/', FORGED_CERT)).toBe(false);
   });
@@ -145,7 +158,7 @@ describe('accepting a certificate warning', () => {
   it('accepts no bad certificate on any other host', async () => {
     const { sessionId, page } = await open();
     await certError(page, 'https://router.example.lan/', ROUTER_CERT);
-    manager.acceptCert(sessionId);
+    accept(sessionId);
 
     expect(await certError(page, 'https://bank.example.com/', FORGED_CERT)).toBe(false);
     expect(await certError(page, 'https://bank.example.com/', ROUTER_CERT)).toBe(false);
@@ -153,7 +166,7 @@ describe('accepting a certificate warning', () => {
 
   it('accepting with no warning shown accepts nothing', async () => {
     const { sessionId, page } = await open();
-    manager.acceptCert(sessionId);
+    accept(sessionId);
 
     expect(await certError(page, 'https://router.example.lan/', ROUTER_CERT)).toBe(false);
   });
@@ -208,7 +221,7 @@ describe('a load that fails', () => {
     const { sessionId, page } = await open(ROUTER);
     if (warned) {
       await certError(page, ROUTER, ROUTER_CERT);
-      manager.acceptCert(sessionId);
+      accept(sessionId);
     }
 
     failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
@@ -244,38 +257,146 @@ describe('a load that fails', () => {
   });
 });
 
-describe('a page that loads after a certificate warning', () => {
+describe('the certificate warning of a tab', () => {
   const ROUTER = 'https://router.example.lan/';
-  const cleared = () => main.sent.filter(([channel]) => channel === 'web:cert-error-cleared');
-  const tabOf = (sessionId: string) => manager.getTabList(sessionId).activeTabId;
+  const STATUS = 'https://status.example.lan/';
+  const SHOWN = { url: ROUTER, error: 'net::ERR_CERT_AUTHORITY_INVALID', issuer: 'x', subject: 'x' };
 
-  it('tells the window the warning of that tab is over', async () => {
-    const { sessionId, page } = await open(ROUTER);
+  it('goes to the window with the tab list, without the fingerprint', async () => {
+    const { page } = await open(ROUTER);
     await certError(page, ROUTER, ROUTER_CERT);
 
-    page.emit('did-navigate', {}, 'https://status.example.lan/');
-
-    expect(cleared()).toEqual([['web:cert-error-cleared', { sessionId, tabId: tabOf(sessionId) }]]);
+    expect(sentWarnings()).toEqual([[SHOWN]]);
   });
 
-  it('tells it nothing when no warning was up', async () => {
-    const { sessionId, page } = await open(ROUTER);
-    page.emit('did-navigate', {}, 'https://status.example.lan/');
+  it('is over once the tab has loaded another page', async () => {
+    const { page } = await open(ROUTER);
     await certError(page, ROUTER, ROUTER_CERT);
-    manager.acceptCert(sessionId);
-    page.emit('did-navigate', {}, ROUTER);
 
-    expect(cleared()).toEqual([]);
+    page.emit('did-navigate', {}, STATUS);
+
+    expect(sentWarnings()).toEqual([[SHOWN], [null]]);
+  });
+
+  it('sends no tab list for a page that loads with no warning up', async () => {
+    const { page } = await open(ROUTER);
+
+    page.emit('did-navigate', {}, STATUS);
+
+    expect(sentWarnings()).toEqual([]);
   });
 
   it('leaves no certificate behind to accept later', async () => {
     const { sessionId, page } = await open(ROUTER);
     await certError(page, ROUTER, ROUTER_CERT);
-    page.emit('did-navigate', {}, 'https://status.example.lan/');
+    page.emit('did-navigate', {}, STATUS);
 
-    manager.acceptCert(sessionId);
+    accept(sessionId);
 
     expect(await certError(page, ROUTER, ROUTER_CERT)).toBe(false);
+  });
+
+  it('is over as soon as the user goes on', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    await certError(page, ROUTER, ROUTER_CERT);
+
+    accept(sessionId);
+
+    expect(sentWarnings()).toEqual([[SHOWN], [null]]);
+  });
+
+  it('is accepted for the tab the user saw it in, not the one the session has since moved to', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    const seen = activeTab(sessionId).id;
+    await certError(page, ROUTER, ROUTER_CERT);
+    manager.createTab(sessionId, STATUS);
+    const other = views[views.length - 1].webContents;
+    await certError(other, STATUS, FORGED_CERT);
+
+    accept(sessionId, seen);
+
+    expect(activeTab(sessionId).certWarning).toMatchObject({ url: STATUS });
+    expect(await certError(page, ROUTER, ROUTER_CERT)).toBe(true);
+    expect(await certError(other, STATUS, FORGED_CERT)).toBe(false);
+  });
+
+  it('is nothing to accept once it is over or its tab is closed', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    const seen = activeTab(sessionId).id;
+    const loads = vi.spyOn(page, 'loadURL');
+
+    accept(sessionId, seen);
+    manager.createTab(sessionId, STATUS);
+    manager.closeTab(sessionId, seen);
+    accept(sessionId, seen);
+
+    expect(loads).not.toHaveBeenCalled();
+  });
+
+  describe('keeps its page off the screen', () => {
+    const onScreen = () => main.children.map((view) => view.webContents);
+
+    async function openWithWarning() {
+      const opened = await open(ROUTER);
+      expect(onScreen()).toEqual([opened.page]);
+      await certError(opened.page, ROUTER, ROUTER_CERT);
+      return opened;
+    }
+
+    it('from the moment it is up, and for a show already on its way', async () => {
+      const { sessionId } = await openWithWarning();
+      expect(onScreen()).toEqual([]);
+
+      manager.showSession(sessionId);
+
+      expect(onScreen()).toEqual([]);
+    });
+
+    it('when the window draws the tab anew, as in another pane', async () => {
+      const { sessionId } = await openWithWarning();
+
+      await manager.createWebview(sessionId, 400, 0, 400, 600);
+
+      expect(onScreen()).toEqual([]);
+    });
+
+    it('when the user goes to a tab without one and back, or closes that one', async () => {
+      const { sessionId } = await openWithWarning();
+      const warned = activeTab(sessionId).id;
+      manager.createTab(sessionId, STATUS);
+      const fine = activeTab(sessionId).id;
+      manager.showSession(sessionId);
+      expect(onScreen()).toEqual([views[1].webContents]);
+
+      manager.switchTab(sessionId, warned);
+      expect(onScreen()).toEqual([]);
+
+      manager.switchTab(sessionId, fine);
+      manager.showSession(sessionId);
+      manager.closeTab(sessionId, fine);
+      expect(onScreen()).toEqual([]);
+    });
+
+    it('when the window comes back from the tray', async () => {
+      const { sessionId, page } = await open(ROUTER);
+      main.isVisible = () => false;
+      manager.showSession(sessionId);
+      await certError(page, ROUTER, ROUTER_CERT);
+
+      main.isVisible = () => true;
+      manager.showParkedViews(main as never);
+
+      expect(onScreen()).toEqual([]);
+    });
+
+    it('until the user goes on', async () => {
+      const { sessionId, page } = await openWithWarning();
+      accept(sessionId);
+
+      manager.showSession(sessionId);
+
+      expect(onScreen()).toEqual([page]);
+    });
   });
 });
 
@@ -290,7 +411,7 @@ describe('answering a certificate error', () => {
   ])('answers $path on a later turn, not during the event or in its ticks and microtasks', async ({ ignoreCertErrors, earlier, allowed }) => {
     const { sessionId, page } = await open(ROUTER, { ignoreCertErrors });
     if (earlier !== 'nothing') await certError(page, ROUTER, ROUTER_CERT);
-    if (earlier === 'accepted') manager.acceptCert(sessionId);
+    if (earlier === 'accepted') accept(sessionId);
 
     const raised = raiseCertError(page, ROUTER, ROUTER_CERT);
 
@@ -310,16 +431,13 @@ describe('answering a certificate error', () => {
 
   it('shows the warning for a first certificate error and not for a repeat', async () => {
     const { sessionId, page } = await open();
-    const warnings = () => main.sent.filter(([channel]) => channel === 'web:cert-error');
-
     const first = raiseCertError(page, ROUTER, ROUTER_CERT);
-    expect(warnings()).toEqual([
-      ['web:cert-error', expect.objectContaining({ sessionId, url: ROUTER })],
-    ]);
+    expect(sentWarnings()).toEqual([[expect.objectContaining({ url: ROUTER })]]);
     await first.allowed();
     await certError(page, ROUTER, ROUTER_CERT);
 
-    expect(warnings()).toHaveLength(1);
+    expect(sentWarnings()).toHaveLength(1);
+    expect(activeTab(sessionId).certWarning).toMatchObject({ url: ROUTER });
   });
 
   it.each([

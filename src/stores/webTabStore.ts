@@ -1,5 +1,13 @@
 import { create } from "zustand";
 
+/** What the screen shows of a certificate the user is asked about. */
+export interface CertWarning {
+  url: string;
+  error: string;
+  issuer: string;
+  subject: string;
+}
+
 export interface WebTabInfo {
   id: string;
   url: string;
@@ -11,6 +19,8 @@ export interface WebTabInfo {
   canGoBack: boolean;
   canGoForward: boolean;
   isSecure: boolean;
+  /** The certificate warning up in the tab, or null. */
+  certWarning: CertWarning | null;
 }
 
 interface SessionTabState {
