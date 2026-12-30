@@ -286,7 +286,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const target = chatId;
     try {
       const answer = await invoke<{ outcome: "sent" | "waiting" | "stopped" } | undefined>("chat_send", { chatId: target, text });
-      if (answer?.outcome !== "stopped") return true;
+      // Left waiting in a chat that was dropped meanwhile, it would wait where nobody sees it.
+      const lost = answer?.outcome === "waiting" && neverBegan.has(target);
+      if (answer?.outcome !== "stopped" && !lost) return true;
       if (unstarted) dropUnstarted(target, unstarted, null);
       return false;
     } catch (err) {

@@ -238,6 +238,27 @@ describe("a message that did not go", () => {
     expect(box().value).toBe("Rebuild the backup job\n\nand tell me");
   });
 
+  it.each([
+    ["is refused", () => Promise.reject(new Error("This chat was closed."))],
+    ["waits in a chat that is gone", () => Promise.resolve({ outcome: "waiting" })],
+  ])("goes to the new chat's box when it left just as the chat before it failed to start, and %s", async (_how, answer) => {
+    const settle: Array<(result: Promise<unknown>) => void> = [];
+    answers.chat_start = { chatId: "chat-9" };
+    answers.chat_send = () => new Promise((resolve) => settle.push(resolve));
+    await open();
+    await act(() => useChatStore.getState().newChat());
+    type("First");
+    await press("Enter");
+    type("Second");
+    await press("Enter");
+    type("Third");
+    await act(async () => settle[0](Promise.reject(new Error("Claude Code is not installed."))));
+    await act(async () => settle[1](answer()));
+    expect(useChatStore.getState().chatId).toBeNull();
+    expect([...box().value.split("\n\n")].sort()).toEqual(["First", "Second", "Third"]);
+    expect(Object.keys(useChatStore.getState().composerDrafts)).toEqual(["new"]);
+  });
+
   it("goes back in its own chat's box, also when that chat was left", async () => {
     let refuse = (_err: Error) => {};
     answers.chat_send = () => new Promise((_resolve, reject) => (refuse = reject));
