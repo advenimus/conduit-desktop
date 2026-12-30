@@ -11,9 +11,7 @@ function fakeServer() {
   const server = {
     listen: () => () => {},
     startTurn: () => new Promise<string>((resolve) => (named = resolve)),
-    interruptTurn: async (_threadId: string, turnId: string) => {
-      interrupted.push(turnId);
-    },
+    leaveTurn: (_threadId: string, turnId: string) => interrupted.push(turnId),
   };
   return { server: server as unknown as CodexAppServer, interrupted, name: (turnId: string) => named(turnId) };
 }

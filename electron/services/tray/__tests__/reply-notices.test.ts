@@ -19,6 +19,7 @@ function setup(overrides: Partial<ReplyNoticeDeps> = {}, wanted: ReadonlyArray<'
     chatName: async () => 'Fix the backup job',
     scheduleName: () => 'Nightly report',
     clean: (text) => text,
+    goesOn: () => false,
     open,
     ...overrides,
   };
@@ -96,6 +97,29 @@ describe('"Your agent replied"', () => {
     expect(shown).toHaveLength(1);
   });
 
+  it('stays quiet for a reply another message follows at once, and tells the last one', async () => {
+    let goesOn = true;
+    const { notices, feed, shown, settle } = setup({ goesOn: () => goesOn });
+    notices.sentFromHere(CHAT);
+    feed(CHAT, asked(), said('One.'), ended);
+    await settle();
+    expect(shown).toHaveLength(0);
+    goesOn = false;
+    feed(CHAT, asked('more'), said('Two.'), ended);
+    await settle();
+    expect(shown.map((s) => s.spec.body)).toEqual(['Fix the backup job: Two.']);
+  });
+
+  it('still tells the reply that runs when a later message did not go', async () => {
+    const { notices, feed, shown, settle } = setup();
+    notices.sentFromHere(CHAT);
+    feed(CHAT, asked());
+    notices.sentFromHere(CHAT)();
+    feed(CHAT, said('Done.'), ended);
+    await settle();
+    expect(shown).toHaveLength(1);
+  });
+
   it('forgets a message that did not go', async () => {
     const { notices, feed, shown, settle } = setup();
     const takeBack = notices.sentFromHere(CHAT);
@@ -163,6 +187,12 @@ describe('"Your agent is done"', () => {
     feed(RUN, ran, asked(), ended);
     shown[0].on.click();
     expect(open).toHaveBeenCalledWith({ kind: 'chat', chatId: RUN });
+  });
+
+  it('tells it also when a message the user wrote meanwhile goes out next', () => {
+    const { feed, shown } = setup({ goesOn: () => true });
+    feed(RUN, ran, asked(), ended);
+    expect(shown.map((s) => s.spec.body)).toEqual(['Nightly report finished.']);
   });
 
   it('needs no message sent from here', () => {

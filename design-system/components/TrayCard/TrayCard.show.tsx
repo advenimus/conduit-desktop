@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { cx } from "../shared/cx";
+import { SHEET } from "../shared/surfaces";
 import { Force, Labeled, Row, type Show } from "../../catalogue/show";
-import { FolderIcon, HandIcon, UsersIcon } from "../../icons";
+import { FolderIcon, HandIcon, PauseCircleIcon, UsersIcon } from "../../icons";
 import { Button } from "../Button/Button";
 import { EntryChip, type EntryChipType } from "../EntryChip/EntryChip";
 import { IconButton } from "../IconButton/IconButton";
@@ -10,7 +12,7 @@ import { StatusDot } from "../StatusDot/StatusDot";
 import { Switch } from "../Switch/Switch";
 import { Tag } from "../Tag/Tag";
 import { TreeRow } from "../TreeRow/TreeRow";
-import { TrayCard } from "./TrayCard";
+import { Tray, TrayCard, TrayHead, TraySheet } from "./TrayCard";
 
 const noop = () => {};
 
@@ -94,6 +96,12 @@ function Heads() {
       <TrayCard tone="waiting" title="Let an agent type 2 secrets into a server it named itself?" leading={<HandIcon size={16} className="text-warning" />} meta={<Tag tone="warning">Always asks</Tag>} inset="text">
         <p className="text-meta text-ink-muted">A question is never cut short.</p>
       </TrayCard>
+      <Tray>
+        <TrayHead title="2 messages on hold" description="Not sent. Send a new message and these go with it, or press Send now on one." wrap leading={<PauseCircleIcon size={16} className="text-ink-muted" />} />
+        <TraySheet inset="text">
+          <p className="text-meta text-ink-muted">A second line that says what to do wraps.</p>
+        </TraySheet>
+      </Tray>
     </div>
   );
 }
@@ -155,6 +163,29 @@ function Insets() {
   );
 }
 
+function Tucked() {
+  const pause = <PauseCircleIcon size={16} className="text-ink-muted" />;
+  const next = "Claude reads them after this step";
+  const box = <div className={cx("relative h-20 rounded-lg p-3 text-body text-ink-muted", SHEET)}>Message Claude</div>;
+  const under = (head: ReactNode) => (
+    <div>
+      <Tray tucked>
+        {head}
+        <div className="px-1 pb-1">
+          <ListRow nested>Check the free space on nas-01 too</ListRow>
+        </div>
+      </Tray>
+      {box}
+    </div>
+  );
+  return (
+    <Row className="w-full items-start gap-5">
+      <Labeled label="Wide" className="w-120">{under(<TrayHead title="2 messages waiting" leading={pause} meta={next} wrap />)}</Labeled>
+      <Labeled label="Narrow, with wrap" className="w-64">{under(<TrayHead title="2 messages waiting" leading={pause} meta={next} wrap />)}</Labeled>
+    </Row>
+  );
+}
+
 const show: Show = {
   group: "Patterns",
   summary: "A quiet gray tray that holds a title, with a crisp sheet on top that holds the content. The signature of the look.",
@@ -163,6 +194,7 @@ const show: Show = {
     { title: "On a side pane", note: "The canvas and the tray are nearly the same gray, so the line does the work.", on: "canvas", render: Kinds },
     { title: "The title line", note: "36px, or 52px with a second line. What the rows start with stands under the title.", on: "sheet", render: Heads },
     { title: "Opens and closes", note: "The title is the button. Closed, only the tray is left.", on: "canvas", render: Collapsible },
+    { title: "Under the next box", note: "With tucked the box that follows is the sheet, and the tray's sides run into it.", on: "sheet", render: Tucked },
     { title: "Space in the sheet", on: "sheet", render: Insets },
   ],
 };

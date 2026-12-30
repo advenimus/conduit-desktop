@@ -140,7 +140,7 @@ describe('Full auto in a chat', () => {
   it('starts as Ask for changes while locked, also when the start names Full auto, and that is the mode it records and remembers', async () => {
     const { host, rules, recordedModes } = await start();
     const chatId = await newChat({ approvalMode: 'full_auto' });
-    await host.send(chatId, 'hello');
+    await host.send(chatId, host.typed('hello'));
     expect(rules.modeOf(chatId)).toBe('ask_for_changes');
     expect(recordedModes(chatId)).toEqual(['ask_for_changes']);
     await allowFullAuto(true);
@@ -184,7 +184,7 @@ describe('turning "Allow Full auto" off', () => {
     const { host, rules, recordedModes } = await start();
     await allowFullAuto(true);
     const [first, second, asking] = [await newChat({ approvalMode: 'full_auto' }), await newChat({ approvalMode: 'full_auto' }), await newChat({ approvalMode: 'ask' })];
-    for (const chatId of [first, second, asking]) await host.send(chatId, 'hello');
+    for (const chatId of [first, second, asking]) await host.send(chatId, host.typed('hello'));
 
     await allowFullAuto(false);
     expect([first, second, asking].map(recordedModes)).toEqual([['full_auto', 'ask_for_changes'], ['full_auto', 'ask_for_changes'], ['ask']]);
@@ -197,13 +197,13 @@ describe('turning "Allow Full auto" off', () => {
     await allowFullAuto(true);
     const chatId = await newChat({ approvalMode: 'full_auto' });
     vi.useFakeTimers();
-    await host.send(chatId, 'hello');
+    await host.send(chatId, host.typed('hello'));
     vi.advanceTimersByTime(idleStopMs);
     vi.useRealTimers();
 
     await allowFullAuto(false);
     expect(resumed()).toBe(0);
-    await host.send(chatId, 'and now this');
+    await host.send(chatId, host.typed('and now this'));
     expect(resumed()).toBe(1);
     expect(rules.decide(chatId, ACT)).toBe('ask_normal');
     expect(recordedModes(chatId)).toEqual(['full_auto', 'ask_for_changes']);

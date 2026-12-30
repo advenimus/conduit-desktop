@@ -7,6 +7,8 @@
 import { PHONE_MESSAGE_MAX_BYTES } from './remote-wire.js';
 
 export const PAGE_EVENTS_MAX_BYTES = PHONE_MESSAGE_MAX_BYTES / 2;
+/** In place of a text that could not be checked for secrets. */
+export const WITHHELD = '[not shown: could not be checked for secrets]';
 export const CUT_MARKER = '\n\n[Cut here: the rest is too long to send to a phone. It is all in the chat on the computer.]';
 
 const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), 'utf8');

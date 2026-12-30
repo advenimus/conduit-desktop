@@ -122,7 +122,7 @@ afterEach(() => {
 /** A chat that took its first message and finished its reply. */
 async function replied(t: ReturnType<typeof setUp>): Promise<string> {
   const chatId = t.h.start('claude');
-  await t.h.send(chatId, 'Check the backups');
+  await t.h.send(chatId, t.h.typed('Check the backups'));
   t.made[0].finishTurn();
   return chatId;
 }
@@ -175,7 +175,7 @@ describe('a chat whose provider ended', () => {
     await t.h.resume(chatId, 'claude', POINT, t.published.map((p) => p.event).filter(isSavedEvent));
     t.made[0].emit({ type: 'ended' });
     expect(t.h.isOpen(chatId)).toBe(true);
-    await t.h.send(chatId, 'Still here');
+    await t.h.send(chatId, t.h.typed('Still here'));
     expect(t.resumed[0].sent).toEqual(['Still here']);
   });
 });
@@ -225,7 +225,7 @@ describe('a chat quiet past the idle time', () => {
     const t = setUp();
     const chatId = await replied(t);
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
-    await t.h.send(chatId, 'And the logs');
+    await t.h.send(chatId, t.h.typed('And the logs'));
     expect(t.reads).toEqual([chatId]);
     expect(t.resumed).toHaveLength(1);
     expect(t.resumed[0].sent).toEqual(['And the logs']);
@@ -236,7 +236,7 @@ describe('a chat quiet past the idle time', () => {
   it('opens again for a change of model or mode, and the mode it had stays', async () => {
     const t = setUp();
     const chatId = t.h.start('claude', { approvalMode: 'full_auto' });
-    await t.h.send(chatId, 'Check the backups');
+    await t.h.send(chatId, t.h.typed('Check the backups'));
     t.made[0].finishTurn();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     await t.h.setModel(chatId, 'opus');
@@ -253,7 +253,7 @@ describe('a chat quiet past the idle time', () => {
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     const release = t.holdReads();
     const changed = t.h.setModel(chatId, 'opus');
-    const sent = t.h.send(chatId, 'And the logs');
+    const sent = t.h.send(chatId, t.h.typed('And the logs'));
     expect(t.h.isOpen(chatId)).toBe(true);
     release();
     await Promise.all([changed, sent]);
@@ -267,11 +267,11 @@ describe('a chat quiet past the idle time', () => {
     const t = setUp();
     const chatId = await replied(t);
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
-    await t.h.send(chatId, 'And the logs');
+    await t.h.send(chatId, t.h.typed('And the logs'));
     t.resumed[0].finishTurn();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     expect(t.resumed[0].suspended).toBe(1);
-    await t.h.send(chatId, 'And the disks');
+    await t.h.send(chatId, t.h.typed('And the disks'));
     expect(t.resumed).toHaveLength(2);
     expect(t.reads).toEqual([chatId, chatId]);
   });
@@ -282,14 +282,14 @@ describe('a chat quiet past the idle time', () => {
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     t.h.close(chatId);
     expect(t.h.isOpen(chatId)).toBe(false);
-    await expect(t.h.send(chatId, 'Hello')).rejects.toThrow('This chat is not open.');
+    await expect(t.h.send(chatId, t.h.typed('Hello'))).rejects.toThrow('This chat is not open.');
     expect(t.reads).toEqual([]);
 
     const u = setUp();
     const other = await replied(u);
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     const release = u.holdReads();
-    const sent = u.h.send(other, 'Hello');
+    const sent = u.h.send(other, u.h.typed('Hello'));
     u.h.close(other);
     release();
     await expect(sent).rejects.toThrow('This chat was closed.');
@@ -320,7 +320,7 @@ describe('a chat quiet past the idle time', () => {
     const reach: VaultReach = { kind: 'chosen', vaults: [{ id: 'v-work', name: 'Work' }] };
     const quietChat = async (t: ReturnType<typeof setUp>) => {
       const chatId = t.h.start('claude', { reach, memoryOff: true });
-      await t.h.send(chatId, 'Check the backups');
+      await t.h.send(chatId, t.h.typed('Check the backups'));
       t.made[0].finishTurn();
       await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
       return chatId;
@@ -350,12 +350,12 @@ describe('a chat quiet past the idle time', () => {
     const t = setUp();
     const chatId = t.h.start('claude');
     t.made[0].names = false;
-    await t.h.send(chatId, 'Check the backups');
+    await t.h.send(chatId, t.h.typed('Check the backups'));
     t.made[0].finishTurn();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     expect(t.made[0].suspended).toBe(1);
     expect(t.ended).toEqual([]);
-    await t.h.send(chatId, 'And the logs');
+    await t.h.send(chatId, t.h.typed('And the logs'));
     expect(t.made[0].sent).toEqual(['Check the backups', 'And the logs']);
     expect(t.reads).toEqual([]);
   });
@@ -366,7 +366,7 @@ describe('a chat quiet past the idle time', () => {
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     expect(t.made[0].suspended).toBe(1);
     expect(t.ended).toEqual([]);
-    await t.h.send(chatId, 'And the logs');
+    await t.h.send(chatId, t.h.typed('And the logs'));
     expect(t.made[0].sent).toEqual(['Check the backups', 'And the logs']);
   });
 });
@@ -374,7 +374,7 @@ describe('a chat quiet past the idle time', () => {
 describe('a quiet chat that cannot open again', () => {
   const SIGNED_OUT = 'Codex is signed out. Sign in to Codex, then try again.';
   const tries: [string, (h: ChatHost, chatId: string) => Promise<unknown>][] = [
-    ['a message', (h, chatId) => h.send(chatId, 'And the logs')],
+    ['a message', (h, chatId) => h.send(chatId, h.typed('And the logs'))],
     ['a model change', (h, chatId) => h.setModel(chatId, 'opus')],
     ['an effort change', (h, chatId) => h.setEffort(chatId, 'high')],
     ['a mode change', (h, chatId) => h.setApprovalMode(chatId, 'full_auto')],
@@ -397,7 +397,7 @@ describe('a quiet chat that cannot open again', () => {
     expect(t.published.map((p) => p.event.type)).not.toContain('ended');
 
     t.failResumes(null);
-    await t.h.send(chatId, 'And the logs');
+    await t.h.send(chatId, t.h.typed('And the logs'));
     expect(t.resumed).toHaveLength(1);
     expect(t.resumed[0].sent).toEqual(['And the logs']);
     expect(t.reads).toEqual([chatId, chatId, chatId]);
@@ -407,11 +407,11 @@ describe('a quiet chat that cannot open again', () => {
     const t = setUp();
     const reach: VaultReach = { kind: 'chosen', vaults: [{ id: 'v-work', name: 'Work' }] };
     const chatId = t.h.start('claude', { reach });
-    await t.h.send(chatId, 'Check the backups');
+    await t.h.send(chatId, t.h.typed('Check the backups'));
     t.made[0].finishTurn();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     t.failResumes(new Error(SIGNED_OUT));
-    await expect(t.h.send(chatId, 'And the logs')).rejects.toThrow(SIGNED_OUT);
+    await expect(t.h.send(chatId, t.h.typed('And the logs'))).rejects.toThrow(SIGNED_OUT);
     expect(t.reaches.of(chatId)).toEqual(reach);
   });
 
@@ -421,7 +421,7 @@ describe('a quiet chat that cannot open again', () => {
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     t.failResumes(new Error(SIGNED_OUT));
     const release = t.holdResumes();
-    const sent = t.h.send(chatId, 'And the logs');
+    const sent = t.h.send(chatId, t.h.typed('And the logs'));
     await vi.advanceTimersByTimeAsync(0);
     t.h.close(chatId);
     release();
@@ -438,11 +438,11 @@ describe('a quiet chat about an asset', () => {
   it('tells the agent the asset again after a rewind to before its first message', async () => {
     const t = setUp();
     const chatId = t.h.start('claude', { context: ASSET });
-    await t.h.send(chatId, 'Check the backups');
+    await t.h.send(chatId, t.h.typed('Check the backups'));
     t.made[0].finishTurn();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     await t.h.rewind(chatId, 'm-1', { closeSessions: false });
-    await t.h.send(chatId, 'Check the disks');
+    await t.h.send(chatId, t.h.typed('Check the disks'));
     expect(t.resumed[0].sent[0]).toContain('web-01');
     expect(t.resumed[0].sent[0]).toMatch(/Check the disks$/);
   });
@@ -450,13 +450,13 @@ describe('a quiet chat about an asset', () => {
   it('still tells it when the rewind came before the chat went quiet', async () => {
     const t = setUp();
     const chatId = t.h.start('claude', { context: ASSET });
-    await t.h.send(chatId, 'Check the backups');
+    await t.h.send(chatId, t.h.typed('Check the backups'));
     t.made[0].finishTurn();
     // A provider that names the conversation it went back on, as Codex does.
     t.made[0].rewind = async () => t.made[0].emit({ type: 'conversation', id: 'session-2', model: null });
     await t.h.rewind(chatId, 'm-1', { closeSessions: false });
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
-    await t.h.send(chatId, 'Check the disks');
+    await t.h.send(chatId, t.h.typed('Check the disks'));
     expect(t.resumed[0].sent[0]).toContain('web-01');
   });
 });

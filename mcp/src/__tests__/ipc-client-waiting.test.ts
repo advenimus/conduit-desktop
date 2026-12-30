@@ -53,6 +53,16 @@ describe('a call the app says waits for the user', () => {
     expect(await listing).toEqual({ connections: [], skipped_vaults: [] });
   });
 
+  it('gives a text that is typed slowly the time that takes, as the app stops typing when the call gives up', async () => {
+    const release = await waitingApp({ type: 'Success', payload: { success: true } });
+    const client = await ConduitClient.connect();
+    const limits = vi.spyOn(net.Socket.prototype, 'setTimeout');
+    const typing = client.rdpType('rdp-1', 'x'.repeat(1_000), 50);
+    await vi.waitFor(() => expect(limits.mock.calls.map(([ms]) => ms)).toEqual([LINK_CHECK_MS, 80_000, 0]));
+    release();
+    await typing;
+  });
+
   it('passes a denial on to the tool as the app\'s error', async () => {
     const release = await waitingApp({ type: 'Error', payload: { code: 'APPROVAL_DENIED', message: 'The user did not allow this action (local_shell_create).' } });
     const client = await ConduitClient.connect();

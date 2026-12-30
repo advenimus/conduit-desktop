@@ -113,7 +113,7 @@ describe('a chat that was waiting on a question when Conduit closed (provider st
 
     const before = appRun(standIn, workDir);
     const chatId = before.host.start('claude', { approvalMode: 'ask' });
-    await before.host.send(chatId, 'Call echo with survives?');
+    await before.host.send(chatId, before.host.typed('Call echo with survives?'));
     const asked = await until(() => before.events().find((e) => e.type === 'question'), 'the first question');
     // Conduit closes as the question waits: its record ends with the question.
     const saved: ChatEvent[] = before.events().slice(0, before.events().indexOf(asked) + 1);

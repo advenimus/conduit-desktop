@@ -75,7 +75,8 @@ export function chatRecorder(deps: ChatRecorderDeps): ChatRecorder {
 
   return {
     started: (chatId, provider) => deps.store().begin({ chatId, provider, ownerId: deps.ownerId(), createdAt: deps.now() }),
-    record: ({ chatId, event }) => {
+    record: ({ chatId, event: shown, saveAs }) => {
+      const event = saveAs ?? shown;
       const seq = (counted.get(chatId) ?? 0) + 1;
       counted.set(chatId, seq);
       // The store is also what paired phones are sent, and those in use do not know this one.

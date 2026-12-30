@@ -2,8 +2,11 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PLAN_KEEP_MS, Scheduler, type SchedulerDeps } from '../scheduler.js';
 import type { ScheduledChatSetup } from '../scheduled-chat.js';
+import { runWhileWanted } from '../../request-caller.js';
 import type { ChatStartOptions } from '../../chats/chat-host.js';
 import type { ChatProvider } from '../../chats/chat-events.js';
+import { typed } from '../../../ipc/__tests__/open-saved-fake.js';
+import { TypedWords } from '../../chats/typed-words.js';
 
 // Set before the tables below are built, so every time in this file is in one zone with daylight saving time.
 const zoneBefore = process.env.TZ;
@@ -63,13 +66,14 @@ function world() {
       startOver: async () => {},
     },
     host: {
+      typed,
       start: (provider, options = {}) => {
         const chatId = `0000000${++chats}-0000-4000-8000-000000000000`.slice(-36);
         started.push({ chatId, provider, options, sent: [] });
         return chatId;
       },
-      send: async (chatId, text) => {
-        started.find((s) => s.chatId === chatId)!.sent.push(text);
+      send: async (chatId, words) => {
+        started.find((s) => s.chatId === chatId)!.sent.push(words.text);
       },
       fail: () => true,
       isWorking: (chatId) => working.has(chatId),
@@ -127,6 +131,34 @@ async function running(w: ReturnType<typeof world>) {
 }
 
 describe('saved scheduled chats', () => {
+  it.each([
+    ['a new one', (scheduler: Scheduler) => scheduler.create(setup({ name: 'Second' }))],
+    ['a change', (scheduler: Scheduler, id: string) => scheduler.update(id, setup({ name: 'Changed' }))],
+    ['a pause', (scheduler: Scheduler, id: string) => scheduler.setPaused(id, true)],
+    ['a deletion', (scheduler: Scheduler, id: string) => scheduler.remove(id)],
+  ])('stay as they are when the agent left while it waited for its turn: %s', async (_what, act) => {
+    const w = world();
+    const scheduler = await running(w);
+    const { id } = await scheduler.create(setup());
+    const save = w.deps.store.save;
+    let go = () => {};
+    w.deps.store.save = async (list) => {
+      await new Promise<void>((resolve) => (go = resolve));
+      await save(list);
+    };
+    const saving = scheduler.setPaused(id, false);
+    let left = false;
+    const answer = runWhileWanted<unknown>(() => (left ? 'left' : null), () => act(scheduler, id));
+    await vi.advanceTimersByTimeAsync(0);
+    left = true;
+    w.deps.store.save = save;
+    go();
+    await saving;
+    expect(await answer).toBe('left');
+    expect(scheduler.list().map(({ name, paused }) => [name, paused])).toEqual([['Backup check', false]]);
+    scheduler.stop();
+  });
+
   it('does not publish a pause or a deletion that failed to save', async () => {
     const w = world();
     const scheduler = await running(w);
@@ -142,6 +174,28 @@ describe('saved scheduled chats', () => {
     await scheduler.setPaused(id, true);
     expect(await scheduler.saving()).toBe('saved');
     scheduler.stop();
+  });
+
+  it('keeps what a provider said about refused instructions out of the log, and shows it in the run', async () => {
+    const w = world();
+    const reason = 'Codex could not start this reply (invalid input: use hunter2)\n\nDetails: Check the backups with hunter2';
+    const failed = vi.fn(() => true);
+    w.deps.host.send = async () => Promise.reject(new Error(reason));
+    w.deps.host.fail = failed;
+    const logged = (['log', 'warn', 'error', 'info', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+    try {
+      const scheduler = await running(w);
+      const { id } = await scheduler.create(setup());
+      await expect(scheduler.runNow(id)).resolves.toBeTypeOf('string');
+      await pass(0);
+      scheduler.stop();
+      const text = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
+      expect(text).toContain('did not take its instructions');
+      expect(text).not.toContain('hunter2');
+      expect(failed).toHaveBeenCalledWith(expect.any(String), reason);
+    } finally {
+      for (const spy of logged) spy.mockRestore();
+    }
   });
 
   it('does not send instructions until it can persist the run, and retries only on the next timer', async () => {
@@ -200,6 +254,24 @@ describe('runs on a timer', () => {
       run: { scheduleId: id, due: at(2026, 12, 3, 9, 0), late: false },
     });
     expect(run.sent).toEqual(['Check the backups on nas-01.']);
+    scheduler.stop();
+  });
+
+  it('sends the copy to keep that was made before the run was saved, as a vault may lock meanwhile', async () => {
+    const w = world();
+    let open = true;
+    const sent: TypedWords[] = [];
+    w.deps.host.typed = (text) => new TypedWords(text, (words) => (open ? { text: words.replace('nightingale', '[hidden]'), masked: true } : { text: words }));
+    w.deps.host.send = async (_chatId, words) => void sent.push(words);
+    const scheduler = await running(w);
+    await scheduler.create(setup({ instructions: 'Log in with nightingale' }));
+    const { save } = w.deps.store;
+    w.deps.store.save = async (list) => {
+      open = false;
+      await save(list);
+    };
+    await pass(24 * 60 * 60_000);
+    expect(sent.map((words) => words.kept)).toEqual([{ text: 'Log in with [hidden]', masked: true }]);
     scheduler.stop();
   });
 

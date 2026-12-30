@@ -104,6 +104,46 @@ describe("ListRow", () => {
     expect(screen.getByText("SSH").className).not.toMatch(/opacity-0/);
   });
 
+  it("keeps actions in sight with trailingVisible, on the line of the name, and the row itself stays still", () => {
+    render(
+      <>
+        <ListRow trailingVisible trailing={<IconButton icon="trash" label="Remove" size="sm" />}>
+          One line
+        </ListRow>
+        <ListRow detail="Being sent" trailingVisible trailing={<IconButton icon="pencil" label="Edit" size="sm" />}>
+          Two lines
+        </ListRow>
+      </>,
+    );
+    const slot = (label: string) => screen.getByRole("button", { name: label }).parentElement as HTMLElement;
+    for (const label of ["Remove", "Edit"]) expect(slot(label).className).not.toMatch(/opacity/);
+    expect(slot("Remove")).not.toHaveClass("self-start");
+    expect(slot("Edit")).toHaveClass("self-start", "h-5");
+    expect(screen.getByText("One line").closest(".group\\/row")?.className).not.toMatch(/hover:bg/);
+  });
+
+  it("puts trailingWraps actions on a line of their own, under the first word, only where the row is narrow", () => {
+    const actions = (label: string) => ({ trailingVisible: true, trailingWraps: true, trailing: <IconButton icon="trash" label={label} size="sm" /> });
+    render(
+      <>
+        <ListRow {...actions("Plain")} nested data-testid="plain">Check the free space</ListRow>
+        <ListRow {...actions("Marked")} leading="clock" detail="Being sent" className="mt-2">Restart web-01</ListRow>
+        <ListRow trailingVisible trailing={<IconButton icon="trash" label="Beside" size="sm" />}>Stays</ListRow>
+      </>,
+    );
+    const slot = (label: string) => screen.getByRole("button", { name: label }).parentElement as HTMLElement;
+    const row = screen.getByTestId("plain");
+    expect(row).toHaveClass("h-row", "@max-3xs/row:h-auto", "@max-3xs/row:flex-wrap");
+    expect(row.parentElement).toHaveClass("@container/row");
+    expect(row.firstElementChild).toHaveTextContent("Check the free space");
+    expect(row.firstElementChild).toHaveClass("@max-3xs/row:basis-full");
+    expect(slot("Plain")).toHaveClass("@max-3xs/row:w-full", "@max-3xs/row:-ml-2");
+    expect(slot("Marked")).toHaveClass("@max-3xs/row:pl-4");
+    expect(screen.getByText("Restart web-01").closest(".mt-2")).toHaveClass("@container/row");
+    expect(slot("Beside").className).not.toMatch(/@max/);
+    expect(screen.getByText("Stays").closest("[class*='@container']")).toBeNull();
+  });
+
   it("is a div when not clickable, 30px tall without a description", () => {
     render(<ListRow>Static</ListRow>);
     const row = screen.getByText("Static").closest(".h-row");

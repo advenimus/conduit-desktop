@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { messagesThrough } from './open-saved-fake.js';
+import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { FakeIpc } from './sync-fakes.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../../services/chats/chat-events.js';
@@ -37,13 +39,20 @@ function setup() {
       reaches.set(chatId, reach);
     }),
     isOpen: vi.fn(() => true),
+    isContinuing: vi.fn(() => false),
+    begun: vi.fn(() => true),
     isRunning: vi.fn(() => false),
     rewindPlan: vi.fn(async () => null),
     rewind: vi.fn(async () => {}),
+    submit: vi.fn(async (_chatId: string, _text: string) => ({ outcome: 'sent' as const })),
+    sendNow: vi.fn(async () => ({ outcome: 'sent' as const })),
+    resumeWith: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved: readonly unknown[], _words: unknown) => ({ outcome: 'sent' as const })),
+    queue: new ChatQueue(),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[]) => {}),
   };
-  const { ipc, saved } = registered(host, (chatId) => reaches.get(chatId) ?? null);
+  const chatHost = { ...host, ...messagesThrough(host) };
+  const { ipc, saved } = registered(chatHost, (chatId) => reaches.get(chatId) ?? null);
   return { host, ipc, saved, reaches };
 }
 
@@ -148,7 +157,7 @@ describe("a chat's vault reach over IPC", () => {
       );
       const { ipc } = registered(host, (chatId) => reaches.of(chatId));
       const chatId = host.start('claude', { reach: { kind: 'chosen', vaults: [{ id: 'tv-old', name: 'Old servers' }, { id: 'lin-work', name: 'Work' }] } });
-      await host.send(chatId, 'Check the backups');
+      await host.send(chatId, host.typed('Check the backups'));
       await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
       await ipc.invoke('chat_set_reach', { chatId, reach: ['tv-old', 'lin-work', 'tv-clinic'] });
       expect(reaches.of(chatId)).toEqual({

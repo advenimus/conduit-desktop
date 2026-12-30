@@ -25,6 +25,8 @@ import ChatJumpButton from "./ChatJumpButton";
 import { questionRow } from "../../../electron/services/chats/question-rows";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
+import ChatWaitingList from "./ChatWaitingList";
+import { useWaitingMessages } from "./useWaitingMessages";
 import ChatReachChips from "./ChatReachChips";
 import { ChatMemoryChoice, MemoryOffTag } from "./ChatMemoryChoice";
 import ChatStartView from "./ChatStartView";
@@ -166,6 +168,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
 
   const pane = useRef<HTMLDivElement>(null);
   useEffect(() => listenForChatEvents(), []);
+  const waiting = useWaitingMessages(chatId);
   // The pane's own box and not `visible`, which is false in a split beside a focused session. A hidden tab has no box.
   useEffect(() => {
     if (!pane.current) return;
@@ -221,7 +224,12 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
     if (chatId === null || next === title) return;
     useChatListStore.getState().mark(chatId, { name: next }).catch((err) => toast.error("Could not rename the chat", errorText(err, "Conduit could not do it.")));
   };
-  const busy = pending !== null || transcript.running;
+  // Between two replies nothing runs for a moment, but a waiting message is on its way.
+  const busy = pending !== null || transcript.running || waiting.sending;
+  const closed = transcript.ended || paused !== null;
+  // A Send now opens a closed chat again, which Stop can still call off.
+  const working = chatId !== null && (closed ? waiting.sending : busy);
+  const opening = continuing || (closed && waiting.sending);
   const headerEntry: ChatListEntry | null =
     chatId !== null && transcript.messages.length > 0
       ? {
@@ -344,7 +352,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
             <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="mx-6 h-full justify-center" />
           )
         ) : (
-          <ChatMessages key={shownChat} transcript={shownTranscript} scroller={scroller} scroll={scroll} pending={pending} footer={<ChatQuestionCards waiting={questions} cards={unrowed} />} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
+          <ChatMessages key={shownChat} transcript={shownTranscript} scroller={scroller} scroll={scroll} pending={pending} footer={<ChatQuestionCards waiting={questions} cards={unrowed} />} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={opening} />
         )}
       </div>
       <ChatFade />
@@ -360,7 +368,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
       )}
       {canContinue && !endsOnError(shownTranscript.messages) && (
         <ChatColumn data-cv-chat-continue="" className="pb-2">
-          <Button size="sm" icon="playerPlay" onClick={() => void carryOn()} loading={continuing}>
+          <Button size="sm" icon="playerPlay" onClick={() => void carryOn()} loading={opening}>
             Continue
           </Button>
         </ChatColumn>
@@ -368,7 +376,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
       {paused && (
         <ChatPausedBanner
           paused={paused}
-          busy={continuing}
+          busy={opening}
           onContinue={() => void carryOn()}
           vaultOpen={lockedVaultOpen}
           onUnlock={unlockLockedVault}
@@ -379,13 +387,29 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
         draftKey={chatId ?? NEW_CHAT_DRAFT}
         drafts={drafts}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
-        busy={busy || continuing}
+        busy={opening || (chatId === null && pending !== null)}
         ended={transcript.ended && paused === null}
         endedText={canContinue ? "Continue the chat to reply" : undefined}
         error={sendError}
         blockedReason={blocked?.title ?? null}
         onSend={(text) => (paused ? carryOn(text) : send(text))}
-        onStop={chatId !== null && transcript.running && !transcript.ended ? () => void stop() : undefined}
+        onStop={working ? () => void stop() : undefined}
+        onSendNow={working ? waiting.sendTextNow : undefined}
+        onEditNewest={waiting.editNewest}
+        over={(focusBox) => (
+          <ChatWaitingList
+            key={shownChat}
+            list={waiting.list}
+            name={name}
+            working={working}
+            replying={transcript.running && !closed}
+            noEdit={transcript.ended && paused === null ? "Continue the chat to edit this" : undefined}
+            onSendNow={waiting.sendNow}
+            onEdit={waiting.edit}
+            onRemove={waiting.remove}
+            focusBox={focusBox}
+          />
+        )}
         refill={refill}
         status={
           busy && !paused && questions.length === 0 ? (

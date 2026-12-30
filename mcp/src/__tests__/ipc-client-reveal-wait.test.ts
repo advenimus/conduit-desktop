@@ -72,9 +72,17 @@ describe('ConduitClient reveal wait', () => {
     await stubApp();
     const client = await ConduitClient.connect();
     const limits = armedLimits();
-    await client.rdpType('s', 'hello {{not a ref}}', 10);
+    await client.rdpType('s', 'hello {{not a ref}}', 0);
+    expect(limits()).toEqual([30_000]);
+  });
+
+  it('gives a connection longer than any normal login takes, as the app closes one nobody waits for any more', async () => {
+    await stubApp();
+    const client = await ConduitClient.connect();
+    const limits = armedLimits();
     await client.connectionOpen('ssh', 'h', 22, null, 'u', 'typed');
-    expect(limits()).toEqual([30_000, 30_000]);
+    await client.connectionOpenEntry('e1');
+    expect(limits()).toEqual([120_000, 120_000]);
   });
 
   it('keeps the usual limit on a read without reveal', async () => {

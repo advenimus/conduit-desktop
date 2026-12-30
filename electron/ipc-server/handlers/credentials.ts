@@ -1,6 +1,7 @@
 /** Credential lists, reads and writes, each in the vault the request reaches; every result says which vault. */
 
 import type { AppState } from '../../services/state.js';
+import { mustStillBeWanted } from '../../services/request-caller.js';
 import type { ConduitVault } from '../../services/vault/vault.js';
 import { credentialGetResponse } from '../credential-reveal.js';
 import { notifyRendererEntryChanged } from '../entry-helpers.js';
@@ -104,6 +105,7 @@ async function generateSshKey(payload: Payload, reached: Reached): Promise<IpcRe
     }
     const keyPair = ssh2.utils.generateKeyPairSync(type, opts);
     const fingerprint = await fingerprintOf(keyPair.public);
+    mustStillBeWanted();
     // private_key goes at the top level so the vault encrypts it; the public key and fingerprint stay in clear config.
     const credential = vault.runNonInteractive(() => vault.createEntry({
       name,

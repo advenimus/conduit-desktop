@@ -4,6 +4,8 @@
     "chat.continue": "acts",
     "chat.mark": "acts",
     "chat.picture": "read",
+    "chat.queue_remove": "acts",
+    "chat.queue_send_now": "acts",
     "chat.read": "read",
     "chat.rewind": "acts",
     "chat.rewind_plan": "read",

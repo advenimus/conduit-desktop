@@ -13,6 +13,11 @@ describe('the lines of a saved chat', () => {
     expect(lines.hidden.size).toBe(0);
   });
 
+  it('marks a message the agent read during a reply, which has no id and is no turn of its own', () => {
+    const lines = chatLines([conversation('thread-a'), said('m1', 'one'), { type: 'user_message', text: 'wait', midReply: true, waitingIds: ['w-1'] }, said('m2', 'two')]);
+    expect(lines.current.messages).toEqual([{ id: 'm1', text: 'one' }, { id: null, text: 'wait', midReply: true }, { id: 'm2', text: 'two' }]);
+  });
+
   it("keeps the effort the latest conversation named with the line, and none when it named none", () => {
     const withEffort: ChatEvent = { type: 'conversation', id: 'thread-a', model: null, effort: 'max' };
     expect(chatLines([withEffort]).current.conversation).toEqual({ id: 'thread-a', model: null, effort: 'max' });

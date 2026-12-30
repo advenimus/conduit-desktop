@@ -112,7 +112,7 @@ afterEach(() => {
 
 async function quiet(t: ReturnType<typeof setUp>): Promise<string> {
   const chatId = t.host.start('claude');
-  await t.host.send(chatId, 'Check the backups');
+  await t.host.send(chatId, t.host.typed('Check the backups'));
   t.made[0].running = false;
   t.made[0].emit({ type: 'turn_ended', outcome: 'done' });
   await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
@@ -133,7 +133,7 @@ describe('a vault lock while a quiet chat opens again', () => {
     const t = setUp();
     const chatId = await quiet(t);
     const release = t.holdReads();
-    const sent = t.host.send(chatId, 'And the logs');
+    const sent = t.host.send(chatId, t.host.typed('And the logs'));
     expect(t.lock()).toEqual([chatId]);
     release();
     await expect(sent).rejects.toThrow(LOCKED);
@@ -145,7 +145,7 @@ describe('a vault lock while a quiet chat opens again', () => {
     const t = setUp();
     const chatId = await quiet(t);
     const release = t.holdStarts();
-    const sent = t.host.send(chatId, 'And the logs');
+    const sent = t.host.send(chatId, t.host.typed('And the logs'));
     await vi.advanceTimersByTimeAsync(0);
     expect(t.host.isOpen(chatId)).toBe(true);
     expect(t.lock()).toEqual([chatId]);
@@ -158,7 +158,7 @@ describe('a vault lock while a quiet chat opens again', () => {
   it('right after it opened: the turn that started pauses as a running chat does', async () => {
     const t = setUp();
     const chatId = await quiet(t);
-    await t.host.send(chatId, 'And the logs');
+    await t.host.send(chatId, t.host.typed('And the logs'));
     expect(t.lock()).toEqual([chatId]);
     expect(t.host.isOpen(chatId)).toBe(false);
     expect(t.reaches.of(chatId)).toBeNull();
@@ -170,7 +170,7 @@ describe('a vault lock while a quiet chat opens again', () => {
     const t = setUp();
     const chatId = await quiet(t);
     const release = t.holdStarts();
-    const sent = t.host.send(chatId, 'And the logs');
+    const sent = t.host.send(chatId, t.host.typed('And the logs'));
     await vi.advanceTimersByTimeAsync(0);
     expect(t.lock([WORK, HOME])).toEqual([chatId]);
     release();
@@ -182,7 +182,7 @@ describe('a vault lock while a quiet chat opens again', () => {
     const t = setUp();
     const chatId = await quiet(t);
     const release = t.holdStarts();
-    const sent = t.host.send(chatId, 'And the logs');
+    const sent = t.host.send(chatId, t.host.typed('And the logs'));
     await vi.advanceTimersByTimeAsync(0);
     expect(t.lock([HOME])).toEqual([]);
     release();
@@ -194,7 +194,7 @@ describe('a vault lock while a quiet chat opens again', () => {
     const t = setUp();
     const chatId = await quiet(t);
     const release = t.holdStarts();
-    const sent = t.host.send(chatId, 'And the logs');
+    const sent = t.host.send(chatId, t.host.typed('And the logs'));
     await vi.advanceTimersByTimeAsync(0);
     t.host.close(chatId);
     release();
@@ -209,7 +209,7 @@ describe('a vault lock while a quiet chat opens again', () => {
       const t = setUp();
       const chatId = await quiet(t);
       const release = step === 'read' ? t.holdReads() : t.holdStarts();
-      const sent = t.host.send(chatId, 'And the logs');
+      const sent = t.host.send(chatId, t.host.typed('And the logs'));
       await vi.advanceTimersByTimeAsync(0);
       expect(t.host.isOpen(chatId)).toBe(true);
       stop(t, chatId);
@@ -224,7 +224,7 @@ describe('a vault lock while a quiet chat opens again', () => {
   it('does not say a quiet chat that opens again was continued: it never ended', async () => {
     const t = setUp();
     const chatId = await quiet(t);
-    await t.host.send(chatId, 'And the logs');
+    await t.host.send(chatId, t.host.typed('And the logs'));
     expect(t.resumed[0].sent).toEqual(['And the logs']);
     expect(t.types()).not.toContain('continued');
   });

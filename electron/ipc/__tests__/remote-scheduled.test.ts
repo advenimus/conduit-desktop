@@ -4,6 +4,7 @@ import { Scheduler } from '../../services/scheduled/scheduler.js';
 import { scheduledInput } from '../../services/scheduled/scheduled-chat.js';
 import { RemoteChatNotFound } from '../../services/remote/remote-chats.js';
 import { createRemoteScheduled } from '../remote-scheduled.js';
+import { typed } from './open-saved-fake.js';
 
 const NOW = Date.UTC(2026, 11, 3, 13);
 const RUN_CHAT = '2a1b2c3d-1111-4222-8333-444455556666';
@@ -11,7 +12,7 @@ const RUN_CHAT = '2a1b2c3d-1111-4222-8333-444455556666';
 function setup(opts: { plan?: boolean } = {}) {
   const open: Record<string, string> = { 'v-home': 'Home' };
   const viewer = { id: 'user-1' as string | null };
-  const host = { start: vi.fn(() => RUN_CHAT), send: vi.fn(async () => {}), fail: vi.fn(() => true), isWorking: vi.fn(() => false), firstEvent: async () => {} };
+  const host = { typed, start: vi.fn(() => RUN_CHAT), send: vi.fn(async () => {}), fail: vi.fn(() => true), isWorking: vi.fn(() => false), firstEvent: async () => {} };
   let saved: unknown[] = [];
   let ids = 0;
   const scheduler = new Scheduler({
@@ -85,7 +86,7 @@ describe('scheduled chats a paired phone reaches', () => {
     const made = await s.create('Nightly');
     expect(await s.remote.runNow(made.id)).toBe(RUN_CHAT);
     expect(s.host.start).toHaveBeenCalledWith('claude', expect.objectContaining({ approvalMode: 'ask', run: expect.objectContaining({ scheduleId: made.id }) }));
-    expect(s.host.send).toHaveBeenCalledWith(RUN_CHAT, 'Check the backups on nas-01.');
+    expect(s.host.send).toHaveBeenCalledWith(RUN_CHAT, expect.objectContaining({ text: 'Check the backups on nas-01.' }));
     s.scheduler.stop();
   });
 

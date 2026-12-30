@@ -5,6 +5,7 @@ export class InputQueue<T> implements AsyncIterable<T> {
   private buffer: T[] = [];
   private waiting: ((result: IteratorResult<T>) => void) | null = null;
   private closed = false;
+  private readonly draining = new Set<() => void>();
 
   push(item: T): void {
     if (this.closed) return;
@@ -22,6 +23,18 @@ export class InputQueue<T> implements AsyncIterable<T> {
     const waiting = this.waiting;
     this.waiting = null;
     waiting?.({ value: undefined, done: true });
+    this.drain();
+  }
+
+  /** Settles once the reader came back for more, so it is done with every item pushed so far; at once when closed. */
+  drained(): Promise<void> {
+    if (this.closed || this.waiting) return Promise.resolve();
+    return new Promise((resolve) => this.draining.add(resolve));
+  }
+
+  private drain(): void {
+    for (const resolve of this.draining) resolve();
+    this.draining.clear();
   }
 
   [Symbol.asyncIterator](): AsyncIterator<T> {
@@ -32,6 +45,7 @@ export class InputQueue<T> implements AsyncIterable<T> {
         if (this.closed) return Promise.resolve({ value: undefined, done: true });
         return new Promise((resolve) => {
           this.waiting = resolve;
+          this.drain();
         });
       },
     };

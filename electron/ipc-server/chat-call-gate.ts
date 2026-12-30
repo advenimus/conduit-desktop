@@ -53,6 +53,7 @@ export interface ChatGateContext {
 }
 
 export const CHAT_ENDED_CODE = 'CHAT_ENDED';
+export const CHAT_ENDED = 'This chat has ended, so its tools no longer run.';
 export const CHAT_NOT_READY_CODE = 'CHAT_NOT_READY';
 
 export async function gateChatCall(
@@ -61,7 +62,7 @@ export async function gateChatCall(
   deps: ChatGateDeps,
   next: () => Promise<IpcResponse>,
 ): Promise<IpcResponse> {
-  if (deps.passes.ended(request.token)) return errorResponse(CHAT_ENDED_CODE, 'This chat has ended, so its tools no longer run.');
+  if (deps.passes.ended(request.token)) return errorResponse(CHAT_ENDED_CODE, CHAT_ENDED);
   const chat = deps.passes.chatOf(request.token);
   if (chat === null) {
     if (ctx.caller === 'conduit') return errorResponse(CHAT_NOT_READY_CODE, "This chat can't ask the user about its tools, so they don't run.");

@@ -45,6 +45,8 @@ import { secretCommandRefusal } from './secret-command.js';
 import { handlerAsksItself, requestClass, requestRisk, savedCommandOf, savedCommandText } from './request-classes.js';
 import { describeRequest, requestTargetId } from './request-detail.js';
 import { gateChatCall, type ChatGateDeps } from './chat-call-gate.js';
+import { callerLeft, type CallerLeft } from './caller-left.js';
+import { replyStops } from '../services/chats/reply-stops.js';
 import { toolCallPasses } from '../services/chats/tool-call-passes.js';
 import { chatApprovals } from '../services/chats/chat-approvals.js';
 import { requestAsset } from './request-asset.js';
@@ -52,7 +54,7 @@ import { answerCovers } from '../services/ai/answered-risk.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
 import { modeUnderLock } from '../services/ai/full-auto-lock.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
-import { currentChat, runAsCaller, runInSession } from '../services/request-caller.js';
+import { currentChat, runAsCaller, runInSession, runWhileWanted } from '../services/request-caller.js';
 import { fullAutoAllowed, readSettings } from '../ipc/settings.js';
 import { actingSessionId, parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
@@ -193,6 +195,7 @@ export async function handleRequest(
     return logRequest({ type: String(request.type), payload: {}, agent: request.agent, token: request.token }, actionLoggingFor(state, externalAgents, null), async () => refused);
   }
   const valid = checked.ok;
+  const left = callerLeft(valid, signal, { passes: toolCallPasses, stops: replyStops });
   // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
   const resolution = chooseVaultInReach<ConduitVault>(valid, state, chatReaches.of(toolCallPasses.chatOf(valid.token)?.id));
   const reached = resolution.kind === 'reached' ? resolution.vault : null;
@@ -201,7 +204,7 @@ export async function handleRequest(
   const admitted = externalAgentsRefusal(callerOf(valid, externalAgents), externalAgents) === null;
   const savedCommand = admitted ? savedCommandOf(valid, reached?.unlocked() ?? null) : null;
   const typedBefore = typedLines.before(valid, state);
-  return logRequest(valid, actionLoggingFor(state, externalAgents, reached, { savedCommand, typedBefore }), () => answerRequest(valid, state, resolution, savedCommand, signal, waiting));
+  return logRequest(valid, actionLoggingFor(state, externalAgents, reached, { savedCommand, typedBefore }), () => answerRequest(valid, state, resolution, savedCommand, left, signal, waiting));
 }
 
 async function answerRequest(
@@ -209,6 +212,7 @@ async function answerRequest(
   state: AppState,
   resolution: VaultResolution<ConduitVault>,
   savedCommand: string | null,
+  left: CallerLeft,
   signal?: AbortSignal,
   waiting?: () => void,
 ): Promise<IpcResponse> {
@@ -255,11 +259,14 @@ async function answerRequest(
     chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
     // An agent acting in a trusted vault keeps its trust from ending for lack of use.
     noteAgentUse(reached.reached().map((v) => v.label.id));
-    return typedLines.send(request, state, () => inRdpInputTurn(r, state, async () => refusal() ?? dispatchRequest(r, state, agent, reached, gate, savedCommand)));
+    return typedLines.send(request, state, () => inRdpInputTurn(r, state, async () => refusal() ?? runWhileWanted(left, () => dispatchRequest(r, state, agent, reached, gate, savedCommand))));
   };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.
   const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
   if (notOwner) return notOwner;
+  // Before the user is asked about a call of a reply they stopped.
+  const gone = left();
+  if (gone) return gone;
   const inRiskyTurn = async (run: () => Promise<IpcResponse>): Promise<IpcResponse> => {
     const session = sessionOf(request, state);
     const risky = requestRisk(request, savedCommand, typedLines.before(request, state)) !== null;
@@ -296,7 +303,7 @@ async function answerRequest(
               const covered = answerCovers({ riskyText: riskOf(checked), inputs }, { riskyText: riskOf(line), inputs: now });
               return seenOtherwise || !covered ? errorResponse('COMMAND_CHANGED', LINE_CHANGED) : null;
             };
-            const refused = (now: number) => takenOverRefusal(request, state) ?? changed(now);
+            const refused = (now: number) => left() ?? takenOverRefusal(request, state) ?? changed(now);
             return refused(typedLines.inputs(request, state))
               ?? secretCommandRefusal(request, r, line, () => requestRisk(request, savedCommand, line))
               ?? dispatch(r, () => refused(typedLines.inputs(request, state, { out: true })));

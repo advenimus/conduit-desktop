@@ -81,7 +81,7 @@ describe('chats saved as they go', () => {
   it('saves every event a chat publishes, with the provider and the account that started it', async () => {
     const h = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'hello');
+    await h.send(chatId, h.typed('hello'));
     const saved = await store.read(chatId, 'user-1');
     expect(saved?.header).toEqual({ chatId, provider: 'claude', ownerId: 'user-1', createdAt: 1000 });
     expect(saved?.events).toEqual(published.map((e) => e.event));
@@ -90,7 +90,7 @@ describe('chats saved as they go', () => {
   it('never writes a known secret value to disk, and the saved chat reads with it scrubbed', async () => {
     const h = host();
     const chatId = h.start('claude');
-    await h.send(chatId, `the db password is ${SECRET}`);
+    await h.send(chatId, h.typed(`the db password is ${SECRET}`));
     expect(published[0].event).toEqual({ type: 'user_message', text: `the db password is ${SECRET}` });
     const saved = await store.read(chatId, 'user-1');
     expect(JSON.stringify(saved)).not.toContain(SECRET);
@@ -183,7 +183,7 @@ describe('chats saved as they go', () => {
     scrubFails = true;
     const h = host();
     const chatId = h.start('claude');
-    await h.send(chatId, SECRET);
+    await h.send(chatId, h.typed(SECRET));
     const saved = await store.read(chatId, 'user-1');
     expect(saved?.events[0]).toEqual({ type: 'user_message', text: WITHHELD });
     expect(JSON.stringify(saved)).not.toContain(SECRET);
@@ -192,10 +192,10 @@ describe('chats saved as they go', () => {
   it('keeps each account to its own chats', async () => {
     const h = host();
     const first = h.start('claude');
-    await h.send(first, 'from user 1');
+    await h.send(first, h.typed('from user 1'));
     owner = 'user-2';
     const second = h.start('claude');
-    await h.send(second, 'from user 2');
+    await h.send(second, h.typed('from user 2'));
     const later = await reopen();
     expect((await later.list('user-1')).chats.map((c) => c.title)).toEqual(['from user 1']);
     expect((await later.list('user-2')).chats.map((c) => c.title)).toEqual(['from user 2']);
@@ -205,7 +205,7 @@ describe('chats saved as they go', () => {
   it('survives a restart: a new store reads what the chat said', async () => {
     const h = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'remember APPLE');
+    await h.send(chatId, h.typed('remember APPLE'));
     expect((await (await reopen()).read(chatId, 'user-1'))?.events.map((e) => e.type)).toEqual(['user_message', 'tool_call', 'tool_result', 'text_delta', 'turn_ended']);
   });
 });
