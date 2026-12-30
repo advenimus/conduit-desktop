@@ -364,6 +364,61 @@ describe("a message from a phone that shows the list", () => {
   });
 });
 
+describe('a phone while the computer still opens the chat', () => {
+  /** "Skip web-02" held in a chat a phone's message is opening, its provider not started yet. */
+  async function stillOpening() {
+    const before = app();
+    const claude = await before.replying('Check the backups');
+    await before.says('Skip web-02');
+    await before.ask('chat_interrupt');
+    claude.emit({ type: 'ended' });
+    await before.written();
+    const start = deferred();
+    const a = before.restart({ opens: start.promise });
+    const phone = await phoneOf(a);
+    const id = await a.idOf('Skip web-02');
+    const sending = phone.tell('chat.send', { text: 'Go on', queue: true }, 'go');
+    await vi.waitFor(() => expect(a.host.isRunning(CHAT)).toBe(true));
+    const answers: Said[] = [];
+    const ask = async (t: string, args: Record<string, unknown> = {}) => {
+      const said = await phone.ask(t, args, t);
+      answers.push(...said);
+      return said.find((m) => m.re === t)!;
+    };
+    const opened = async () => {
+      start.resolve();
+      await sending;
+      await settle();
+      return [...answers, ...phone.got()].find((m) => m.re === 'go')!;
+    };
+    return { a, id, ask, opened };
+  }
+
+  it('stops it: nothing goes, and its message is held with the others', async () => {
+    const { a, ask, opened } = await stillOpening();
+    expect(await ask('chat.stop')).toMatchObject({ ok: true });
+    expect((await opened()).result).toEqual({ outcome: 'waiting' });
+    expect(a.provider().sent).toEqual([]);
+    expect(await a.list()).toEqual({ held: true, messages: [['Skip web-02', 'waiting'], ['Go on', 'waiting']] });
+  });
+
+  it('archives it: it does not open, and its message is refused', async () => {
+    const { a, ask, opened } = await stillOpening();
+    expect(await ask('chat.mark', { archived: true })).toMatchObject({ ok: true });
+    expect((await opened()).error).toEqual({ code: 'failed', message: 'This chat was closed.' });
+    expect(a.host.isOpen(CHAT)).toBe(false);
+    expect(await a.list()).toEqual({ held: true, messages: [['Skip web-02', 'waiting']] });
+  });
+
+  it('is told that the messages going along are being sent', async () => {
+    const { a, id, ask, opened } = await stillOpening();
+    expect((await ask('chat.queue_remove', { id })).error!.message).toBe('That message is already being sent.');
+    expect((await ask('chat.queue_send_now', { id })).error!.message).toBe('This chat is already continuing.');
+    await opened();
+    expect(a.provider().sent).toEqual(['Skip web-02\n\nGo on']);
+  });
+});
+
 describe('what a phone does to a waiting message', () => {
   it('removes it once, however often it asks under one id, and the computer sees it gone', async () => {
     const { a, phone } = await watched(['Skip web-02', 'Then mail me']);
