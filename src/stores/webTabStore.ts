@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 /** What the screen shows of a certificate the user is asked about. */
 export interface CertWarning {
+  /** Sent back when the user goes on, so only the warning they saw is accepted. */
+  id: string;
   url: string;
   error: string;
   issuer: string;

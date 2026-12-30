@@ -12,13 +12,15 @@ import { PageSecret, type HistorySpot } from './page-secret.js';
 
 /** What the screen shows of a certificate the user is asked about. */
 export interface CertWarningInfo {
+  /** Names this one warning, so going on past it can't accept one that took its place. */
+  id: string;
   url: string;
   error: string;
   issuer: string;
   subject: string;
 }
 
-export interface CertWarning extends CertWarningInfo {
+export interface HeldCertWarning extends CertWarningInfo {
   /** Accepted if the user proceeds; never sent to the window. */
   certificate: CertException | null;
 }
@@ -58,7 +60,10 @@ export class WebTab {
   certExceptions: CertException[] = [];
 
   /** The certificate warning up in the tab, instead of its page. */
-  certWarning: CertWarning | null = null;
+  certWarning: HeldCertWarning | null = null;
+
+  /** The page (see `page`) a file was last refused on for its certificate. */
+  refusedFilePage: number | null = null;
 
   /** Whether auto-autofill has already been triggered for this tab */
   autoAutofilled = false;
@@ -100,8 +105,8 @@ export class WebTab {
 
   private certWarningInfo(): CertWarningInfo | null {
     if (!this.certWarning) return null;
-    const { url, error, issuer, subject } = this.certWarning;
-    return { url, error, issuer, subject };
+    const { id, url, error, issuer, subject } = this.certWarning;
+    return { id, url, error, issuer, subject };
   }
 
   toInfo(): WebTabInfo {

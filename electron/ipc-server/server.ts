@@ -84,6 +84,7 @@ import { chatReaches } from '../services/chats/chat-reach.js';
 import { chatVaultActs } from '../services/chats/chat-vault-acts.js';
 import { agentDisplayName } from './agent-names.js';
 import type { ConduitVault } from '../services/vault/vault.js';
+import type { WebTabInfo } from '../services/web/tab.js';
 import { entryNameIn, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
 import { runWithAgentClaims } from './agent-sessions.js';
@@ -110,6 +111,14 @@ const NO_VAULT_FOR_EXTERNAL_AGENTS =
 /** A local shell or a page an agent opens is of no vault: no vault's lock closes it while another vault stays open. */
 function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
   return { vault: null, entryId: null, openedBy: agentOpener(agent) };
+}
+
+/**
+ * A web session's tab as agents get it: without the icon image, which is for the app's tab bar, and
+ * without the names in an untrusted certificate, which the server wrote and could word as instructions.
+ */
+function tabForAgent({ faviconImage: _image, certWarning, ...tab }: WebTabInfo) {
+  return { ...tab, certWarning: certWarning && { url: certWarning.url, error: certWarning.error } };
 }
 
 function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
@@ -869,8 +878,7 @@ async function dispatchRequest(
         const { session_id } = request.payload as { session_id: string };
         try {
           const { tabs, activeTabId } = state.webManager.getTabList(session_id);
-          // The icon image is for the app's tab bar; agents get its address.
-          return successResponse({ tabs: tabs.map(({ faviconImage: _image, ...tab }) => tab), active_tab_id: activeTabId });
+          return successResponse({ tabs: tabs.map(tabForAgent), active_tab_id: activeTabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
         }

@@ -144,8 +144,8 @@ export function registerWebHandlers(): void {
   });
 
   ipcMain.handle('web_session_accept_cert', async (_e, args) => {
-    const { sessionId, tabId } = args ?? {};
-    state.webManager.acceptCert(sessionId, tabId);
+    const { sessionId, tabId, warningId } = args ?? {};
+    state.webManager.acceptCert(sessionId, tabId, warningId);
   });
 
   handleUserInput('web_session_navigate', async (_e, args) => {

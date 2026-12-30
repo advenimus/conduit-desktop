@@ -42,7 +42,7 @@ it("says why a page could not be shown, without the word Error in front", async 
 
 describe("a site with an untrusted certificate", () => {
   const TITLE = "Your connection is not private";
-  const WARNING: CertWarning = { url: "https://router.example.lan/", error: "ERR_CERT", issuer: "x", subject: "x" };
+  const WARNING: CertWarning = { id: "w1", url: "https://router.example.lan/", error: "ERR_CERT", issuer: "x", subject: "x" };
   const tab = (id: string, certWarning: CertWarning | null = null): WebTabInfo => ({
     id, url: `https://${id}.example.lan/`, title: id, favicon: null, faviconImage: null, isLoading: false, canGoBack: false, canGoForward: false, isSecure: true, certWarning,
   });
@@ -82,11 +82,20 @@ describe("a site with an untrusted certificate", () => {
     expect(shows()).toBe(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Proceed anyway" }));
-    expect(called("web_session_accept_cert")).toEqual([["web_session_accept_cert", { sessionId: "s1", tabId: "router" }]]);
+    expect(called("web_session_accept_cert")).toEqual([["web_session_accept_cert", { sessionId: "s1", tabId: "router", warningId: "w1" }]]);
     await change(list(tab("router")));
 
     expect(warningUp()).toBe(false);
     await waitFor(() => expect(shows()).toBe(2));
+  });
+
+  it("goes on past the warning on screen, not the one it took the place of", async () => {
+    await openWithWarning();
+    await change(list(tab("router", { ...WARNING, id: "w2", url: "https://status.example.lan/" })));
+
+    fireEvent.click(screen.getByRole("button", { name: "Proceed anyway" }));
+
+    expect(called("web_session_accept_cert")).toEqual([["web_session_accept_cert", { sessionId: "s1", tabId: "router", warningId: "w2" }]]);
   });
 
   it("does not show the page of a tab drawn anew before it knows whether a warning is up", async () => {
@@ -127,6 +136,24 @@ describe("a site with an untrusted certificate", () => {
 
     expect(warningUp()).toBe(true);
     expect(shows()).toBe(1);
+  });
+
+  it("has no old picture of the page over a warning that came up while the user was in another session", async () => {
+    const picture = `data:image/png;base64,${"A".repeat(200)}`;
+    invoke.mockImplementation(async (command) => {
+      if (command === "web_session_capture_page") return picture;
+      return command === "web_session_get_tabs" ? held : null;
+    });
+    const { container, rerender } = await openPage();
+    const pictures = () => [...container.querySelectorAll("img")].filter((img) => img.src === picture);
+    await act(async () => rerender(<WebView sessionId="s1" isActive={false} />));
+    await waitFor(() => expect(pictures()).toHaveLength(1));
+
+    await change(list(tab("router", WARNING)));
+    await act(async () => rerender(<WebView sessionId="s1" isActive />));
+
+    expect(warningUp()).toBe(true);
+    expect(pictures()).toEqual([]);
   });
 
   it("does not show the page when a show was still on its way", async () => {

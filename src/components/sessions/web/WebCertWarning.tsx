@@ -4,24 +4,24 @@ import { SessionPage, SessionPageTitle } from "../SessionStates";
 
 interface WebCertWarningProps {
   sessionId: string;
-  certError: CertWarning;
+  certWarning: CertWarning;
   onProceed: () => void;
 }
 
-export default function WebCertWarning({ sessionId, certError, onProceed }: WebCertWarningProps) {
+export default function WebCertWarning({ sessionId, certWarning, onProceed }: WebCertWarningProps) {
   return (
     <SessionPage sessionId={sessionId} className="absolute inset-0">
       <SessionPageTitle as="h2" tone="warning" icon="alertTriangle">
         Your connection is not private
       </SessionPageTitle>
       <p className="max-w-md text-body text-balance text-ink-secondary wrap-anywhere">
-        The certificate for <span className="allow-select font-mono text-ink">{certError.url}</span> is not trusted.
+        The certificate for <span className="allow-select font-mono text-ink">{certWarning.url}</span> is not trusted.
       </p>
       <Card className="mt-5 w-full max-w-md text-left">
         <FactList>
-          <Fact label="Error" mono>{certError.error}</Fact>
-          <Fact label="Issuer">{certError.issuer}</Fact>
-          <Fact label="Subject">{certError.subject}</Fact>
+          <Fact label="Error" mono>{certWarning.error}</Fact>
+          <Fact label="Issuer">{certWarning.issuer}</Fact>
+          <Fact label="Subject">{certWarning.subject}</Fact>
         </FactList>
       </Card>
       <p className="mt-5 text-body text-ink-secondary">Only go on if you trust this server.</p>

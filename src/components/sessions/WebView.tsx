@@ -666,8 +666,8 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
     };
   }, []);
 
-  const handleAcceptCert = () => {
-    invoke("web_session_accept_cert", { sessionId, tabId: activeTabId }).catch(console.error);
+  const handleAcceptCert = (warningId: string) => {
+    invoke("web_session_accept_cert", { sessionId, tabId: activeTabId, warningId }).catch(console.error);
   };
 
   // Hide native view on unmount
@@ -765,7 +765,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
             }
           />
         )}
-        {certWarning && <WebCertWarning sessionId={sessionId} certError={certWarning} onProceed={handleAcceptCert} />}
+        {certWarning && <WebCertWarning sessionId={sessionId} certWarning={certWarning} onProceed={() => handleAcceptCert(certWarning.id)} />}
       </div>
     </div>
   );

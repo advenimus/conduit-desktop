@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { EventEmitter } from 'node:events';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 class FakeWebContents extends EventEmitter {
   static nextId = 1;
@@ -94,15 +94,27 @@ const FORGED_CERT = 'sha256/forged';
 
 const nextTurn = () => new Promise<void>((done) => setImmediate(done));
 
-/** A certificate error on the page. The event has been dispatched by the time this returns. */
-function raiseCertError(page: FakeWebContents, url: string, fingerprint: string) {
+const CERT_AUTHORITY_INVALID = -202;
+
+/** The load of a page, or of a frame in it, fails. */
+function failLoad(page: FakeWebContents, url: string, code: number, isMainFrame = true): void {
+  page.emit('did-fail-load', {}, code, 'ERR_FAILED', url, isMainFrame);
+}
+
+/**
+ * A certificate error on the page itself, or on a file in it. The event has been dispatched by the
+ * time this returns. As in Electron, a page that is refused then fails to load.
+ */
+function raiseCertError(page: FakeWebContents, url: string, fingerprint: string, isMainFrame = true) {
   const seen = { prevented: false, answer: null as boolean | null };
   // Queued before the event: reads the answer once this turn's ticks and microtasks have run, ahead of the next turn's work.
   const onceTicksRan = new Promise<boolean | null>((read) => setImmediate(() => read(seen.answer)));
   const event = { preventDefault: () => (seen.prevented = true) };
-  page.emit('certificate-error', event, url, 'net::ERR_CERT_AUTHORITY_INVALID', { fingerprint, issuerName: 'x', subjectName: 'x' }, (ok: boolean) => {
+  const answered = (ok: boolean) => {
     seen.answer = ok;
-  });
+    if (!ok && isMainFrame && !page.destroyed) failLoad(page, url, CERT_AUTHORITY_INVALID);
+  };
+  page.emit('certificate-error', event, url, 'net::ERR_CERT_AUTHORITY_INVALID', { fingerprint, issuerName: 'x', subjectName: 'x' }, answered, isMainFrame);
   const inEvent = { ...seen };
   const allowed = async (): Promise<boolean> => {
     await onceTicksRan;
@@ -118,7 +130,11 @@ const activeTab = (sessionId: string) => {
   return tabs.find((tab) => tab.id === activeTabId)!;
 };
 
-const accept = (sessionId: string, tabId = activeTab(sessionId).id) => manager.acceptCert(sessionId, tabId);
+const warningIn = (sessionId: string, tabId: string) => manager.getTabList(sessionId).tabs.find((tab) => tab.id === tabId)?.certWarning;
+
+/** The user goes on past a warning: the one in the tab now, unless the click was on an earlier one. */
+const accept = (sessionId: string, tabId = activeTab(sessionId).id, warningId = warningIn(sessionId, tabId)?.id) =>
+  manager.acceptCert(sessionId, tabId, warningId as string);
 
 /** Each tab list the window was sent, as the warning of every tab in it. */
 const sentWarnings = () =>
@@ -172,16 +188,10 @@ describe('accepting a certificate warning', () => {
   });
 });
 
-/** The page's load fails, as Electron tells the manager. */
-function failLoad(page: FakeWebContents, url: string, code: number, isMainFrame = true): void {
-  page.emit('did-fail-load', {}, code, 'ERR_FAILED', url, isMainFrame);
-}
-
 const lostConnections = () => main.sent.filter(([channel]) => channel === 'web:status');
 
 describe('a load that fails', () => {
   const ROUTER = 'https://router.example.lan/';
-  const CERT_AUTHORITY_INVALID = -202;
   const CONNECTION_REFUSED = -102;
 
   async function openWithWarning() {
@@ -191,9 +201,7 @@ describe('a load that fails', () => {
   }
 
   it('is no lost connection when it is the certificate the user is asked about', async () => {
-    const { page } = await openWithWarning();
-
-    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+    await openWithWarning();
 
     expect(lostConnections()).toEqual([]);
   });
@@ -206,7 +214,32 @@ describe('a load that fails', () => {
     expect(lostConnections()).toEqual([['web:status', { sessionId, status: 'disconnected', error: 'ERR_FAILED' }]]);
   });
 
-  it('is a lost connection when the bad certificate is on another host than the one shown', async () => {
+  it('is no lost connection when it is a frame in the page', async () => {
+    const { page } = await open(ROUTER);
+
+    failLoad(page, 'https://ads.example.net/', CONNECTION_REFUSED, false);
+
+    expect(lostConnections()).toEqual([]);
+  });
+
+  it.each([
+    { what: 'another host', url: 'https://bank.example.com/', fingerprint: FORGED_CERT },
+    { what: 'another port', url: 'https://router.example.lan:8443/', fingerprint: ROUTER_CERT },
+    { what: 'the same host with another certificate', url: ROUTER, fingerprint: FORGED_CERT },
+  ])('asks about the certificate of $what instead of the one shown', async ({ url, fingerprint }) => {
+    const { sessionId, page } = await openWithWarning();
+    const first = sentWarnings().length;
+
+    expect(await certError(page, url, fingerprint)).toBe(false);
+
+    expect(lostConnections()).toEqual([]);
+    expect(sentWarnings().slice(first)).toEqual([[expect.objectContaining({ url })]]);
+    accept(sessionId);
+    expect(await certError(page, url, fingerprint)).toBe(true);
+    expect(await certError(page, ROUTER, ROUTER_CERT)).toBe(false);
+  });
+
+  it('is a lost connection when it is a certificate the user is not asked about', async () => {
     const { page } = await openWithWarning();
 
     failLoad(page, 'https://bank.example.com/', CERT_AUTHORITY_INVALID);
@@ -240,18 +273,14 @@ describe('a load that fails', () => {
 
   it('leaves the warning up when the same site is loaded and refused again', async () => {
     const { page } = await openWithWarning();
-    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
 
     expect(await certError(page, ROUTER, ROUTER_CERT)).toBe(false);
-    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
 
     expect(lostConnections()).toEqual([]);
   });
 
   it('keeps the session open for agents while the user is asked', async () => {
-    const { sessionId, page } = await openWithWarning();
-
-    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+    const { sessionId } = await openWithWarning();
 
     expect(manager.listSessions().find((s) => s.id === sessionId)?.state).toBe('connected');
   });
@@ -260,13 +289,41 @@ describe('a load that fails', () => {
 describe('the certificate warning of a tab', () => {
   const ROUTER = 'https://router.example.lan/';
   const STATUS = 'https://status.example.lan/';
-  const SHOWN = { url: ROUTER, error: 'net::ERR_CERT_AUTHORITY_INVALID', issuer: 'x', subject: 'x' };
+  const SHOWN = { id: expect.any(String), url: ROUTER, error: 'net::ERR_CERT_AUTHORITY_INVALID', issuer: 'x', subject: 'x' };
 
   it('goes to the window with the tab list, without the fingerprint', async () => {
     const { page } = await open(ROUTER);
     await certError(page, ROUTER, ROUTER_CERT);
 
     expect(sentWarnings()).toEqual([[SHOWN]]);
+    expect(JSON.stringify(main.sent)).not.toContain(ROUTER_CERT);
+  });
+
+  it('keeps its id while the same certificate is refused again, and another one has its own', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    await certError(page, ROUTER, ROUTER_CERT);
+    const shown = activeTab(sessionId).certWarning?.id;
+
+    await certError(page, ROUTER, ROUTER_CERT);
+    expect(activeTab(sessionId).certWarning?.id).toBe(shown);
+
+    await certError(page, ROUTER, FORGED_CERT);
+    expect(activeTab(sessionId).certWarning?.id).not.toBe(shown);
+  });
+
+  it('is not accepted by a click on the warning it took the place of', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    await certError(page, ROUTER, ROUTER_CERT);
+    const clicked = activeTab(sessionId).certWarning?.id;
+    await certError(page, STATUS, FORGED_CERT);
+    const loads = vi.spyOn(page, 'loadURL');
+
+    accept(sessionId, activeTab(sessionId).id, clicked);
+
+    expect(loads).not.toHaveBeenCalled();
+    expect(activeTab(sessionId).certWarning).toMatchObject({ url: STATUS });
+    expect(await certError(page, STATUS, FORGED_CERT)).toBe(false);
+    expect(await certError(page, ROUTER, ROUTER_CERT)).toBe(false);
   });
 
   it('is over once the tab has loaded another page', async () => {
@@ -397,6 +454,59 @@ describe('the certificate warning of a tab', () => {
 
       expect(onScreen()).toEqual([page]);
     });
+  });
+});
+
+/** A file in the page (an image, a frame, a request) comes with a bad certificate. */
+const fileCertError = (page: FakeWebContents, url: string, fingerprint: string) => raiseCertError(page, url, fingerprint, false).allowed();
+
+describe('a bad certificate on a file in a page', () => {
+  const ROUTER = 'https://router.example.lan/';
+  const CDN = 'https://cdn.example.net/logo.png';
+
+  it('is refused with no warning, and the page stays on screen', async () => {
+    const { page } = await open(ROUTER);
+
+    expect(await fileCertError(page, CDN, FORGED_CERT)).toBe(false);
+
+    expect(sentWarnings()).toEqual([]);
+    expect(main.children.map((view) => view.webContents)).toEqual([page]);
+  });
+
+  it('leaves a warning already up as it is', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    await certError(page, ROUTER, ROUTER_CERT);
+    const shown = activeTab(sessionId).certWarning;
+
+    expect(await fileCertError(page, CDN, FORGED_CERT)).toBe(false);
+
+    expect(activeTab(sessionId).certWarning).toEqual(shown);
+    expect(sentWarnings()).toHaveLength(1);
+  });
+
+  it('is let through where the user accepted that certificate, or the session ignores certificate errors', async () => {
+    const accepting = await open(ROUTER);
+    await certError(accepting.page, ROUTER, ROUTER_CERT);
+    accept(accepting.sessionId);
+    const ignoring = await open(ROUTER, { ignoreCertErrors: true });
+
+    expect(await fileCertError(accepting.page, `${ROUTER}logo.png`, ROUTER_CERT)).toBe(true);
+    expect(await fileCertError(ignoring.page, CDN, FORGED_CERT)).toBe(true);
+  });
+
+  it('is logged once for each page loaded, however many files are refused', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const { page } = await open(ROUTER);
+
+    await fileCertError(page, CDN, FORGED_CERT);
+    await fileCertError(page, CDN, FORGED_CERT);
+    await fileCertError(page, 'https://ads.example.net/ad?user=7', ROUTER_CERT);
+    expect(warn.mock.calls).toEqual([[expect.stringContaining('https://cdn.example.net')]]);
+
+    page.emit('did-navigate', {}, 'https://status.example.lan/');
+    await fileCertError(page, CDN, FORGED_CERT);
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });
 
