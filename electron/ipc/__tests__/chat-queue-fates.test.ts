@@ -37,17 +37,11 @@ describe('words sent now while the chat closes and the reply still stops', () =>
     return { w, answer: await now };
   }
 
-  it.each(Object.entries(ENDS))('are held on the list when %s', async (_what, end) => {
-    const { w, answer } = await closing(end, 'resolves');
+  it.each(Object.entries(ENDS).flatMap(([what, end]) => [[what, 'resolves', end], [what, 'throws', end]] as const))('are held on the list when %s and the stop %s', async (_what, stops, end) => {
+    const { w, answer } = await closing(end, stops);
     expect(answer).toEqual({ value: { outcome: 'waiting' } });
     expect(listed(w)).toEqual([['Look at web-03', 'waiting']]);
     expect(w.host.queue.list(CHAT).held).toBe(true);
-  });
-
-  it.each(Object.entries(ENDS))('are back with the caller, and not on the list too, when %s and the stop fails', async (_what, end) => {
-    const { w, answer } = await closing(end, 'throws');
-    expect(answer).toEqual({ refused: 'Codex did not answer.' });
-    expect(listed(w)).toEqual([]);
   });
 });
 
@@ -118,6 +112,21 @@ describe('a message stopped before it went', () => {
     expect(await w.list()).toEqual({ held: true, messages: [['Again', 'waiting']] });
   });
 
+  it('is held when it continues a saved chat the agent never got anything in', async () => {
+    const w = world();
+    w.host.start('claude');
+    w.host.close(CHAT, 'archive');
+    w.saved.sees.mockResolvedValue(true);
+    const start = deferred();
+    w.opening.startUp = start.promise;
+    const continued = w.ipc.invoke('chat_continue', { chatId: CHAT, text: 'Go on' });
+    await settle();
+    const stopped = w.ipc.invoke('chat_interrupt', { chatId: CHAT });
+    start.resolve();
+    await Promise.all([continued, stopped]);
+    expect(await w.list()).toEqual({ held: true, messages: [['Go on', 'waiting']] });
+  });
+
   it('does not count as written from this computer', async () => {
     const takeBack = vi.fn();
     const w = world();
@@ -166,5 +175,71 @@ describe('a new chat the window drops', () => {
     await w.says('Skip web-02');
     await w.ipc.invoke('chat_close', { chatId: CHAT });
     expect(listed(w)).toEqual([['Skip web-02', 'waiting']]);
+  });
+});
+
+describe('Send now whose Stop fails after its message left', () => {
+  it('leaves the message with the agent, also when the chat closed meanwhile', async () => {
+    const w = world();
+    const claude = await w.replying();
+    const stopping = deferred();
+    claude.interrupt = async () => {
+      await stopping.promise;
+      throw new Error('Codex did not answer.');
+    };
+    const now = answered(w.ipc.invoke('chat_send_now', { chatId: CHAT, text: 'Look at web-03' }));
+    await settle();
+    const settles = deferred();
+    claude.settles = settles.promise;
+    claude.end();
+    await settle();
+    expect(claude.sent).toEqual(['Check the backups', 'Look at web-03']);
+    w.host.close(CHAT, 'archive');
+    stopping.resolve();
+    await now;
+    settles.resolve();
+    await settle();
+    expect(listed(w)).toEqual([]);
+  });
+});
+
+describe('Send now while Continue still reads a chat that is open', () => {
+  it('waits, held, when the chat then cannot open', async () => {
+    const w = world();
+    (await w.replying()).end();
+    w.saved.sees.mockResolvedValue(true);
+    w.opening.refusal = new Error('Claude could not start.');
+    const starting = deferred();
+    w.opening.wait = starting.promise;
+    const continued = answered(w.ipc.invoke('chat_continue', { chatId: CHAT }));
+    await Promise.resolve();
+    const now = answered(w.ipc.invoke('chat_send_now', { chatId: CHAT, text: 'Look at web-03' }));
+    starting.resolve();
+    expect(await continued).toEqual({ refused: 'Claude could not start.' });
+    expect(await now).toEqual({ value: { outcome: 'waiting' } });
+    expect(w.host.queue.list(CHAT).held).toBe(true);
+    expect(listed(w)).toEqual([['Look at web-03', 'waiting']]);
+  });
+
+  it('goes after the words of Continue, and is not left on its way for good', async () => {
+    const w = world();
+    (await w.replying()).end();
+    w.saved.sees.mockResolvedValue(true);
+    const reading = deferred();
+    const read = w.saved.read.getMockImplementation()!;
+    w.saved.read.mockImplementation(async () => {
+      await reading.promise;
+      return read();
+    });
+    const continued = w.ipc.invoke('chat_continue', { chatId: CHAT, text: 'Go on' });
+    await settle();
+    expect(await w.ipc.invoke('chat_send_now', { chatId: CHAT, text: 'Look at web-03' })).toEqual({ outcome: 'waiting' });
+    reading.resolve();
+    await continued;
+    await settle();
+    expect(listed(w)).toEqual([['Look at web-03', 'waiting']]);
+    w.provider().end();
+    await settle();
+    expect(w.provider().sent).toEqual(['Go on', 'Look at web-03']);
   });
 });

@@ -129,20 +129,19 @@ export class ChatOutbox {
 
   /** Stops the reply that runs and sends the batch by itself next. Settles once the reply was asked to stop. */
   async goNow(chatId: string, batch: Batch): Promise<Submitted> {
-    this.next.get(chatId)?.back();
-    this.next.set(chatId, batch);
+    this.setNext(chatId, batch);
     try {
       await this.stop(chatId);
     } catch (err) {
-      this.takeNext(chatId, batch);
-      // Unless its reply ended all the same, and the message is on its way.
-      if (this.going.get(chatId)?.batch !== batch) batch.fail(err);
+      // Its reply may have ended all the same, with the message on its way, or the chat closed and holds it.
+      if (this.takeNext(chatId, batch)) batch.fail(err);
     }
     return batch.answer();
   }
 
-  /** Sets what goes next in a chat that only opens now, so Stop can take it back. */
+  /** Sets what goes next, where Stop can take it back; what was to go next waits again. */
   setNext(chatId: string, batch: Batch): void {
+    this.next.get(chatId)?.back();
     this.next.set(chatId, batch);
   }
 

@@ -151,7 +151,7 @@ export class ChatHost {
   private readonly providers = new Map<string, ChatProvider>();
   /** What each open chat shows, folded from what it published, so a rewind is checked against it. */
   private readonly transcripts = new Map<string, ChatTranscript>();
-  /** Chats closed before the agent got anything in them. */
+  /** Chats started here that showed no message of the user yet, closed since or not. */
   private readonly neverBegan = new Set<string>();
   private readonly emitters = new Map<string, (event: ChatEvent) => void>();
   /** Archiving publishes its own end. Suspending leaves the chat open. Neither needs a late provider exit. */
@@ -249,9 +249,9 @@ export class ChatHost {
       await this.reopenChat(chatId, provider, point, saved, batch, null, opening);
     } catch (err) {
       if (this.resuming.get(chatId) === opening) this.resuming.delete(chatId);
-      this.queue.hold(chatId);
+      if (batch) this.outbox.takeNext(chatId, batch);
+      this.outbox.hold(chatId);
       if (batch === null) throw err;
-      this.outbox.takeNext(chatId, batch);
       batch.fail(err);
     }
     return batch?.answer() ?? { outcome: 'waiting' };
@@ -437,6 +437,7 @@ export class ChatHost {
     this.ahead.start(chatId, options.context ?? null);
     this.providers.set(chatId, provider);
     const publish = this.emitter(chatId, newTranscript(provider), NO_LINES);
+    this.neverBegan.add(chatId);
     // The starting mode is recorded with the chat's first event, so a chat that never says anything is never
     // saved, nor is one closed before it did (its first message could not start it).
     const waiting: ChatEvent[] = [];
@@ -509,11 +510,9 @@ export class ChatHost {
     return this.providerEmits.get(chatId) ?? this.emitters.get(chatId);
   }
 
-  /** The user's words reached the agent in this chat at least once, shown or hidden by a rewind since. */
+  /** Whether there is a chat to keep the user's messages in: a new one showed a message of theirs, or it is a saved one. */
   begun(chatId: string): boolean {
-    const transcript = this.transcripts.get(chatId);
-    // One not open here, or quiet, had a reply, unless it closed before it began.
-    return transcript ? transcript.messages.some((m) => m.role === 'user' || m.role === 'part') : !this.neverBegan.has(chatId);
+    return !this.neverBegan.has(chatId);
   }
 
   /** The chat's emit: what it shows is folded into its transcript, then published, unless held for a marker. */
@@ -547,7 +546,10 @@ export class ChatHost {
       if (current) this.transcripts.set(chatId, applyChatEvent(current, withoutPictures(saveAs ?? shown)));
       const kept = this.lines.get(chatId);
       if (kept) this.lines.set(chatId, applyLineEvent(kept, shown));
-      if (event.type === 'user_message') this.stillBusy(chatId);
+      if (event.type === 'user_message') {
+        this.neverBegan.delete(chatId);
+        this.stillBusy(chatId);
+      }
       if (event.type === 'turn_ended') {
         this.idleFrom(chatId);
         this.outbox.replyEnded(chatId, event.outcome);
@@ -827,7 +829,6 @@ export class ChatHost {
     this.chats.delete(chatId);
     this.ahead.forget(chatId);
     this.providers.delete(chatId);
-    if (this.transcripts.has(chatId) && !this.begun(chatId)) this.neverBegan.add(chatId);
     this.transcripts.delete(chatId);
     this.lines.delete(chatId);
     const emit = this.emitters.get(chatId);
