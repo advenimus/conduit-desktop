@@ -80,6 +80,13 @@ async function shown() {
 }
 
 describe("the chat list", () => {
+  it("draws its rows as rows on the canvas, where the pointer's fill stays apart from the chosen row's", async () => {
+    await shown();
+    expect(row("Check the nightly backups").closest(".on-canvas")).not.toBeNull();
+    expect(document.querySelector("[data-cv-scheduled-toggle]")!.closest(".on-canvas")).not.toBeNull();
+    expect(document.querySelector("[data-cv-chat-archived-toggle]")!.closest(".on-canvas")).not.toBeNull();
+  });
+
   it("groups the account's chats: Pinned, Today, Yesterday, Earlier, with archived chats put away", async () => {
     await shown();
     expect(groups()).toEqual([

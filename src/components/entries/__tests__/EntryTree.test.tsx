@@ -246,6 +246,14 @@ describe("EntryTree quiet facts", () => {
     expect([meta("web-01"), meta("db-01")]).toEqual(["grafana.acme.example", "grafana.acme.example"]);
   });
 
+  it("draws the chips of the tree flat, as hundreds of them scroll by", async () => {
+    setup({ addresses: true });
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    const plate = rowOf("db-01").querySelector("[data-leading] [class*='border-plate-line']")!;
+    expect(plate.className).not.toContain("shadow");
+  });
+
   it("puts a dot on the chip of an entry with an open session", async () => {
     setup({ addresses: true });
     useVaultStore.setState({ activeVaultId: "v1" } as never);

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { isWhole, offsetClearOfFades, peekingAtStart, revealOffset, roomAfter, shareRoom, type RowScroll, type TabSpan } from "./tabReveal";
+import { isWhole, offsetClearOfFades, peekingAtStart, revealOffset, roomAfter, shareRoom, wordsFit, type RowScroll, type TabSpan } from "./tabReveal";
 import { endSlide, platePlace, slidePlate } from "./tabSlide";
 
 interface TabRow {
@@ -34,6 +34,36 @@ function measure(room: HTMLElement, row: HTMLElement): Measured {
 }
 
 const ROOM = "--cv-tab-room";
+/** On the row: every failed tab shows its word (tabs.css). */
+const WORDS = "data-cv-failed-words";
+
+const widthOf = (el: Element) => el.getBoundingClientRect().width;
+
+/** What a tab's name lacks to show as whole as it ever does, in px. Exact: the words lie in a box of their own. */
+function nameCut(tab: HTMLElement): number {
+  const name = tab.querySelector<HTMLElement>(".cv-tab-label");
+  const text = name?.firstElementChild;
+  if (!name || !text) return 0;
+  const most = parseFloat(getComputedStyle(name).maxWidth) || Infinity;
+  return Math.max(0, Math.min(widthOf(text), most) - widthOf(name));
+}
+
+/** The row as measured, after its failed tabs show their word or none does. It measures a second time only when that changes. */
+function measureWithWords(room: HTMLElement, row: HTMLElement): Measured {
+  const now = measure(room, row);
+  // A hidden row has no sizes. It is decided when it shows again.
+  if (now.scroll.viewport <= 0) return now;
+  const words = now.tabs.flatMap((tab) => {
+    const word = tab.querySelector(".cv-tab-failed > span");
+    return word ? [widthOf(word) + px(getComputedStyle(tab).columnGap)] : [];
+  });
+  const cut = words.length > 0 ? now.tabs.reduce((sum, tab) => sum + nameCut(tab), 0) : 0;
+  const shown = row.hasAttribute(WORDS);
+  const fit = wordsFit(now.spans, now.scroll, { cut, words, shown });
+  if (fit === shown) return now;
+  row.toggleAttribute(WORDS, fit);
+  return measure(room, row);
+}
 
 /** What a tab's name lacks to show whole, in px. The browser rounds both widths, and a hair too little cuts three letters. */
 function missing(tab: HTMLElement): number {
@@ -56,13 +86,14 @@ function giveRoom({ tabs, spans, scroll }: Measured, offset: number): void {
  * no tab cut at its start. What that leaves empty after the last tab goes to the names that are cut. It settles again when its room or a tab changes size and when a tab comes or goes, but a new
  * title never pulls back an active tab the person scrolled away. A tab the start edge leaves mostly hidden is marked
  * (data-cv-tab-peek): a cue that opens it, with no close button to hit. Going from one tab to another also slides the plate there; a
- * tab coming or going does not.
+ * tab coming or going does not. Failed tabs show their word only while the whole row has room for every one of them.
  */
-export function useTabRow(activeId: string | null, tabCount: number): TabRow {
+export function useTabRow(activeId: string | null, tabCount: number, failedCount: number): TabRow {
   const roomRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const lastOpen = useRef<{ id: string; tabCount: number } | null>(null);
+  const settleAgain = useRef<(() => void) | null>(null);
 
   // Before the frame is painted, so neither the row nor the plate shows for a moment where it does not stay.
   useLayoutEffect(() => {
@@ -95,14 +126,16 @@ export function useTabRow(activeId: string | null, tabCount: number): TabRow {
       // Read first: without the room their names were given the tabs are narrower, which can pull the row back.
       const current = row.scrollLeft;
       tabsIn(row).forEach((t) => t.style.removeProperty(ROOM));
-      const least = measure(room, row);
+      const least = measureWithWords(room, row);
       // A hidden row has no sizes. It settles when it shows again.
       if (least.scroll.viewport <= 0) return;
       const offset = revealOffset(least.spans, activeIn(least.tabs), { ...least.scroll, current });
       giveRoom(least, offset);
       settle(offset, measure(room, row));
     };
-    const stay = () => settle(row.scrollLeft, measure(room, row));
+    const stay = () => settle(row.scrollLeft, measureWithWords(room, row));
+    const again = () => (activeInView ? reveal() : stay());
+    settleAgain.current = again;
 
     reveal();
     if (left) endSlide(left);
@@ -110,8 +143,8 @@ export function useTabRow(activeId: string | null, tabCount: number): TabRow {
     if (opened) slidePlate(opened, from);
 
     const resized = new ResizeObserver((entries) => {
-      if (activeInView || entries.some((e) => e.target === room)) reveal();
-      else stay();
+      if (entries.some((e) => e.target === room)) reveal();
+      else again();
     });
     const watch = () => [room, ...tabsIn(row)].forEach((el) => resized.observe(el));
     watch();
@@ -138,6 +171,7 @@ export function useTabRow(activeId: string | null, tabCount: number): TabRow {
     row.addEventListener("click", onClick);
     row.addEventListener("focusin", onFocus);
     return () => {
+      settleAgain.current = null;
       resized.disconnect();
       swapped.disconnect();
       row.removeEventListener("scroll", onScroll);
@@ -145,6 +179,9 @@ export function useTabRow(activeId: string | null, tabCount: number): TabRow {
       row.removeEventListener("focusin", onFocus);
     };
   }, [activeId, tabCount]);
+
+  // A tab that fails changes no size while its word takes no room, so nothing else would look.
+  useLayoutEffect(() => settleAgain.current?.(), [failedCount]);
 
   return { roomRef, trackRef, rowRef };
 }

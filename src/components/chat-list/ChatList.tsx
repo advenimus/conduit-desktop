@@ -231,7 +231,7 @@ export default function ChatList() {
             <ListViewTabs view={view} onChange={setView} count={questions.length} />
           </div>
           {view === "needs_you" && <NeedsYouView questions={questions} />}
-          <div hidden={view !== "all"} className={view === "all" ? "flex min-h-0 flex-1 flex-col" : undefined}>
+          <div hidden={view !== "all"} className={view === "all" ? "on-canvas flex min-h-0 flex-1 flex-col" : undefined}>
             <ScrollArea inset="rows">
               <OpenSessionsGroup sessions={otherSessions} />
               {shownGroups.map((group) => (
@@ -253,7 +253,7 @@ export default function ChatList() {
         )}
       </div>
       {/* On the right the list's edge, which leaves room for its scroll bar. */}
-      <div className="shrink-0 border-t border-hairline py-1 pr-2 pl-1">
+      <div className="on-canvas shrink-0 border-t border-hairline py-1 pr-2 pl-1">
         <FootToggle
           ref={scheduledView.row}
           icon="calendar"

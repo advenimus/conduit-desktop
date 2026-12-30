@@ -5,10 +5,12 @@ import { copyInMain, type EntrySecretField } from "../../lib/entryLogin";
 import { toast } from "../common/Toast";
 import { CountdownRing, EmptyState, Fact, FactList, IconButton } from "@conduit/design-system";
 import EntryTypeChip from "../entries/EntryTypeChip";
-import { loginChip, tipIfLong } from "./pickerCredential";
+import { loginChip, tipIfLong, type LoginAppearance } from "./pickerCredential";
 
 interface PickerCredentialDetailProps {
   credential: CredentialDto;
+  /** The same login as the list gave it, which has the drawing and color a person set on it. */
+  listed?: LoginAppearance;
   /** The vault the picker listed this login from. */
   vaultId: string | null;
   onBack: () => void;
@@ -30,7 +32,7 @@ function formatTotpCode(code: string): string {
   return code.slice(0, mid) + " " + code.slice(mid);
 }
 
-export default function PickerCredentialDetail({ credential, vaultId, onBack }: PickerCredentialDetailProps) {
+export default function PickerCredentialDetail({ credential, listed, vaultId, onBack }: PickerCredentialDetailProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const totp = useEntryTotp(credential.has_totp ? credential.id : null, vaultId);
 
@@ -65,7 +67,7 @@ export default function PickerCredentialDetail({ credential, vaultId, onBack }: 
     <div className="flex h-full flex-col">
       <div className="flex shrink-0 items-center gap-2 px-3 py-2.5">
         <IconButton icon="chevronLeft" label="Back" onClick={onBack} className="-ml-2.5" />
-        <EntryTypeChip entry={loginChip(credential)} />
+        <EntryTypeChip entry={loginChip({ credential_type: credential.credential_type, icon: listed?.icon, color: listed?.color })} />
         <span className="min-w-0 truncate text-body font-semibold text-ink" title={tipIfLong(credential.name)}>{credential.name}</span>
       </div>
 

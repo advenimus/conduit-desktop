@@ -1,6 +1,5 @@
 import { CheckIcon, CloseIcon, FloppyIcon, PlayerSkipForwardIcon } from "@conduit/design-system/icons";
-import { Button, IconButton, InlineCode } from "@conduit/design-system";
-import SessionBar from "../SessionBar";
+import { Button, IconButton, InlineCode, SessionBar } from "@conduit/design-system";
 
 export type PickerStep = "username" | "password" | "submit" | "review";
 

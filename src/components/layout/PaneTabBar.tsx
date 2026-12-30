@@ -36,7 +36,7 @@ import { IconButton, TextInput, useOverflowFade } from "@conduit/design-system";
 import type { EntryMeta } from "../../types/entry";
 import { copyEntryPassword } from "../../lib/entryLogin";
 import type { PaneEdges } from "./LayoutRenderer";
-import SessionStatusDot from "../sessions/SessionStatusDot";
+import SessionStatusDot, { hasFailed } from "../sessions/SessionStatusDot";
 import { chatToMoveBackTo, moveSessionBackToChat } from "../../lib/showSession";
 import { endSlide } from "./tabSlide";
 import { useTabRow } from "./useTabRow";
@@ -134,6 +134,10 @@ async function openLocalShell(choice: string): Promise<void> {
   }
 }
 
+/** Home, folder views, entry info and the chat are pages, not connections. */
+const isConnection = (session: Session) => session.type !== "dashboard" && session.type !== "chat";
+const isFailed = (session: Session) => isConnection(session) && hasFailed(session);
+
 export default function PaneTabBar({ paneId, isFocused, rightSlot, edges = NO_EDGES }: PaneTabBarProps) {
   const paneSessionIds = useLayoutStore((s) => {
     const pane = findLeaf(s.root, paneId);
@@ -160,7 +164,7 @@ export default function PaneTabBar({ paneId, isFocused, rightSlot, edges = NO_ED
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
-  const { roomRef, trackRef, rowRef } = useTabRow(paneActiveSessionId, paneSessionIds.length);
+  const { roomRef, trackRef, rowRef } = useTabRow(paneActiveSessionId, paneSessionIds.length, paneSessions.filter(isFailed).length);
   const tabsMask = useOverflowFade(rowRef);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -449,13 +453,13 @@ export default function PaneTabBar({ paneId, isFocused, rightSlot, edges = NO_ED
                       onClick={(e) => e.stopPropagation()}
                     />
                   ) : (
-                    <span className="cv-tab-label" onPointerEnter={titleWhenCut}>{session.title}</span>
+                    <span className="cv-tab-label" onPointerEnter={titleWhenCut}><span>{session.title}</span></span>
                   )}
 
                   <AgentMark sessionId={session.id} />
 
-                  {/* Home, folder views, entry info and the chat are pages, not connections. */}
-                  {session.type !== "dashboard" && !isChat && <SessionStatusDot session={session} />}
+                  {isConnection(session) && <SessionStatusDot session={session} />}
+                  {isFailed(session) && <span className="cv-tab-failed"><span>Failed</span></span>}
 
                   {!isPinned && (
                     <IconButton

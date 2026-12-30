@@ -144,7 +144,7 @@ export default area({
     await s.part('addresses hidden', async () => {
       await pressAddressSetting(d);
       await readQuiet(s, 'vaults-addresses-hidden', HIDDEN);
-      await s.shot('vaults-addresses-hidden', { region: 'vaults', added: true });
+      await s.shot('vaults-addresses-hidden', { region: 'vaults' });
       await pressAddressSetting(d);
       await readQuiet(s, 'addresses shown again', { ...QUIET, count: HIDDEN.count });
     });
@@ -153,14 +153,14 @@ export default area({
       await d.page.locator(`${PANE} [data-node-id="${ids.web}"]`).focus();
       await d.page.keyboard.press('F2');
       await seeElement(d, field);
-      await s.shot('vaults-renaming', { region: 'vaults', added: true });
+      await s.shot('vaults-renaming', { region: 'vaults' });
       await d.page.keyboard.press('Escape');
       await until(d, (css) => !document.querySelector(css), field, 'the rename is called off');
     });
     await s.part('drag', async () => {
       await dragOver(d, ids.web, folders.Staging);
       await outlined(d, folders.Staging, true);
-      await s.shot('vaults-drag-over', { region: 'vaults', added: true });
+      await s.shot('vaults-drag-over', { region: 'vaults' });
       await leave(d, folders.Staging);
       await outlined(d, folders.Staging, false);
       await selectEntry(d, null);

@@ -55,7 +55,7 @@ in all); each suite alone adds about 8 s of setup.
 | `auto-unlock-shots` (opt-in) | 2 | about 45 s | none | Screenshots of every automatic unlock control in light and dark, saved to `.verify/auto-unlock-shots/` |
 | `vnc` (opt-in) | 6 | about 2 min, plus building a small image the first time | none | VNC sessions held by the main process against a real Linux VNC server: TigerVNC with its default login types in an Alpine container on OrbStack (never Docker Desktop), bound to 127.0.0.1 with a test-only password, with `xev` logging every key and button the desktop receives; the container and image are removed when the scenario ends. A wrong password is refused in plain words when the session opens, the main process logs in with the server's screen size and gives screenshots, the window has no channel that hands it the login, the server going away ends the session, the user's tab draws the remote screen from frames the main process sends and the user's typed keys and click reach the desktop while every message to the window and every answer to its calls is watched for the password (none holds it; the watch is shown to catch one that does), with every window destroyed an agent types, presses a key, clicks and takes a screenshot that the desktop receives; with the window closed to the tray, a trusted vault and its VNC session stay open and an agent types, clicks and takes a screenshot there; while its tab is hidden behind another the window is sent no pictures, an agent's screenshots follow every change and a session card in view follows the screen, and shown again the tab has the change made meanwhile; with the window in the tray it is sent no pictures either, and opened again its front tab has the change made meanwhile |
 | `real-providers` (opt-in) | 11 | a few minutes, depending on the provider | none | A few chats on the owner's real Claude Code and Codex instead of the stand-ins, for each provider: a reply streams in parts; a tool call (`entry_list`) asks in the chat and Once lets it run, and the reply uses its result; a chat is saved encrypted, is back after a quit and restart, and Continue carries it on with the conversation remembered. Claude only: the app killed while a question waits, then Continue asks again and the agent's call runs once (`claude-crash-continue`); the version rule for the Claude Code that runs (`claude-version`); a question that waits while the Claude process is stopped and resumed (`claude-suspended-question`). For each provider, memory (`claude-memory`, `codex-memory`): "Remember that" saves a memory, a one-time task saves nothing, a new chat loads the memory and uses it, and "Forget that" removes it. Uses the owner's own sign-in and a little of their plan (see Real providers below) |
-| `restyle` (opt-in) | 19 | about 2 min | none | Every screen in light and dark: pictures, lists of controls and layout rules against a recorded reference (see below) |
+| `restyle` (opt-in) | 20 | about 3 min | none | Every screen in light and dark: pictures, lists of controls and layout rules against a recorded reference (see below) |
 
 A suite with `optIn: true` runs only when it is named; `all` (the default) leaves it out. `--help` lists
 the opt-in suites.
@@ -96,7 +96,8 @@ Artifacts land in `.verify/<runId>/` (gitignored): `results.json`, `logs/` (`run
 `<device>.renderer.log`, `<device>.mcp.log`, `build.log`, `vite.log`, `cleanup.log`)
 and `shots/` (numbered PNGs; `FAIL-*` shots plus log tails are captured for every open device on failure).
 Tokens and keys are redacted in every log. Before a run starts, `.verify/` is pruned to the 20 newest run
-directories, so 21 exist after it.
+directories, so 21 exist after it. A run that is still going is never pruned, and keeps its restyle
+pictures when a newer run drops old ones (`running.pid` in its folder names its process).
 
 ## Isolation
 
@@ -114,6 +115,14 @@ system idle time at 0 from launch (`lib/fixed-idle.mjs`), so the idle auto-lock 
 flag never read how long the real Mac has been left alone. The launcher has no
 `dev-app-update.yml` and no `freerdp-helper/`, so the updater and the FreeRDP auto-build fail fast and
 harmlessly (RDP cannot be tested this way). Test windows do appear on screen.
+
+On macOS each device also has a clipboard of its own, so a suite that presses Copy leaves yours as it was.
+`lib/private-clipboard.mjs` builds `lib/private-pasteboard.m` with `clang` (from Xcode or its command line
+tools) once a run and loads it into the app with `DYLD_INSERT_LIBRARIES`: asking for the general pasteboard
+answers with one named `cv-<id>-<device>`, for page copies, main process copies, Cmd+C and reads alike. A
+scenario reads what a device copied with `mainEval(d, ({ clipboard }) => clipboard.readText())`, as before.
+What the app starts does not load the library, and the pasteboard is released when the run ends. On Linux a
+device still uses the system's clipboard.
 
 Nothing touches the user's dev profile (`~/Library/Application Support/conduit/conduit-dev`,
 `Conduit Dev`), their running dev app, `~/.claude.json`, or production Appwrite.
@@ -813,7 +822,7 @@ so the unscoped lookups would find it first.
 
 `suites/restyle.mjs` proves what a change of look did: every screen of the app, in light and dark, as a
 picture and as a list of its controls, against a reference recorded before the change. Run it by name,
-whole (about 2 minutes) or one area (10 to 30 seconds):
+whole (about 2 and a half minutes) or one area (10 to 45 seconds):
 
 ```bash
 node scripts/verify/run.mjs restyle                          # every area
@@ -832,6 +841,7 @@ node scripts/verify/run.mjs restyle --only settings --record # save this run as 
 | `entries` | Entry pages by type, password history, the folder page |
 | `sessions` | SSH, who drives it, connecting, an error, remote desktop states, host keys, a web page and a dialog over it, a command |
 | `chats` | A new chat, one that asks, one that is done with a session beside it, menus, rewind, narrow |
+| `chat-states` | Every kind of message and question in a chat, and its edges |
 | `scheduled` | The Chats pane with a history, scheduled chats, their runs and dialogs |
 | `activity`, `knowledge` | Agent activity; knowledge articles of an asset, a folder and the vault, one article, history, editing |
 | `settings` | Every page of Settings |
@@ -842,17 +852,18 @@ node scripts/verify/run.mjs restyle --only settings --record # save this run as 
 | `looks` | Every color scheme and icon pack, and that the pack is kept after a restart |
 | `sidebar-signed-in` | Trial, account, a team with a shared vault, vault settings, offline. The only area that needs the local Appwrite |
 
-**Chat states.** `lib/restyle/areas/chat-states.mjs` shows what the `chats` area cannot: every kind of
+**Chat states.** The `chat-states` area shows what the `chats` area cannot: every kind of
 message in one long chat, every question as a card in the chat and as the dialog an outside agent gets, the
 edges (working, paused, ended, signed out, saved chats that cannot be read, a failed send, Full auto, no
 Claude Code, a terminal chat, a long title, open menus), and a busy chat 400 px wide beside a session and in
 an 860 by 700 window. The chats are made up and put into the app's own stores, and the questions arrive on
-the app's approval events, so no provider runs. The suite does not list the area, as it has no reference.
-Run it on its own (about a minute), with every stop marked as added:
+the app's approval events, so no provider runs. It is the longest area (about 45 seconds, over 100 pictures)
+and adds about 20 seconds to a whole run. With `--match`, the two terminal chat pictures now and then differ
+in how heavy the terminal draws its letters; run the area again before looking for a change.
 
 ```bash
-node scripts/verify/lib/restyle/run-area.mjs chat-states
-CV_CHAT_EXTRA=/path/to/more.json node scripts/verify/lib/restyle/run-area.mjs chat-states
+node scripts/verify/run.mjs restyle --only chat-states
+CV_CHAT_EXTRA=/path/to/more.json node scripts/verify/run.mjs restyle --only chat-states
 ```
 
 `CV_CHAT_EXTRA` adds stops without changing the area: a JSON list of chats,

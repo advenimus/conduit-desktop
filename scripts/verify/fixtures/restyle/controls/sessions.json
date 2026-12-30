@@ -5,6 +5,10 @@
       {"tag":"button","text":"Re-run"},
       {"tag":"textarea","aria":"Terminal input"}
     ] },
+    "command-stopped": { "kind": "controls", "items": [
+      {"tag":"button","text":"Re-run"},
+      {"tag":"textarea","aria":"Terminal input"}
+    ] },
     "connecting": { "kind": "controls", "items": [
       {"tag":"aside","text":"Chats New chat All chats Needs you External agents 1 web-01 claude-code (self-declared) No chats yet Scheduled Sign in to start a free Pro trial","aria":"Chats"},
       {"tag":"button","title":"Hide chats","aria":"Hide chats"},
@@ -131,6 +135,7 @@
     ] },
     "rdp-connecting": { "kind": "controls", "items": [] },
     "rdp-error": { "kind": "controls", "items": [
+      {"tag":"button","text":"Reconnect"},
       {"tag":"button","text":"Close"}
     ] },
     "ssh": { "kind": "controls", "items": [
@@ -234,6 +239,7 @@
       {"tag":"button","title":"Forward","aria":"Forward"},
       {"tag":"button","title":"Refresh","aria":"Refresh"},
       {"tag":"button","title":"Home","aria":"Home"},
+      {"tag":"input","title":"http://127.0.0.1:<port>/","aria":"Address","type":"text"},
       {"tag":"button","title":"New tab","aria":"New tab"},
       {"tag":"button","title":"Autofill","aria":"Autofill"},
       {"tag":"aside","text":"Vaults Open Acme Infrastructure Databases Office Production Staging Domain Admin Postgres admin Runbook Say hello 20 entries","aria":"Vaults"},
@@ -283,7 +289,7 @@
       {"tag":"label","text":"Username"},
       {"tag":"input","type":"text","placeholder":"username"},
       {"tag":"label","text":"Password"},
-      {"tag":"input","type":"password","placeholder":"password"},
+      {"tag":"input","aria":"Password","type":"password","placeholder":"password"},
       {"tag":"button","title":"Password generator","aria":"Password generator"},
       {"tag":"button","title":"Show password","aria":"Show password"},
       {"tag":"button","text":"Cancel"},

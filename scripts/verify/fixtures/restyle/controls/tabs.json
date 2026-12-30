@@ -53,6 +53,7 @@
       {"tag":"div","role":"treeitem","text":"lb-01"},
       {"tag":"span","text":"lb-01","title":"lb-01"},
       {"tag":"div","role":"treeitem","text":"web-01"},
+      {"tag":"span","role":"img","title":"Connected","aria":"Connected"},
       {"tag":"span","text":"web-01","title":"web-01"},
       {"tag":"div","role":"treeitem","text":"web-02"},
       {"tag":"span","text":"web-02","title":"web-02"},

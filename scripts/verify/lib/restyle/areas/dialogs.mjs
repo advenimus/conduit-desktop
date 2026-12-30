@@ -81,7 +81,7 @@ export default area({
       await see(d, 'Export vault', { scope: DIALOG });
       await d.page.getByRole('radio', { name: 'Chosen folders' }).check();
       await see(d, 'Production', { scope: DIALOG });
-      await s.shot('export-folders', { added: true });
+      await s.shot('export-folders');
       await closeDialog(d);
     });
     await take('about', event('conduit:about'), 'About Conduit', { close: ['Close'] });

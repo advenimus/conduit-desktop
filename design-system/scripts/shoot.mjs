@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createServer } from "vite";
-import { visitPages } from "./lib/browser.mjs";
+import { takePicture, visitPages } from "./lib/browser.mjs";
 import { DESIGN, listFiles, readText } from "./lib/files.mjs";
 import { readOptions } from "./lib/options.mjs";
 
@@ -53,7 +53,7 @@ async function shoot(base, page, { part, mode }, note) {
     note(`no example is called "${opts.example}"`);
     return;
   }
-  await (opts.example ? example : page).screenshot({ path: file, animations: "disabled", ...(!opts.example && { fullPage: true }) });
+  await takePicture(page, file, opts.example ? example : null);
   console.log(file);
 }
 

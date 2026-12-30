@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { stillRunning } from '../run-context.mjs';
 
 const MANIFEST = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'fixtures', 'restyle', 'pictures.json');
 export const DEFAULT_REFERENCE_DIR = path.join(os.homedir(), '.conduit-verify', 'design-before');
@@ -82,10 +83,12 @@ export async function comparePictures(dir, area, taken, { match = false, added =
   return problems;
 }
 
-/** A whole run is about 110 MB of pictures. The newest runs keep theirs; older ones keep only their logs and results. */
+/** A whole run is about 110 MB of pictures. The newest runs and the ones still going keep theirs; older ones keep only their logs and results. */
 const RUNS_WITH_PICTURES = 6;
 
 export function dropOldPictures(verifyDir) {
   const runs = fs.readdirSync(verifyDir).filter((n) => fs.existsSync(path.join(verifyDir, n, 'restyle'))).sort();
-  for (const name of runs.slice(0, Math.max(0, runs.length - RUNS_WITH_PICTURES))) fs.rmSync(path.join(verifyDir, name, 'restyle'), { recursive: true, force: true });
+  for (const name of runs.slice(0, Math.max(0, runs.length - RUNS_WITH_PICTURES))) {
+    if (!stillRunning(path.join(verifyDir, name))) fs.rmSync(path.join(verifyDir, name, 'restyle'), { recursive: true, force: true });
+  }
 }

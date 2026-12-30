@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, type CSSProperties } from "react";
 import { invoke } from "../../lib/electron";
 import { KeyIcon } from "@conduit/design-system/icons";
-import type { CredentialMeta, CredentialDto } from "../../types/credential";
+import type { CredentialDto } from "../../types/credential";
 import WindowToasts from "../common/WindowToasts";
 import { IconButton, Spinner } from "@conduit/design-system";
 import PickerUnlock from "./PickerUnlock";
@@ -10,7 +10,7 @@ import PickerCredentialDetail from "./PickerCredentialDetail";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import { useVaultStore } from "../../stores/vaultStore";
 import { namedOpenVaults } from "../vault-panel/named-vaults";
-import type { PickerCredential } from "./pickerCredential";
+import type { ListedLogin, PickerCredential } from "./pickerCredential";
 
 type View = "loading" | "unlock" | "list" | "detail";
 
@@ -25,7 +25,7 @@ async function loginsOfOpenVaults(): Promise<PickerCredential[] | null> {
   const lists = await Promise.all(
     vaults.map(async (v) => {
       try {
-        const list = await vaultInvoke<CredentialMeta[]>("credential_list", {}, v.id);
+        const list = await vaultInvoke<ListedLogin[]>("credential_list", {}, v.id);
         return list.map((c): PickerCredential => ({ ...c, vaultId: v.id, vaultName: v.name }));
       } catch {
         return [];
@@ -156,6 +156,7 @@ export default function CredentialPickerApp() {
         {view === "detail" && selectedCredential && (
           <PickerCredentialDetail
             credential={selectedCredential}
+            listed={credentials.find((c) => c.id === selectedCredential.id && c.vaultId === shownVault.current)}
             vaultId={shownVault.current}
             onBack={handleBack}
           />

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import DashboardOverview from "../DashboardOverview";
 import { resetHomeSettings } from "../home/useHomeSettings";
+import { resetArrivals } from "../home/arrive";
 import { bumpHistoryVersion, resetHomeFeeds } from "../home/homeFeeds";
 import { HOME_SECTION_IDS } from "../../../types/dashboard";
 import { dashboardApi } from "../../../lib/dashboardApi";
@@ -102,6 +103,7 @@ const LAB: SeededVault = { id: "L2", name: "Lab", entries: [entry({ id: "lab1", 
 beforeEach(() => {
   resetHomeSettings();
   resetHomeFeeds();
+  resetArrivals();
   useOpenSessionsStore.setState({ sessions: [] });
   api.passwordAges.mockClear();
   vi.mocked(showNewChat).mockReset();
@@ -252,6 +254,69 @@ describe("DashboardOverview (Home)", () => {
       expect(before.length).toBeGreaterThan(2);
       await act(async () => bumpHistoryVersion());
       expect([...document.querySelectorAll(".animate-arrive")]).toEqual(before);
+    });
+
+    const arriving = () => document.querySelectorAll("[data-cv-home] .animate-arrive").length;
+
+    /** Home shown, then the person goes to another tab and comes back. */
+    async function leaveAndReturn(view: Awaited<ReturnType<typeof setup>>) {
+      view.rerender(<DashboardOverview active={false} />);
+      await act(async () => undefined);
+      view.rerender(<DashboardOverview active />);
+      await act(async () => undefined);
+    }
+
+    it("plays once: not again on the return from another tab", async () => {
+      const view = await setup();
+      expect(arriving()).toBeGreaterThan(2);
+      await leaveAndReturn(view);
+      expect(cardTitles()).toContain("Favorites");
+      expect(arriving()).toBe(0);
+    });
+
+    it("does not play again when the page is made anew", async () => {
+      const view = await setup();
+      view.unmount();
+      await setup();
+      expect(cardTitles()).toContain("Favorites");
+      expect(arriving()).toBe(0);
+    });
+
+    it("plays the first time Home is shown, when the app started behind another tab", async () => {
+      const view = await setup({ active: false });
+      view.rerender(<DashboardOverview active />);
+      await act(async () => undefined);
+      expect(arriving()).toBeGreaterThan(2);
+    });
+
+    it("plays next time when the person left before anything had come in", async () => {
+      let answer: (v: { items: []; logFound: boolean }) => void = () => {};
+      api.aiActivity.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const view = await setup();
+      view.rerender(<DashboardOverview active={false} />);
+      await act(async () => answer({ items: [], logFound: false }));
+      view.rerender(<DashboardOverview active />);
+      await act(async () => undefined);
+      expect(arriving()).toBeGreaterThan(2);
+    });
+
+    it("plays again once a vault that was locked is opened again", async () => {
+      const view = await setup();
+      await leaveAndReturn(view);
+      const open = useVaultStore.getState().openVaults;
+      act(() => useVaultStore.setState({ openVaults: open.map((v) => ({ ...v, unlocked: false })) }));
+      act(() => useVaultStore.setState({ openVaults: open }));
+      await act(async () => undefined);
+      expect(arriving()).toBeGreaterThan(2);
+    });
+
+    it("plays once for a second vault that opens, without starting over under the person's eyes", async () => {
+      const view = await setup({ vaults: [WORK] });
+      const first = [...document.querySelectorAll("[data-cv-home] .animate-arrive")];
+      await act(async () => void seedHomeStores({ vaults: [WORK, LAB] }));
+      expect(first.every((section) => section.classList.contains("animate-arrive"))).toBe(true);
+      await leaveAndReturn(view);
+      expect(arriving()).toBe(0);
     });
 
     it("reads what needs attention at once when the section is turned back on", async () => {

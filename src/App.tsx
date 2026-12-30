@@ -710,6 +710,15 @@ function App() {
       }
     });
 
+    // Listen for RDP mid-session disconnects. A reconnect ends the old connection itself, which is no failure.
+    const unlistenRdpStatus = window.electron.on("rdp:status", (payload: unknown) => {
+      const data = payload as { sessionId: string; status: string; error: string | null };
+      if (data.status !== 'disconnected') return;
+      const store = useSessionStore.getState();
+      if (store.sessions.find(s => s.id === data.sessionId)?.metadata?.reconnecting) return;
+      store.updateSessionStatus(data.sessionId, 'disconnected', data.error);
+    });
+
     // Listen for web session load failures
     const unlistenWebStatus = window.electron.on("web:status", (payload: unknown) => {
       const data = payload as { sessionId: string; status: string; error: string | null };
@@ -853,6 +862,7 @@ function App() {
       unwatchClosedSessions();
       unlistenTerminalStatus();
       unlistenVncStatus();
+      unlistenRdpStatus();
       unlistenWebStatus();
       unlistenEntriesRefreshed();
       unlistenEntryChanged();

@@ -74,6 +74,19 @@ describe("withStatus", () => {
   });
 });
 
+describe("the vaults with unsynced changes, as a vault's status comes in", () => {
+  const pending = (lineageId: string) => ({ lineageId, sharedPath: `/d/${lineageId}.conduit`, fileName: `${lineageId}.conduit` });
+  const left = (over: Partial<SyncStatus>) => withStatus(state({ pendingVaults: [pending("L1"), pending("L2")] }), status(over))?.pendingVaults.map((p) => p.lineageId);
+
+  it("lose the vault once its changes are published, and only that one", () => {
+    expect(left({ pendingPublish: false })).toEqual(["L2"]);
+  });
+
+  it("keep it while its changes wait", () => {
+    expect(left({ kind: "pending", pendingPublish: true })).toEqual(["L1", "L2"]);
+  });
+});
+
 describe("withConflictCount", () => {
   it("updates the count for the same lineage only", () => {
     expect(withConflictCount(state(), { lineageId: "L1", count: 3 })?.status?.conflictCount).toBe(3);

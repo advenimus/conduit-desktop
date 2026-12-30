@@ -23,6 +23,13 @@
   --color-sheet-line: var(--c-btn-secondary-border);
 }
 
+/* Light's canvas is close to Selected, so on it a row under the pointer stays nearer the canvas, and the chosen row is
+   told apart. For rows that lie straight on the canvas; --color-hover resolves on :root, so it is redeclared too. */
+.light .on-canvas {
+  --c-hover: color-mix(in srgb, var(--c-ink) 2%, transparent);
+  --color-hover: var(--c-hover);
+}
+
 /* The two rings and the fill that base.css gives every control in the app. A part takes one to keep it on any page. */
 @utility focus-ring {
   &:focus-visible {

@@ -53,20 +53,25 @@ function isSentinel(c: Rgba): boolean {
   return c.r === SENTINEL.r && c.g === SENTINEL.g && c.b === SENTINEL.b && Math.abs(c.a - SENTINEL.a) < 0.01;
 }
 
-function probe(token: ColorToken): Rgba {
+const asVariable = (name: ColorToken) => `var(${name})`;
+
+/** What `css` comes to as a color. */
+function probeColor(css: string): Rgba {
   const host = document.createElement("span");
+  // Forced colors would answer with a system color for any other.
+  host.style.setProperty("forced-color-adjust", "none");
   host.style.position = "absolute";
   host.style.visibility = "hidden";
   host.style.pointerEvents = "none";
   host.style.color = SENTINEL.css;
   const span = document.createElement("span");
-  span.style.color = `var(${token})`;
+  span.style.color = css;
   host.appendChild(span);
   document.documentElement.appendChild(host);
   try {
     const computed = window.getComputedStyle(span).color;
     const parsed = parseCssColor(computed);
-    if (!parsed || isSentinel(parsed)) throw new Error(`${token} is not declared or does not resolve to a color (got "${computed}")`);
+    if (!parsed || isSentinel(parsed)) throw new Error(`${css} is not declared or does not resolve to a color (got "${computed}")`);
     return parsed;
   } finally {
     host.remove();
@@ -82,9 +87,19 @@ function toHex({ r, g, b }: Rgba): string {
  * (default --c-shell, whose own alpha is ignored). Throws when the token is not a color.
  */
 export function resolveCssColor(token: ColorToken, over: ColorToken = "--c-shell"): string {
-  const color = probe(token);
+  return flattened(probeColor(asVariable(token)), () => probeColor(asVariable(over)));
+}
+
+export type SystemColor = "Canvas" | "CanvasText" | "Highlight" | "HighlightText";
+
+/** A color of the person's system as "#rrggbb", flattened on the system's page color. */
+export function resolveSystemColor(name: SystemColor): string {
+  return flattened(probeColor(name), () => probeColor("Canvas"));
+}
+
+function flattened(color: Rgba, over: () => Rgba): string {
   if (color.a >= 1) return toHex(color);
-  const bg = probe(over);
+  const bg = over();
   const mix = (fg: number, back: number) => fg * color.a + back * (1 - color.a);
   return toHex({ r: mix(color.r, bg.r), g: mix(color.g, bg.g), b: mix(color.b, bg.b), a: 1 });
 }

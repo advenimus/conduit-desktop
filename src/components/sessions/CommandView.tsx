@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { invoke } from "../../lib/electron";
 import { onSessionEvent } from "../../lib/sessionEvents";
-import { getTerminalTheme } from "../../lib/terminalTheme";
+import { terminalColorOptions } from "../../lib/terminalTheme";
 import { useSessionStore, vaultOfTab } from "../../stores/sessionStore";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
@@ -13,8 +13,7 @@ import type { TerminalDisplay } from "../../lib/terminalDisplay";
 import { createXtermDisplay } from "../../lib/xtermDisplay";
 import "@xterm/xterm/css/xterm.css";
 import { PlayerStopFilledIcon, RefreshIcon } from "@conduit/design-system/icons";
-import { Button, StatusText } from "@conduit/design-system";
-import SessionBar from "./SessionBar";
+import { Button, SessionBar, StatusText } from "@conduit/design-system";
 import { useTerminalTheme } from "./useTerminalTheme";
 
 // Global registry to preserve Terminal instances across component unmount/remount.
@@ -95,7 +94,7 @@ export default function CommandView({
       fontSize: 14,
       fontFamily: buildTerminalFontStack(useSettingsStore.getState().sessionDefaultsTerminal.fontFamily),
       rescaleOverlappingGlyphs: true,
-      theme: getTerminalTheme(),
+      ...terminalColorOptions(),
       scrollback: 10000,
       convertEol: true,
       disableStdin: true,

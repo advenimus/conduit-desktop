@@ -6,7 +6,7 @@ import { MODES, REMOVED_TOKENS, SCHEME_IDS } from "../../../design-system/script
 import { compileIndexCss, readRepoFile } from "./appCss";
 
 const COMBOS = SCHEME_IDS.flatMap((scheme) => MODES.map((mode) => ({ scheme, mode })));
-const APP_STYLES = [["src", "index.css"], ...["tabs.css", "sash.css", "titlebar.css", "prose.css"].map((file) => ["src", "styles", "components", file])];
+const APP_STYLES = [["src", "index.css"], ...["tabs.css", "sash.css", "titlebar.css", "prose.css", "answeredFold.css"].map((file) => ["src", "styles", "components", file])];
 
 let root: Root;
 let rules: TokenRule[];

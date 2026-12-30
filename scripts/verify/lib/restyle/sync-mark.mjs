@@ -18,11 +18,34 @@ export const saved = (device) => waitFor(() => isSaved(device), { ...WAIT, label
 
 const TRIES = 5;
 
-/** Runs `take()` with the sync mark at rest before and after it, and again when it turned meanwhile. Returns its last result. */
+/** In the page, from now on: notes when the mark turns. A check can start and end while a picture is taken. */
+const watchMark = (device) => device.page.evaluate(async () => {
+  const { useSyncStore } = await import('/src/stores/syncStore.ts');
+  const { useVaultStore } = await import('/src/stores/vaultStore.ts');
+  globalThis.__cvMark?.stop();
+  const mark = { turned: false };
+  const note = () => {
+    const status = useSyncStore.getState().state?.status;
+    if (useVaultStore.getState().teamSyncState?.status === 'syncing' || (status && status.kind !== 'up-to-date')) mark.turned = true;
+  };
+  const stops = [useSyncStore.subscribe(note), useVaultStore.subscribe(note)];
+  mark.stop = () => stops.forEach((stop) => stop());
+  globalThis.__cvMark = mark;
+  note();
+});
+
+const markTurned = (device) => device.page.evaluate(() => {
+  globalThis.__cvMark?.stop();
+  return globalThis.__cvMark?.turned === true;
+});
+
+/** Runs `take()` with the sync mark at rest from before it until after it, and again when it turned meanwhile. Returns its last result. */
 export async function whileSaved(device, take) {
   for (let n = 1; ; n++) {
     await saved(device);
+    await watchMark(device);
     const taken = await take();
-    if (n === TRIES || (await isSaved(device))) return taken;
+    const turned = await markTurned(device);
+    if (n === TRIES || (!turned && (await isSaved(device)))) return taken;
   }
 }

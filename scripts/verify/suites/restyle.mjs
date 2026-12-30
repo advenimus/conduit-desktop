@@ -4,6 +4,7 @@
 // restyle suite". The areas are in lib/restyle/areas, the longest first so two lanes end together.
 
 import activity from '../lib/restyle/areas/activity.mjs';
+import chatStates from '../lib/restyle/areas/chat-states.mjs';
 import chats from '../lib/restyle/areas/chats.mjs';
 import dialogs from '../lib/restyle/areas/dialogs.mjs';
 import entries from '../lib/restyle/areas/entries.mjs';
@@ -31,7 +32,7 @@ export default {
   // Each area runs light and dark side by side, so two areas at once are four windows.
   lanes: 2,
   scenarios: [
-    sidebarSignedIn, looks, vaults, home, dialogs, settings, newEntry, chats, sessions, menus, entries,
+    chatStates, sidebarSignedIn, looks, vaults, home, dialogs, settings, newEntry, chats, sessions, menus, entries,
     knowledge, tabs, scheduled, activity, toasts, picker, firstRun, start,
   ],
 };

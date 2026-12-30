@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -146,6 +147,32 @@ describe('pictures', () => {
     dropOldPictures(dir);
     expect(fs.readdirSync(dir).filter((n) => fs.existsSync(path.join(dir, n, 'restyle')))).toEqual([3, 4, 5, 6, 7, 8].map((n) => `2028010${n}-000000-aaaaaa`));
     expect(fs.readdirSync(dir)).toHaveLength(9);
+  });
+
+  const eightRuns = () => {
+    const dir = folder();
+    const runs = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => path.join(dir, `2028010${n}-000000-aaaaaa`));
+    for (const run of runs) fs.mkdirSync(path.join(run, 'restyle'), { recursive: true });
+    const withPictures = () => runs.flatMap((run, i) => (fs.existsSync(path.join(run, 'restyle')) ? [i + 1] : []));
+    return { dir, runs, withPictures };
+  };
+
+  it('never drops the pictures of a run that is still going, and does drop those of one that crashed', () => {
+    const { dir, runs, withPictures } = eightRuns();
+    fs.writeFileSync(path.join(runs[0], 'running.pid'), String(process.pid));
+    fs.writeFileSync(path.join(runs[1], 'running.pid'), String(spawnSync(process.execPath, ['-e', '']).pid));
+    dropOldPictures(dir);
+    expect(withPictures()).toEqual([1, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it('does not keep pictures for good when a later program got the number of a crashed run', () => {
+    const { dir, runs, withPictures } = eightRuns();
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    fs.writeFileSync(path.join(runs[0], 'running.pid'), String(process.pid));
+    fs.utimesSync(path.join(runs[0], 'running.pid'), twoDaysAgo, twoDaysAgo);
+    fs.writeFileSync(path.join(runs[1], 'running.pid'), 'not a number');
+    dropOldPictures(dir);
+    expect(withPictures()).toEqual([3, 4, 5, 6, 7, 8]);
   });
 });
 

@@ -8,6 +8,9 @@ type SessionState = Pick<Session, "status" | "error" | "metadata"> & Partial<Pic
 /** A command that ran to its end is not a dropped connection, so it has no red mark. */
 const hasFinished = (session: SessionState): boolean => session.type === "command" && session.status === "disconnected" && !session.error;
 
+/** Dropped with nobody bringing it back: what a tab says in a word beside the red mark. */
+export const hasFailed = (session: SessionState): boolean => session.status === "disconnected" && !hasFinished(session) && !session.metadata?.reconnecting;
+
 function statusTitle(session: SessionState): string {
   if (session.metadata?.reconnecting) return "Reconnecting...";
   if (hasFinished(session)) return "Finished";

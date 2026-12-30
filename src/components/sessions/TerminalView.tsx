@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { invoke } from "../../lib/electron";
 import { onSessionEvent } from "../../lib/sessionEvents";
-import { getTerminalTheme } from "../../lib/terminalTheme";
+import { terminalColorOptions } from "../../lib/terminalTheme";
 import { AGENT_NEWLINE_SEQUENCE, isAgentNewlineKey } from "../../lib/agentTerminalKeys";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
@@ -17,7 +17,7 @@ import { createXtermDisplay } from "../../lib/xtermDisplay";
 import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh";
 import { useTerminalTheme } from "./useTerminalTheme";
 import { commandTerminal } from "./CommandView";
-import { readTerminalPicture, type PictureLine } from "./terminalPicture";
+import { terminalPictureNow, type PictureLine } from "./terminalPicture";
 import "@xterm/xterm/css/xterm.css";
 
 const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
@@ -60,7 +60,7 @@ export function terminalScreenLines(sessionId: string, rows: number): string[] |
 /** What a session's terminal or a command's shows, in its colors and each line cut to `columns`, for a small picture; null with no terminal. */
 export function terminalPicture(sessionId: string, rows: number, columns: number): PictureLine[] | null {
   const terminal = terminalRegistry.get(sessionId)?.terminal ?? commandTerminal(sessionId);
-  return terminal ? readTerminalPicture(terminal, rows, columns) : null;
+  return terminal ? terminalPictureNow(terminal, rows, columns) : null;
 }
 
 interface TerminalViewProps {
@@ -119,7 +119,7 @@ export default function TerminalView({
       fontSize: termDefaults.fontSize,
       fontFamily: buildTerminalFontStack(termDefaults.fontFamily),
       rescaleOverlappingGlyphs: true,
-      theme: getTerminalTheme(),
+      ...terminalColorOptions(),
       scrollback: termDefaults.scrollback,
       convertEol: true,
       ...(isAgentTerminal && {

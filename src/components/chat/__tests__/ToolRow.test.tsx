@@ -27,17 +27,20 @@ const QUESTION: Question = {
   detail: { type: "tool_call", tool: "terminal_execute", tool_class: "act", target: "web-01", summary: "uptime" },
 };
 
-it("folds an answered question into its row once: the row rises into place, and stays still when its tab comes back", () => {
+it("folds an answered question into its row once, and the row is at rest afterwards", () => {
   const call = { kind: "tool", id: "t1", name: "mcp__conduit__terminal_execute", input: { command: "uptime" }, status: "running" } as const;
+  // jsdom lays nothing out, so the card is given a height.
+  const laidOut = vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ height: 200 } as DOMRect);
   const { container, rerender } = render(<ToolRow block={call} question={QUESTION} />);
   expect(screen.getByRole("group", { name: "Approval request" })).toHaveTextContent("Waiting for your OK");
 
   rerender(<ToolRow block={call} />);
   const row = container.querySelector("[data-cv-chat-tool='running']")!;
-  expect(row).toHaveClass("animate-arrive");
+  expect(row).toHaveClass("cv-fold");
   // jsdom knows no animations, so React listens for the older name.
   fireEvent(row, new Event("webkitAnimationEnd", { bubbles: true }));
-  expect(row).not.toHaveClass("animate-arrive");
+  expect(row).not.toHaveClass("cv-fold");
+  laidOut.mockRestore();
 });
 
 it("marks each line break of a folded command, so two commands do not read as one, and keeps the text as it was", () => {
@@ -57,5 +60,5 @@ it("marks each line break of a folded command, so two commands do not read as on
 
 it("a call that was never asked about is just there", () => {
   const { container } = render(<ToolRow block={{ kind: "tool", id: "t1", name: "uptime", input: {}, status: "done" }} />);
-  expect(container.querySelector("details")).not.toHaveClass("animate-arrive");
+  expect(container.querySelector("details")).not.toHaveClass("cv-fold");
 });

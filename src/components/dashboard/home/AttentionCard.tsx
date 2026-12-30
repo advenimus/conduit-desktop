@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Callout, ListRow } from "@conduit/design-system";
+import { Button, Callout, IconSlot, ListRow } from "@conduit/design-system";
 import { invoke } from "../../../lib/electron";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { bringVaultToFront } from "../../../lib/vaultFront";
@@ -69,6 +69,15 @@ function PasswordList({ entryIds, entries, setAt, vaultId }: PasswordListProps) 
   );
 }
 
+/** A failure's red mark in the amber row. The class given places it; its color is the mark's own. */
+function FailedMark({ className }: { className?: string }) {
+  return (
+    <span className={className}>
+      <IconSlot icon="alertCircle" className="text-danger" />
+    </span>
+  );
+}
+
 function AttentionRow({ item, attention }: { item: AttentionItem; attention: Attention }) {
   const [showList, setShowList] = useState(false);
   const isPasswords = item.action === "show-passwords";
@@ -77,7 +86,8 @@ function AttentionRow({ item, attention }: { item: AttentionItem; attention: Att
     <Callout
       wide
       data-attention={item.kind}
-      tone={item.tone}
+      tone="warning"
+      icon={item.tone === "danger" ? FailedMark : undefined}
       title={
         <>
           {item.vault && attention.namesVaults && <span data-attention-vault="">{item.vault.name}: </span>}
@@ -102,7 +112,7 @@ function AttentionRow({ item, attention }: { item: AttentionItem; attention: Att
   );
 }
 
-/** Needs attention over every open vault: one notice per item, red for what failed and amber for the rest. Gone when there is nothing. */
+/** Needs attention over every open vault: one amber notice per item, with a red mark on what failed. Gone when there is nothing. */
 export default function AttentionCard({ attention }: { attention: Attention }) {
   if (attention.items.length === 0) return null;
   return (

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { invoke } from "../../lib/electron";
 import { DEFAULT_SCHEME, Button, Callout, Dialog, DialogFooter, DialogHeader, PageHeader } from "@conduit/design-system";
 import SettingsNav from "./SettingsNav";
+import { SettingsPageArea } from "./SettingsPageArea";
 import { settingsPageIntro, settingsPageTitle } from "./settingsPages";
 import GeneralTab from "./tabs/GeneralTab";
 import AppearanceTab from "./tabs/AppearanceTab";
@@ -248,7 +249,7 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
       <div data-cv-settings-body="" className={`flex min-h-0 border-y border-hairline ${SETTINGS_BODY_HEIGHT}`}>
         <SettingsNav activeTab={activeTab} onTabChange={setActiveTab} />
         {/* The key starts every page at its top. The scroll bar's 8px always stay free, so the cards of every page end on one line. */}
-        <div key={activeTab} className="min-w-0 flex-1 overflow-y-auto border-l border-hairline py-6 pr-4 pl-6 text-body text-ink-secondary [scrollbar-gutter:stable]">
+        <SettingsPageArea key={activeTab}>
           <PageHeader
             kind="entry"
             title={settingsPageTitle(activeTab)}
@@ -262,7 +263,7 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
               {error}
             </Callout>
           )}
-        </div>
+        </SettingsPageArea>
       </div>
       <DialogFooter divided>
         {FORMLESS_TABS.has(activeTab) && !changed ? (

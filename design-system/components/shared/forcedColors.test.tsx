@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
-import { Button, Checkbox, ChoiceCard, ChoiceGroup, IconButton, ListRow, Menu, MenuItem, MenuSeparator, NavList, Radio, RadioGroup, SegmentedControl, Slider, SubTab, SubTabList, Switch, Tabs, Timeline, TimelineItem } from "../..";
+import { Button, Checkbox, ChoiceCard, ChoiceGroup, IconButton, ListRow, Menu, MenuItem, MenuSeparator, NavList, Radio, RadioGroup, SegmentedControl, Slider, StatusDot, SubTab, SubTabList, Switch, Tabs, Timeline, TimelineItem, EntryChip } from "../..";
 import { SELECTED_LINE, SELECTED_OUTLINE } from "./surfaces";
 
 afterEach(cleanup);
@@ -159,5 +159,36 @@ describe("in Windows' contrast themes, where every fill is gone", () => {
     );
     expect(screen.getByRole("separator")).toHaveClass("forced-colors:bg-[CanvasText]");
     expect(screen.getAllByRole("listitem")[0]).toHaveClass("not-last:after:forced-colors:bg-[CanvasText]");
+  });
+
+  it("the states of a status dot differ in shape, since every color in it becomes the text's", () => {
+    render(
+      <>
+        <StatusDot state="connected" title="connected" />
+        <StatusDot state="connecting" title="connecting" />
+        <StatusDot state="idle" title="idle" />
+      </>,
+    );
+    const shape = (title: string) => screen.getByTitle(title).className.split(" ").filter((name) => name.startsWith("forced-colors:"));
+    // Open: the dot with a line around it. The soft ring was a fill, and a fill over the dot would only dim it.
+    expect(shape("connected")).toEqual(
+      expect.arrayContaining(["forced-colors:before:bg-transparent", "forced-colors:before:border", "forced-colors:before:border-[CanvasText]", "forced-colors:before:opacity-100"]),
+    );
+    // Being made: a hollow circle in the dot's place.
+    expect(shape("connecting")).toEqual(
+      expect.arrayContaining(["forced-colors:[&>svg]:invisible", "forced-colors:before:inset-0.5", "forced-colors:before:border-2", "forced-colors:before:border-[CanvasText]"]),
+    );
+    expect(shape("idle")).toEqual([]);
+  });
+
+  it("the mark where a dragged sub-tab would land can be seen", () => {
+    const { container } = render(<SubTabList label="Pages"><SubTab label="web-01" selected onSelect={() => {}} dropBefore /></SubTabList>);
+    expect(container.querySelector("[data-drop-mark]")).toHaveClass("forced-colors:bg-[Highlight]");
+  });
+
+  it("an entry that is connecting keeps its turning line, in the system's color for what is chosen", () => {
+    const { container } = render(<EntryChip type="ssh" size="lg" connecting />);
+    const line = container.querySelector("[data-connecting] > span");
+    expect(line).toHaveClass("forced-colors:forced-color-adjust-none", "forced-colors:to-[Highlight]");
   });
 });

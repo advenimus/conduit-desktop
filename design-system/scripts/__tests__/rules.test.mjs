@@ -173,4 +173,13 @@ describe("the list of exceptions", () => {
     expect(applyExceptions(two, [{ ...excuse, reason: " " }]).problems).toEqual(["exceptions.json gives no reason for a.tsx, hand-made."]);
     expect(applyExceptions(two, [{ ...excuse, match: "zzz" }]).problems[0]).toContain("there are 0");
   });
+
+  it("excuses nothing for an exception without a whole count of 1 or more", () => {
+    const two = [1, 2].map((line) => ({ file: "a.tsx", line, rule: "hand-made", found: "<button>" }));
+    for (const count of [undefined, 0, -1, 1.5, "2"]) {
+      const { findings, problems } = applyExceptions(two, [{ path: "a.tsx", rule: "hand-made", count, reason: "A swatch." }]);
+      expect(findings, String(count)).toEqual(two);
+      expect(problems, String(count)).toEqual(["exceptions.json needs a count of 1 or more for a.tsx, hand-made."]);
+    }
+  });
 });

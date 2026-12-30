@@ -81,6 +81,13 @@ describe("TreeRow", () => {
     expect(classes(leaf)).not.toContain("font-medium");
   });
 
+  it("answers the pointer at once: the hover fill does not fade, as a tree scrolls hundreds of rows under it", () => {
+    render(<TreeRow depth={1}>web-01</TreeRow>);
+    const row = classes(screen.getByRole("treeitem"));
+    expect(row).toContain("hover:bg-hover");
+    expect(row.filter((name) => name.startsWith("transition"))).toEqual([]);
+  });
+
   it("gives drawings and chips the same width, so names line up", () => {
     render(
       <TreeRow depth={0} leading="folder">
@@ -162,6 +169,13 @@ describe("TreeRow's place", () => {
     expect(place.previousElementSibling).toBe(row.querySelector("[data-meta]"));
     expect(classes(place)).toEqual(expect.arrayContaining(["min-w-14", "shrink-99999", "justify-end"]));
     expect(row).toHaveAccessibleName("web-01");
+  });
+
+  it("lets the place take up to half of a wide tree, and no less than before of a narrow one", () => {
+    render(<TreeRow depth={0} place={<span>Acme</span>}>web-01</TreeRow>);
+    const place = screen.getByRole("treeitem").querySelector("[data-place]");
+    expect(classes(place)).toContain("max-w-[max(--spacing(42),50%)]");
+    expect(classes(place)).not.toContain("max-w-42");
   });
 
   it("gives its room to the field while the name is changed", () => {

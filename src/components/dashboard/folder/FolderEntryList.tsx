@@ -2,6 +2,7 @@ import { useEntryStore } from "../../../stores/entryStore";
 import { titleWhenCut } from "../../../lib/cutTitle";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
 import EntryTypeChip from "../../entries/EntryTypeChip";
+import { useAddressOnRight } from "../../vault-panel/panelSettings";
 import { Card, cx, EmptyState, IconButton, isNumeric, ListRow, Spinner, Tag } from "@conduit/design-system";
 import { formatRelativeTime } from "../relativeTime";
 import { reachabilityText } from "../reachability/reachabilityCopy";
@@ -68,7 +69,9 @@ function RowState({ item, reachability }: Pick<FolderEntryRowProps, "item" | "re
 function FolderEntryRow({ item, open, lastConnected, reachability, checkable }: FolderEntryRowProps) {
   const { entry } = item;
   const last = lastConnected.get(entry.id);
-  const parts = rowDescriptionParts(item);
+  const addressShown = useAddressOnRight();
+  const described = rowDescriptionParts(item);
+  const parts = { ...described, host: addressShown ? described.host : null };
   const hasFacts = Boolean(parts.host || parts.where);
   const hasState = reachability.checking.has(entry.id) || Boolean(reachability.results[entry.id]);
 

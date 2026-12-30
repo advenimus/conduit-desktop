@@ -1,6 +1,5 @@
-import { Button } from "@conduit/design-system";
+import { Button, SessionBar } from "@conduit/design-system";
 import CutText from "./CutText";
-import SessionBar from "./SessionBar";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { sessionVaultLabel } from "../../lib/openSessionLabels";
@@ -20,11 +19,12 @@ export default function ManualSessionBar({ sessionId }: { sessionId: string }) {
     vault: { id: record.vault.vaultId, name: vaultName },
   };
   const startLabel = `Start a chat about ${record.name}`;
-  // The machine name is the bar's point: the meta gives way first, then "Opened by you" and the button's words drop in a narrow pane.
+  // The machine name is the bar's point: the meta gives way first and then the button's words are cut.
+  // In a narrow pane "Opened by you" and the button's words drop.
   return (
     <SessionBar data-cv-manual-session-bar="">
       <CutText data-cv-session-name="" className="max-w-3/5 shrink-0 font-semibold text-ink">{record.name}</CutText>
-      <CutText data-cv-session-meta="" className="text-ink-muted">{TYPE_NAMES[record.connectionType]} in {vaultName}</CutText>
+      <CutText data-cv-session-meta="" className="shrink-9999 text-ink-muted">{TYPE_NAMES[record.connectionType]} in {vaultName}</CutText>
       <span data-cv-session-opener="" className="hidden shrink-0 text-ink-muted @lg:inline">Opened by you</span>
       <span className="flex-1" />
       <Button
@@ -34,7 +34,7 @@ export default function ManualSessionBar({ sessionId }: { sessionId: string }) {
         title={startLabel}
         data-cv-start-chat-about=""
         iconWhenNarrow
-        className="shrink-0"
+        truncate
         onClick={() => void startChatAboutAsset(target)}
       >
         {startLabel}

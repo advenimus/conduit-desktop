@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { getMediaUrl } from './useReleaseNotes';
+import ReleaseCapture from './ReleaseCapture';
 import type { ReleaseEntry } from '../../types/whats-new';
 import { Button, Card, DialogBody, DialogFooter, Spinner, TextLink, cx } from "@conduit/design-system";
 import { useResolvedMode } from "../onboarding/useResolvedMode";
@@ -86,7 +87,7 @@ export default function ReleaseCard({ release, slideStyle, onClose }: ReleaseCar
                       <Spinner size={16} className="text-ink-muted" />
                     </div>
                   )}
-                  <img
+                  <ReleaseCapture
                     key={mediaUrl}
                     src={mediaUrl}
                     alt={`${release.title} demo`}

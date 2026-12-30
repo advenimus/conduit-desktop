@@ -1,4 +1,5 @@
 import { forced, Labeled, Matrix, Row, type Show, type StateProps } from "../../catalogue/show";
+import { Kbd } from "../Kbd/Kbd";
 import { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./Button";
 
 const KINDS: Readonly<Record<string, { variant: ButtonVariant; words: string; busy: string }>> = {
@@ -169,6 +170,37 @@ function InABar() {
   );
 }
 
+function ShortPlace() {
+  const words = "Start a chat about reporting-db-01.branch-office.acme.example";
+  return (
+    <Row className="items-start gap-10">
+      <Labeled label="Words cut" className="w-72">
+        <div className="flex">
+          <Button truncate icon="message">{words}</Button>
+        </div>
+      </Labeled>
+      <Labeled label="Both drawings stay" className="w-72">
+        <div className="flex">
+          <Button truncate icon="message" iconEnd="chevronDown">{words}</Button>
+        </div>
+      </Labeled>
+      <Labeled label="The key hint stays" className="w-72">
+        <div className="flex">
+          <Button truncate variant="primary">
+            {words}
+            <Kbd onFilled>⌘⇧K</Kbd>
+          </Button>
+        </div>
+      </Labeled>
+      <Labeled label="With room, nothing is cut">
+        <div className="flex">
+          <Button truncate icon="message">Start a chat about web-01</Button>
+        </div>
+      </Labeled>
+    </Row>
+  );
+}
+
 const show: Show = {
   group: "Actions",
   summary: "Starts something. One filled button in a view at most: the thing most people came to do.",
@@ -178,6 +210,7 @@ const show: Show = {
     { title: "Next to each other", note: "8px apart. The main action is on the right in a dialog and first in a card.", render: Together },
     { title: "Quiet, and on", note: "A quiet button is filled while its menu is open or while it is switched on.", on: ["sheet", "canvas", "overlay"], render: QuietAndOn },
     { title: "Width", render: Width },
+    { title: "Where its place is short", note: "With truncate the words end in dots. Point at them to read them whole.", render: ShortPlace },
     { title: "In a bar that gets narrow", note: "iconWhenNarrow: under 576px the words go and the icon stays, in a square.", render: InABar },
     {
       title: "Where it sits",

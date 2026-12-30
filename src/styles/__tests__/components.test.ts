@@ -48,6 +48,15 @@ describe("pane tab bars", () => {
     expect(declsOf(".cv-tab[data-cv-renaming]")).toEqual({ flex: "none" });
   });
 
+  it("the word of a failed tab takes no room and is for screen readers alone, until its row says the words show", () => {
+    const hidden = declsOf(".cv-tab > .cv-tab-failed");
+    expect(hidden).toMatchObject({ position: "absolute", width: "1px", "clip-path": "inset(50%)", color: "var(--c-danger)" });
+    expect(Object.values(hidden)).not.toContain("none");
+    expect(declsOf(".cv-tabs[data-cv-failed-words] > .cv-tab > .cv-tab-failed")).toMatchObject({ position: "relative", width: "auto", "clip-path": "none" });
+    // Where the words show is measured (useTabRow.ts), so no rule of the tabs guesses at their width.
+    expect(tabs).not.toMatch(/@container|container-type|42px|data-cv-failed\]/);
+  });
+
   it("the open tab is a plate with a solid line and ink text, as the chosen part of a SegmentedControl", () => {
     expect(tabs).not.toContain("aria-selected");
     expect(declsOf(".cv-tab-fill")).toMatchObject({ "border-radius": "var(--c-radius-chip)" });

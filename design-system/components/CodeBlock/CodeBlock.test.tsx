@@ -49,4 +49,71 @@ describe("CodeBlock", () => {
     expect(fireEvent.keyDown(block, { key: "a", ...keys })).toBe(false);
     expect(window.getSelection()?.toString()).toBe("ssh-ed25519 AAAA");
   });
+
+  describe("with a header", () => {
+    const headed = () =>
+      render(
+        <CodeBlock header="bash" actions={<button type="button">Copy</button>}>
+          sudo reboot
+        </CodeBlock>,
+      );
+
+    it("puts the title and the actions on one row above the code, so no control lies over it", () => {
+      headed();
+      const pre = screen.getByText("sudo reboot").closest("pre")!;
+      const button = screen.getByRole("button", { name: "Copy" });
+      const row = screen.getByText("bash").parentElement!;
+      expect(row).toContainElement(button);
+      expect(row).not.toContainElement(pre);
+      expect(row.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(row.parentElement).toContainElement(pre);
+      expect(classes(button.parentElement)).not.toContain("absolute");
+      expect(classes(pre)).not.toContain("pr-9");
+    });
+
+    it("keeps the row without actions, and a long title gives way to them", () => {
+      render(<CodeBlock header="a-very-long-name-of-a-language">ls</CodeBlock>);
+      const title = screen.getByText("a-very-long-name-of-a-language");
+      expect(classes(title)).toEqual(expect.arrayContaining(["truncate", "min-w-0"]));
+    });
+
+    it("shows its ring inside, where the well cannot cut it off", () => {
+      headed();
+      expect(ownFocusLook(screen.getByText("sudo reboot").closest("pre")!)).toBe("inside");
+    });
+
+    it("select all takes the code alone, not the title", () => {
+      headed();
+      const pre = screen.getByText("sudo reboot").closest("pre")!;
+      expect(fireEvent.keyDown(pre, { key: "a", metaKey: true })).toBe(false);
+      expect(window.getSelection()?.toString()).toBe("sudo reboot");
+    });
+  });
+
+  it("takes a code element as it is, and wraps anything else in one", () => {
+    const { container, rerender } = render(<CodeBlock><code className="language-sh">ls</code></CodeBlock>);
+    expect(container.querySelectorAll("code")).toHaveLength(1);
+    expect(container.querySelector("pre > code")).toHaveClass("language-sh");
+    rerender(<CodeBlock>ls</CodeBlock>);
+    expect(container.querySelector("pre > code")).toHaveTextContent("ls");
+  });
+
+  it("can be focused under the pointer, for select all, and is its old self once the focus leaves", () => {
+    render(<CodeBlock>ls</CodeBlock>);
+    const pre = screen.getByText("ls").closest("pre")!;
+    expect(pre).not.toHaveAttribute("tabindex");
+    fireEvent.mouseDown(pre);
+    expect(pre).toHaveAttribute("tabindex", "-1");
+    pre.focus();
+    fireEvent.blur(pre);
+    expect(pre).not.toHaveAttribute("tabindex");
+  });
+
+  it("leaves a tab stop that the screen gave as it is", () => {
+    render(<CodeBlock tabIndex={0}>ls</CodeBlock>);
+    const pre = screen.getByText("ls").closest("pre")!;
+    fireEvent.mouseDown(pre);
+    fireEvent.blur(pre);
+    expect(pre).toHaveAttribute("tabindex", "0");
+  });
 });
