@@ -22,6 +22,7 @@ class FakeCodexChat {
     this.models.push(model);
   }
   refusal: Error | null = null;
+  lost = false;
   async send(text: string, _ownWords?: string, stopped?: AbortSignal) {
     stopped?.throwIfAborted();
     if (this.refusal) throw this.refusal;
@@ -137,6 +138,51 @@ describe('a Codex chat in the chat host', () => {
     await chat.send('two');
     expect(asked).toHaveLength(1);
     expect(opened[0].sent).toEqual(['two']);
+  });
+
+  it('stops a message at once while its thread opens, however long that takes, and is free again', async () => {
+    const { chat, opened, asked, hold } = setup();
+    const release = hold();
+    const stop = new AbortController();
+    const sending = chat.send('one', 'one', stop.signal);
+    stop.abort();
+    await expect(sending).rejects.toThrow();
+    expect(chat.running).toBe(false);
+    release();
+    await chat.send('two');
+    expect(asked).toHaveLength(1);
+    expect(opened[0].sent).toEqual(['two']);
+  });
+
+  it('opens its conversation again for the next message once a turn on it did not stop', async () => {
+    const first = new FakeCodexChat();
+    const next = new FakeCodexChat();
+    const events: ChatEvent[] = [];
+    const resumedOn: string[] = [];
+    let onEvent: (e: ChatEvent) => void = () => {};
+    const unused = async (): Promise<never> => {
+      throw new Error('not in this test');
+    };
+    const chat = codexChatFactory({
+      start: async (options) => {
+        onEvent = options.onEvent;
+        return first;
+      },
+      resume: async (options) => {
+        resumedOn.push(options.threadId);
+        options.onEvent({ type: 'conversation', id: 'thread-2', model: null });
+        return { chat: next, turns: [{ id: 'turn-1', text: 'one' }] };
+      },
+      fork: unused,
+      listTurns: unused,
+    })('chat-1', (e) => events.push(e), { model: null });
+    await chat.send('one');
+    onEvent({ type: 'conversation', id: 'thread-1', model: null });
+    first.lost = true;
+    await chat.send('two');
+    expect(resumedOn).toEqual(['thread-1']);
+    expect([first.sent, next.sent]).toEqual([['one'], ['two']]);
+    expect(events.at(-1)).toEqual({ type: 'conversation', id: 'thread-2', model: null });
   });
 
   it('is not named after a first message that did not go', async () => {

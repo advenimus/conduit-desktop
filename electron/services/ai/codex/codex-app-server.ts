@@ -3,10 +3,12 @@
 // off by name, and Codex's answer is checked before the chat may run. Notifications and Codex's own
 // requests are routed to each chat by threadId.
 
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { answerServerRequest, type ServerRequestReply } from './codex-server-requests.js';
 import { chatSettings, CodexSettingsError, settingsProblems, type ConduitServer } from './codex-chat-settings.js';
-import { CodexRpc, CodexRpcError } from './codex-rpc.js';
+import { CODEX_ANSWER_LIMIT_MS, CODEX_CLOSE_LIMIT_MS, within } from './codex-limits.js';
+import { CodexRefusal, CodexRpc, CodexRpcError } from './codex-rpc.js';
+import { stopProgram } from '../providers/stop-program.js';
 import { programCommand } from '../providers/program-command.js';
 import { withDetails } from '../../chats/error-detail.js';
 import { signedOutChatMessage } from '../providers/provider-help.js';
@@ -52,6 +54,16 @@ export interface CodexTurn {
   text: string | null;
 }
 
+/**
+ * How much of a thread goes on without a turn that may still run on it: WHOLE_THREAD, that turn as
+ * interrupted; the turns up to the one with this id; or nothing (null).
+ */
+export type KeptOfThread = string | null;
+export const WHOLE_THREAD = 'all';
+
+/** Codex's words for a turn it cannot stop because it is over. */
+const TURN_IS_OVER = /no active turn|expected active turn|thread not found/;
+
 const settingsRefusal = (refused: 'start' | 'continue'): string =>
   `Codex did not accept the settings Conduit needs for a safe chat, so the chat did not ${refused}. Check Codex's own config for approval or sandbox settings, then send again.`;
 
@@ -80,6 +92,11 @@ function userText(items: unknown): string | null {
 export class CodexAppServer {
   private readonly threads = new Map<string, ThreadListener>();
   private readonly rpc: CodexRpc;
+  private readonly child: ChildProcess;
+  /** The threads this process holds with the settings they were last opened with. */
+  private readonly held = new Set<string>();
+  /** The threads a turn may still run on that no chat follows any more, with what a chat goes on from. */
+  private readonly left = new Map<string, KeptOfThread>();
   /** Settles when the process is gone. */
   readonly stopped: Promise<void>;
   private markStopped!: () => void;
@@ -87,6 +104,7 @@ export class CodexAppServer {
   private constructor(executable: string, env: Record<string, string>, cwd: string) {
     const command = programCommand(executable, ['app-server']);
     const child = spawn(command.file, command.args, { env, cwd, stdio: ['pipe', 'pipe', 'ignore'], shell: command.shell, windowsHide: true });
+    this.child = child;
     this.stopped = new Promise((resolve) => {
       this.markStopped = resolve;
     });
@@ -132,11 +150,21 @@ export class CodexAppServer {
     return this.threadWithSettings('thread/start', {}, setup);
   }
 
-  /** Resumes a saved thread with the full settings, then reads its turns (a running turn comes back interrupted). */
+  /**
+   * Resumes a saved thread with the full settings, then reads its turns. A thread with a turn that may
+   * still run is not resumed, as that joins the turn with the settings it has: a new one takes its place.
+   */
   async resumeThread(threadId: string, setup: ThreadSetup): Promise<OpenedThread & { turns: CodexTurn[] }> {
+    const kept = this.left.get(threadId);
+    if (kept === null) return { ...(await this.startThread(setup)), turns: [] };
     let opened: OpenedThread;
     try {
-      opened = await this.threadWithSettings('thread/resume', { threadId, excludeTurns: true }, setup, 'continue');
+      if (kept !== undefined) opened = await this.threadWithSettings('thread/fork', { threadId, ...(kept === WHOLE_THREAD ? {} : { lastTurnId: kept }), excludeTurns: true }, setup, 'continue');
+      else {
+        // Codex ignores the settings of a resume while a connection still follows the thread.
+        if (this.held.delete(threadId)) await this.rpc.request('thread/unsubscribe', { threadId });
+        opened = await this.threadWithSettings('thread/resume', { threadId, excludeTurns: true }, setup, 'continue');
+      }
     } catch (err) {
       if (!(err instanceof CodexRpcError)) throw err;
       throw new CodexRpcError(`Codex could not open this chat's conversation again, so the chat cannot continue (${err.message}). Start a new chat to carry on.`);
@@ -188,8 +216,57 @@ export class CodexAppServer {
     await this.rpc.request('turn/interrupt', { threadId, turnId });
   }
 
+  /**
+   * Takes over a turn whose chat let go of it, and asks for it to stop until Codex confirms. `turnId` is
+   * null while Codex has not named it: whatever runs on the thread is then stopped.
+   */
+  leaveTurn(threadId: string, turnId: string | null, keep: KeptOfThread): void {
+    this.left.set(threadId, keep);
+    if (turnId === null) this.interruptTurn(threadId, '').catch((err) => console.warn('[codex] could not stop a turn without a name:', err));
+    else void this.stopLeft(threadId, turnId);
+    this.rpc.request('thread/unsubscribe', { threadId }).then(
+      () => this.held.delete(threadId),
+      (err) => console.warn('[codex] could not let go of a thread:', err),
+    );
+  }
+
+  /** A request without an answer takes as long as Codex gets for one, so this never asks in a rush. */
+  private async stopLeft(threadId: string, turnId: string): Promise<void> {
+    while (this.isRunning) {
+      try {
+        await this.interruptTurn(threadId, turnId);
+        break;
+      } catch (err) {
+        if (!(err instanceof CodexRefusal)) continue;
+        if (TURN_IS_OVER.test(err.message)) break;
+        console.warn('[codex] Codex would not stop a turn its chat let go of:', err);
+        return;
+      }
+    }
+    // Only a thread kept whole is as its chat shows it.
+    if (this.left.get(threadId) === WHOLE_THREAD) this.left.delete(threadId);
+  }
+
+  /** Whether Codex says anything at all within a few seconds, to this question or about any chat. */
+  async isAnswering(): Promise<boolean> {
+    const { heard } = this.rpc;
+    const asked = this.rpc.request('config/read', { includeLayers: false }).catch(() => {});
+    await within(asked, CODEX_ANSWER_LIMIT_MS);
+    return this.rpc.heard > heard;
+  }
+
+  /** Closes Codex's input, which ends it at once, also while a turn runs; one that stays is killed. */
   close(): void {
     this.rpc.close();
+    const limit = setTimeout(() => this.kill(), CODEX_CLOSE_LIMIT_MS);
+    void this.stopped.then(() => clearTimeout(limit));
+  }
+
+  /** Ends the process whether or not it still reads anything; every chat on it ends. */
+  kill(): void {
+    const { child } = this;
+    const { pid, exitCode, signalCode } = child;
+    stopProgram({ pid, exitCode, signalCode, kill: () => child.kill('SIGKILL') });
   }
 
   /** Whether Codex has no login: a refusal of the settings is then really a sign-in problem. An unanswered check says no. */
@@ -214,6 +291,8 @@ export class CodexAppServer {
       if (await this.signedOut()) throw new CodexSettingsError(signedOutChatMessage('codex'));
       throw new CodexSettingsError(withDetails(settingsRefusal(refused), problems.join('; ')));
     }
-    return { threadId: String(record(record(answer).thread).id), serverName };
+    const threadId = String(record(record(answer).thread).id);
+    this.held.add(threadId);
+    return { threadId, serverName };
   }
 }
