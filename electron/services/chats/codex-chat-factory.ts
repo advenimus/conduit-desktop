@@ -15,6 +15,7 @@ import { chatTitleNow } from './chat-title-now.js';
 import type { ChatRef } from '../request-caller.js';
 import { effortsFor, readEffort, type ChatEffort } from './chat-effort.js';
 import { startingModelChoices } from './chat-models.js';
+import { unlessStopped } from './provider-waits.js';
 
 /** One Codex thread open for a chat; `turnIds` maps the id of each message it sent to its Codex turn. */
 export interface CodexThreadChat extends ProviderChat {
@@ -61,17 +62,6 @@ const sameMessage = (turnText: string | null, text: string) => turnText !== null
 
 /** A message read mid-reply is part of the turn before it; every other one opened a turn of its own. */
 const openedTurn = (message: LineMessage) => !message.midReply;
-
-/** What `work` gives, unless the user stops the message first: that rejects at once, however long `work` takes. */
-function unlessStopped<T>(work: Promise<T>, stopped: AbortSignal | undefined): Promise<T> {
-  if (!stopped) return work;
-  return new Promise((resolve, reject) => {
-    const leave = () => reject(stopped.reason);
-    stopped.addEventListener('abort', leave, { once: true });
-    if (stopped.aborted) leave();
-    work.then(resolve, reject).finally(() => stopped.removeEventListener('abort', leave));
-  });
-}
 
 class CodexLinesChat implements ProviderChat {
   private chat: CodexThreadChat | null = null;

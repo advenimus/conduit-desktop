@@ -20,6 +20,7 @@ import { InputQueue } from './input-queue.js';
 import { RowsBeforeQuestions } from './rows-before-questions.js';
 import type { Handover, ProviderChat } from './provider-chat.js';
 import { NO_TOOLS_MESSAGE } from './conduit-tools.js';
+import { unlessStopped } from './provider-waits.js';
 
 export interface ClaudeChatDeps {
   query: (args: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
@@ -110,22 +111,6 @@ function newReply(prompt: string): Reply {
   let markOver = () => {};
   const over = new Promise<void>((resolve) => (markOver = resolve));
   return { prompt, stopLimit: null, over, markOver };
-}
-
-/** What `work` gives, unless the user stops the message first: that rejects at once, however long `work` takes. */
-async function unlessStopped<T>(work: Promise<T>, stopped: AbortSignal | undefined): Promise<T> {
-  if (!stopped) return work;
-  let leave = () => {};
-  const left = new Promise<never>((_, reject) => {
-    leave = () => reject(stopped.reason);
-  });
-  stopped.addEventListener('abort', leave, { once: true });
-  if (stopped.aborted) leave();
-  try {
-    return await Promise.race([work, left]);
-  } finally {
-    stopped.removeEventListener('abort', leave);
-  }
 }
 
 export class ClaudeChat implements ProviderChat {

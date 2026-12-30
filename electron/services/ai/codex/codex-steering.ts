@@ -4,7 +4,8 @@
 // once the thread names it back as a user message, under the id it was sent with.
 
 import type { Handover, ProviderChatPorts } from '../../chats/provider-chat.js';
-import { CODEX_ANSWER_LIMIT_MS, within } from './codex-limits.js';
+import { within } from '../../chats/provider-waits.js';
+import { CODEX_ANSWER_LIMIT_MS } from './codex-limits.js';
 import { CodexRefusal } from './codex-rpc.js';
 
 type Params = Record<string, unknown>;

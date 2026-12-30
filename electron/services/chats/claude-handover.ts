@@ -7,6 +7,7 @@
 import type { HookCallback, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { InputQueue } from './input-queue.js';
 import type { Handover } from './provider-chat.js';
+import { within } from './provider-waits.js';
 
 /** How long Claude Code gets to answer; it takes a few milliseconds. */
 export const CLAUDE_ANSWER_LIMIT_MS = 3000;
@@ -42,17 +43,11 @@ const names = (list: unknown, id: string): boolean => Array.isArray(list) && lis
 
 /** Claude Code's answer, or null when it refused, went away or took too long. */
 export async function answered<T>(ask: () => Promise<T>, limitMs = CLAUDE_ANSWER_LIMIT_MS): Promise<{ readonly value: T } | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), limitMs);
-  });
   try {
-    return await Promise.race([ask().then((value) => ({ value })), late]);
+    return await within(ask(), limitMs);
   } catch (err) {
     console.warn('[claude-chat] no answer from Claude Code or its saved session', { name: err instanceof Error ? err.name : 'Error' });
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

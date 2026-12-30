@@ -29,6 +29,9 @@ export interface TypedWords {
   readonly kept: string;
 }
 
+/** What Send now sends: a waiting message, or words just typed. */
+export type SendNow = { readonly id: string } | { readonly text: string };
+
 /**
  * What became of words the user sent. 'sent': the agent has them. 'waiting': they are on the chat's
  * list, held or not. 'stopped': the user stopped a chat that never began, so they are kept nowhere and
@@ -265,6 +268,11 @@ export class ChatQueue {
     const own = { ...this.entry(text, before.filter(free)), straight: true };
     const entries = [...before, own];
     return this.leave(chatId, { held: false, entries }, entries.filter(free), own);
+  }
+
+  /** What the user sends now. `free`: the chat is, so typed words go straight out. */
+  claimNow(chatId: string, what: SendNow, free: boolean): Batch {
+    return 'id' in what ? this.claimOne(chatId, what.id) : this.claimAlone(chatId, what.text, free);
   }
 
   /** One waiting message by itself; the others stay as they are. */

@@ -6,7 +6,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { answerServerRequest, type ServerRequestReply } from './codex-server-requests.js';
 import { chatSettings, CodexSettingsError, settingsProblems, type ConduitServer } from './codex-chat-settings.js';
-import { CODEX_ANSWER_LIMIT_MS, CODEX_CLOSE_LIMIT_MS, within } from './codex-limits.js';
+import { CODEX_ANSWER_LIMIT_MS, CODEX_CLOSE_LIMIT_MS } from './codex-limits.js';
+import { within } from '../../chats/provider-waits.js';
 import { CodexRefusal, CodexRpc, CodexRpcError } from './codex-rpc.js';
 import { stopProgram } from '../providers/stop-program.js';
 import { programCommand } from '../providers/program-command.js';
