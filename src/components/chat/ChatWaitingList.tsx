@@ -137,7 +137,15 @@ export default function ChatWaitingList({ list, name, working, replying, noEdit,
             wrap
             meta={when}
           />
-          <ul ref={scroller} aria-label="Waiting messages" className="max-h-41 overflow-y-auto px-1 pb-1">
+          <ul
+            ref={scroller}
+            aria-label="Waiting messages"
+            className="max-h-41 overflow-y-auto px-1 pb-1"
+            onClickCapture={(e) => {
+              // The first click of a double-click can take its row away, and the next row then stands under the pointer.
+              if (e.detail > 1) e.stopPropagation();
+            }}
+          >
             {messages.map((message) => (
               <WaitingRow
                 key={message.id}

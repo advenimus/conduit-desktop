@@ -687,6 +687,42 @@ describe("Edit and Remove", () => {
   });
 });
 
+describe("a double-click", () => {
+  it.each([
+    ["Remove", "chat_queue_remove"],
+    ["Edit", "chat_queue_take"],
+    ["Send now", "chat_send_now"],
+  ])("on %s does not reach the row that moves under the pointer", async (name, channel) => {
+    await replying();
+    push(waiting("One", "Two"));
+    const before = invoke.mock.calls.length;
+    await act(async () => void fireEvent.click(button(name, row("Two")), { detail: 1 }));
+    const once = invoke.mock.calls.slice(before).map(([c]) => c);
+    expect(once).toContain(channel);
+    push(waiting("One"));
+    await act(async () => void fireEvent.click(button(name, row("One")), { detail: 2 }));
+    expect(calls(channel)).toHaveLength(1);
+  });
+});
+
+describe("Stop", () => {
+  it("leaves the focus in the box when it is clicked", async () => {
+    await replying();
+    button("Stop").focus();
+    await click(button("Stop"));
+    expect(calls("chat_interrupt")).toHaveLength(1);
+    expect(box()).toHaveFocus();
+  });
+
+  it("does not send what is typed when Enter is still held down from it", async () => {
+    await replying();
+    type("Not yet");
+    await press("Enter", { repeat: true });
+    expect(calls("chat_send")).toEqual([]);
+    expect(box().value).toBe("Not yet");
+  });
+});
+
 describe("each chat's own list", () => {
   it("is asked for when the chat opens, and stays with its chat", async () => {
     answers.chat_queue_list = ({ chatId }: { chatId: string }) => (chatId === "chat-1" ? { held: true, messages: [waits("One")] } : EMPTY);

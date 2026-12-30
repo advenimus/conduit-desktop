@@ -128,6 +128,12 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
     void send();
   };
 
+  const clickStop = () => {
+    // Stop goes with the reply, and the focus would go with it.
+    focusBox();
+    onStop?.();
+  };
+
   return (
     <ChatColumn data-cv-chat-composer="" className="pb-4">
       {status}
@@ -162,7 +168,8 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
             if (e.nativeEvent.isComposing) return;
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              void send(e.metaKey || e.ctrlKey ? onSendNow : undefined);
+              // Enter held down on Stop repeats here, and must not send what is typed.
+              if (!e.repeat) void send(e.metaKey || e.ctrlKey ? onSendNow : undefined);
             } else if (e.key === "ArrowUp" && text === "" && onEditNewest && !(e.shiftKey || e.altKey || e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               onEditNewest();
@@ -189,7 +196,7 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
                   disabled={!canSend}
                 />
               )}
-              {onStop && <IconButton icon="playerStopFilled" label="Stop" tone="secondary" onClick={onStop} />}
+              {onStop && <IconButton icon="playerStopFilled" label="Stop" tone="secondary" onClick={clickStop} />}
             </span>
           </div>
         </div>
