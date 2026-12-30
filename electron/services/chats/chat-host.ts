@@ -140,6 +140,7 @@ interface Opening {
 const lockedWords = (why: VaultLockPause): string => `Paused because ${why.vault.name} is locked. Unlock it, then continue the chat.`;
 
 const STOPPED_NOTE = 'Stopped';
+const WAITING_LOST = 'The waiting messages of this chat could not be read and are gone.';
 const CONTINUING = 'This chat is already continuing.';
 const REPLY_RUNNING = 'A reply is still running in this chat.';
 const NO_MODEL_CHANGE = 'This chat cannot change its model.';
@@ -200,7 +201,7 @@ export class ChatHost {
      */
     private readonly rules?: Pick<ChatApprovals, 'begin' | 'setMode' | 'end'>,
   ) {
-    this.queue = new ChatQueue(options.waiting);
+    this.queue = new ChatQueue(options.waiting, (chatId) => this.note(chatId, { type: 'notice', text: WAITING_LOST }));
     this.outbox = new ChatOutbox({
       queue: this.queue,
       chatOf: (chatId) => this.chats.get(chatId),
@@ -688,7 +689,7 @@ export class ChatHost {
     await chat.setEffort(effort);
   }
 
-  /** Sends one message by itself, as a phone and a scheduled chat do: refused while the chat works, and what waits stays as it is. */
+  /** Sends one message by itself, as a scheduled chat does: refused while the chat works, and what waits stays as it is. */
   async send(chatId: string, text: string): Promise<void> {
     if (this.carrying.has(chatId)) throw new Error(CARRYING_ON);
     const chat = this.chats.get(chatId);

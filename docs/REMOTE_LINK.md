@@ -503,7 +503,8 @@ change until the watch ends, the host pushes the whole list, also when it is emp
 ```
 
 - `held`: nothing goes out until the user sends something or picks Send now (after a Stop, an error, a
-  lock or a restart).
+  lock or a restart). Also true when no message on the list could go by itself: each is `unsure` or
+  `needsEdit`, and none is `sending`.
 - `midReply`: true, the agent reads them after its current step; false, only after this reply.
 - `messages`: oldest first, at most 20. `state` is `waiting`, `sending` (on its way to the agent: no
   Edit, Remove or Send now) or `unsure` (it may already have been read; it goes again only by its own

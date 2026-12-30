@@ -1,9 +1,16 @@
 // @vitest-environment node
 // A chat whose record holds messages read mid-reply, opened by a desktop from before there were any.
 // The rules below are copied from that version (1.1.0-beta.3) and must stay as they were.
-import { describe, expect, it } from 'vitest';
-import { parseChatLine } from '../chat-record.js';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ChatEvent } from '../chat-events.js';
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
+vi.mock('../../state.js', () => ({ AppState: { getInstance: () => ({}) } }));
+vi.mock('../app-saved-chats.js', () => ({ appSavedChats: () => ({}), openVaultsScrub: () => null }));
+
+const { parseChatLine } = await import('../chat-record.js');
+const { app, CHAT, removeFolders, VIEWER } = await import('../../../ipc/__tests__/chat-queue-saved-world.js');
+const { settle } = await import('../../../ipc/__tests__/chat-queue-world.js');
 
 /** The event types that version knew; a line with any other is skipped, and a chat with a skipped line does not continue. */
 const OLD_TYPES = new Set([
@@ -32,30 +39,41 @@ function oldLine(events: readonly ChatEvent[]): OldLine {
 const oldRewindable = (events: readonly ChatEvent[]) => events.flatMap((e) => (e.type === 'user_message' && e.id ? [e.text] : []));
 
 describe('an older desktop', () => {
-  const RECORD: ChatEvent[] = [
-    { type: 'conversation', id: 'session-1', model: null },
-    { type: 'user_message', text: 'Check the backups', id: 'm-1' },
-    { type: 'tool_call', id: 't1', name: 'mcp__conduit__echo', input: {} },
-    { type: 'user_message', text: 'Skip web-02', midReply: true, waitingIds: ['w-1'] },
-    { type: 'tool_result', id: 't1', output: 'ok', isError: false },
-    { type: 'turn_ended', outcome: 'done' },
-    { type: 'user_message', text: 'Then mail me', id: 'm-2', waitingIds: ['w-2'] },
-    { type: 'turn_ended', outcome: 'done' },
-  ];
+  /** What this version saved of a chat with a message read mid-reply, one sent as the reply ended, and one a crash left in doubt that the agent had. */
+  let record: ChatEvent[] = [];
+
+  beforeAll(async () => {
+    const first = app();
+    const claude = await first.replying();
+    await first.says('Skip web-02');
+    claude.beginHandover()!.read();
+    await first.says('Then mail me');
+    claude.end();
+    await settle();
+    await first.says('And the logs');
+    const { id } = claude.beginHandover()!;
+    await first.written();
+    const second = first.restart({ history: new Set([id]) });
+    await second.ask('chat_continue');
+    await settle();
+    await second.written();
+    record = [...(await second.saved.read(CHAT, VIEWER))!.events];
+  });
+  afterAll(removeFolders);
 
   it('knows every line of the chat, so it opens and continues on the same conversation', () => {
-    const lines = RECORD.map((event) => JSON.stringify({ k: 'e', at: 1, event }));
+    const lines = record.map((event) => JSON.stringify({ k: 'e', at: 1, event }));
     for (const line of lines) {
       expect(OLD_TYPES.has(JSON.parse(line).event.type)).toBe(true);
       expect(parseChatLine(line)).not.toBeNull();
     }
-    expect(oldLine(RECORD)).toEqual({
+    expect(oldLine(record)).toEqual({
       conversation: 'session-1',
-      messages: [{ id: 'm-1', text: 'Check the backups' }, { id: null, text: 'Skip web-02' }, { id: 'm-2', text: 'Then mail me' }],
+      messages: [{ id: 'm-1', text: 'Check the backups' }, { id: null, text: 'Skip web-02' }, { id: 'm-2', text: 'Then mail me' }, { id: null, text: 'And the logs' }, { id: 'm-1', text: 'Continue' }],
     });
   });
 
   it('offers no Rewind to a message read mid-reply, and still does to the ones around it', () => {
-    expect(oldRewindable(RECORD)).toEqual(['Check the backups', 'Then mail me']);
+    expect(oldRewindable(record)).toEqual(['Check the backups', 'Then mail me', 'Continue']);
   });
 });

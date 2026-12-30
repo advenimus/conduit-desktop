@@ -428,10 +428,7 @@ export class AppState {
 
   /** Whether each chat's agent is working, which its sessions' idle close waits on. */
   private followChatAgent({ chatId, event }: ChatEventEnvelope): void {
-    if (event.type === 'user_message') this.chatSessionIdle.agentWorking(chatId);
-    else if (event.type === 'turn_ended' || event.type === 'ended' || event.type === 'paused') this.chatSessionIdle.agentDone(chatId);
-    else return;
-    this.chatWorkChanged();
+    if (this.chatSessionIdle.heard(chatId, event)) this.chatWorkChanged();
   }
 
   /** Told when a chat starts or stops working, or closes. */

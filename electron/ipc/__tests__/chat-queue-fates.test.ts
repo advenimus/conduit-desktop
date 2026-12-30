@@ -243,3 +243,37 @@ describe('Send now while Continue still reads a chat that is open', () => {
     expect(w.provider().sent).toEqual(['Go on', 'Look at web-03']);
   });
 });
+
+describe('a message sent by itself to a free chat with messages that stay behind', () => {
+  async function staysBehind(texts: string[]) {
+    const w = world();
+    const claude = await w.replying();
+    for (const text of texts) await w.says(text);
+    claude.beginHandover()!.unsure();
+    claude.end();
+    return w;
+  }
+
+  it('is not too long because of them', async () => {
+    const w = await staysBehind(['a'.repeat(60_000)]);
+    const long = 'b'.repeat(50_000);
+    expect(await w.says(long)).toEqual({ outcome: 'sent' });
+    expect(w.provider().sent[1]).toBe(long);
+  });
+
+  it.each(['chat_send', 'chat_send_now'])('is not one too many because of them: %s', async (channel) => {
+    const w = await staysBehind(Array.from({ length: 20 }, (_, i) => `Check web-${i + 1}`));
+    expect(await w.ipc.invoke(channel, { chatId: CHAT, text: 'Then mail me' })).toEqual({ outcome: 'sent' });
+    expect(w.provider().sent[1]).toBe('Then mail me');
+    expect(listed(w)).toHaveLength(20);
+  });
+
+  it('leaves a list that says it is on hold, since nothing on it goes by itself', async () => {
+    const w = await staysBehind(['Skip web-02']);
+    expect(await w.list()).toEqual({ held: true, messages: [['Skip web-02', 'unsure']] });
+    await w.says('Then mail me');
+    expect((await w.list()).held).toBe(true);
+    await w.says('And the logs');
+    expect((await w.list()).held).toBe(false);
+  });
+});

@@ -81,6 +81,13 @@ describe('the saved chats store', () => {
     expect(fs.existsSync(chatFile())).toBe(false);
   });
 
+  it('saves what is told of a chat from an earlier run that nobody opened since', async () => {
+    await saved(open(), [hello, done]);
+    const note: ChatEvent = { type: 'memory_undone', id: 'n-1' };
+    await open().append(CHAT, note);
+    expect(await open().read(CHAT, OWNER)).toEqual({ header: header(), events: [hello, done, note], skipped: 0 });
+  });
+
   it('does not save an event for a chat that was never begun', async () => {
     const store = open();
     await store.append(CHAT, hello);

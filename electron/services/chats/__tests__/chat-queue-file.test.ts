@@ -72,9 +72,12 @@ describe('reading what waits', () => {
     ['with no list in it', () => plant({ v: 1, messages: 'none' })],
     ['cut short', () => fs.writeFileSync(file(), fs.readFileSync((open().put(CHAT, [ONE]), file()), 'utf8').slice(0, 20))],
     ['copied from another chat', () => plant({ v: 1, messages: [ONE] }, CHAT, OTHER)],
-  ])('is none for a file %s, and the log says so without its words', (_what, make) => {
+  ])('is lost with a file %s, which goes, and the log says so without its words', (_what, make) => {
     make();
-    expect(open().read(CHAT)).toEqual([]);
+    const files = open();
+    expect(files.read(CHAT)).toBeNull();
+    expect(files.read(CHAT)).toEqual([]);
+    expect(fs.existsSync(file())).toBe(false);
     expect(console.warn).toHaveBeenCalledWith('[chats] the waiting messages of a chat are damaged; they are gone');
   });
 });
@@ -142,10 +145,10 @@ describe('writing what waits', () => {
     const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
       throw new TypeError('Skip web-02');
     });
-    files.put(CHAT, [ONE]);
+    expect(files.put(CHAT, [ONE])).toBe(false);
     expect(vi.mocked(console.warn).mock.calls).toEqual([['[chats] could not save the waiting messages of a chat; they are written with the next change', { name: 'TypeError' }]]);
     rename.mockRestore();
-    files.put(CHAT, [ONE, TWO]);
+    expect(files.put(CHAT, [ONE, TWO])).toBe(true);
     expect(open().read(CHAT)).toEqual([ONE, TWO]);
   });
 
@@ -224,7 +227,7 @@ describe('the waiting messages a chat already shows', () => {
 });
 
 describe('the words as they are kept', () => {
-  const keep = (scrub: () => ((text: string) => string) | null, text: string) => savedWaiting({ store: () => ({ waiting: async () => [], saveWaiting: () => {} }), scrub }).keep(text);
+  const keep = (scrub: () => ((text: string) => string) | null, text: string) => savedWaiting({ store: () => ({ waiting: async () => [], saveWaiting: () => true }), scrub }).keep(text);
 
   it('are the user\'s while no secret is in them, and marked once one was taken out', () => {
     expect(keep(() => null, 'Skip web-02')).toStrictEqual({ text: 'Skip web-02' });

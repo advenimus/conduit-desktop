@@ -33,10 +33,10 @@ export interface KeptWaiting {
 
 /** Where the queue keeps what waits. */
 export interface WaitingStore {
-  /** What was kept of a chat before this run; a message its record already shows is left out. */
-  load(chatId: string): Promise<readonly KeptWaiting[]>;
-  /** The chat's list now. What is new or changed is kept when this returns, what left it a moment later. */
-  save(chatId: string, messages: readonly KeptWaiting[]): void;
+  /** What was kept of a chat before this run; a message its record already shows is left out. Null once when it was damaged, and is gone. */
+  load(chatId: string): Promise<readonly KeptWaiting[] | null>;
+  /** The chat's list now. What is new or changed is kept when this returns, what left it a moment later. False when it could not be kept. */
+  save(chatId: string, messages: readonly KeptWaiting[]): boolean;
   /** The words as they may be kept. */
   keep(text: string): Pick<KeptWaiting, 'text' | 'masked'>;
 }
@@ -71,9 +71,10 @@ export function shownWaiting(events: Iterable<ChatEvent>): Set<string> {
 const aadOf = (chatId: string) => Buffer.from(`conduit-saved-chat-waiting-v1:${chatId}`);
 
 export interface WaitingFiles {
-  read(chatId: string): readonly KeptWaiting[];
-  /** Writes what is new or changed at once; a message that left the list stays until `settle`. */
-  put(chatId: string, messages: readonly KeptWaiting[]): void;
+  /** Null for a damaged file, which goes; the chat has none after that. */
+  read(chatId: string): readonly KeptWaiting[] | null;
+  /** Writes what is new or changed at once; a message that left the list stays until `settle`. False when the write failed. */
+  put(chatId: string, messages: readonly KeptWaiting[]): boolean;
   /** Writes the chat's latest list again, for one that could not be written before. */
   again(chatId: string): void;
   /** In the store's turn: takes out what had left the list when `messages` was put. */
@@ -97,7 +98,7 @@ export function waitingFiles(deps: { dir(): string; key(): Buffer | null; /** Th
     return fs.readdirSync(deps.dir()).filter((name) => name.endsWith(WAITING_EXT)).map((name) => name.slice(0, -WAITING_EXT.length)).filter(isChatId);
   };
 
-  const read = (chatId: string): readonly KeptWaiting[] => {
+  const read = (chatId: string): readonly KeptWaiting[] | null => {
     const known = files.get(chatId);
     if (known) return known;
     const key = deps.key();
@@ -111,36 +112,39 @@ export function waitingFiles(deps: { dir(): string; key(): Buffer | null; /** Th
       throw new Error(NOT_READ);
     }
     const messages = parseFile(openLine(key, aadOf(chatId), sealed.trim()));
-    if (messages === null) console.warn(`${LOG} the waiting messages of a chat are damaged; they are gone`);
+    if (messages === null) {
+      console.warn(`${LOG} the waiting messages of a chat are damaged; they are gone`);
+      fs.rmSync(fileOf(chatId), { force: true });
+    }
     files.set(chatId, messages ?? []);
-    return messages ?? [];
+    return messages;
   };
 
-  const write = (chatId: string, from: (file: readonly KeptWaiting[]) => readonly KeptWaiting[]): void => {
+  const write = (chatId: string, from: (file: readonly KeptWaiting[]) => readonly KeptWaiting[]): boolean => {
     const key = deps.key();
-    if (key === null || !deps.onDisk(chatId)) return;
+    if (key === null || !deps.onDisk(chatId)) return true;
     try {
-      const file = read(chatId);
+      const file = read(chatId) ?? [];
       const messages = from(file);
-      if (JSON.stringify(messages) === JSON.stringify(file)) return;
+      if (JSON.stringify(messages) === JSON.stringify(file)) return true;
       if (messages.length === 0) fs.rmSync(fileOf(chatId), { force: true });
       else writeAtomic(fileOf(chatId), `${sealLine(key, aadOf(chatId), JSON.stringify({ v: FILE_VERSION, messages }))}\n`);
       files.set(chatId, messages);
+      return true;
     } catch (err) {
       console.warn(`${LOG} could not save the waiting messages of a chat; they are written with the next change`, { name: errName(err) });
+      return false;
     }
   };
 
   /** Writes the latest list, with those the file holds beyond it that `stays` keeps ahead of it. */
-  const writeWith = (chatId: string, stays: (message: KeptWaiting) => boolean): void => {
+  const writeWith = (chatId: string, stays: (message: KeptWaiting) => boolean): boolean => {
     const now = latest.get(chatId) ?? [];
     const listed = new Set(now.map((m) => m.id));
-    write(chatId, (file) => [...file.filter((m) => !listed.has(m.id) && stays(m)), ...now]);
+    return write(chatId, (file) => [...file.filter((m) => !listed.has(m.id) && stays(m)), ...now]);
   };
 
-  const again = (chatId: string): void => {
-    if (latest.has(chatId)) writeWith(chatId, () => true);
-  };
+  const again = (chatId: string): boolean => !latest.has(chatId) || writeWith(chatId, () => true);
 
   const remove = (chatId: string): void => {
     fs.rmSync(fileOf(chatId), { force: true });
@@ -152,9 +156,9 @@ export function waitingFiles(deps: { dir(): string; key(): Buffer | null; /** Th
     read,
     put: (chatId, messages) => {
       latest.set(chatId, messages);
-      again(chatId);
+      return again(chatId);
     },
-    again,
+    again: (chatId) => void again(chatId),
     settle: (chatId, messages) => {
       const then = new Set(messages.map((m) => m.id));
       writeWith(chatId, (m) => then.has(m.id));
@@ -172,7 +176,7 @@ export function waitingFiles(deps: { dir(): string; key(): Buffer | null; /** Th
 
 /** The queue's store over the saved chats. */
 export function savedWaiting(deps: {
-  store(): { waiting(chatId: string): Promise<readonly KeptWaiting[]>; saveWaiting(chatId: string, messages: readonly KeptWaiting[]): void };
+  store(): { waiting(chatId: string): Promise<readonly KeptWaiting[] | null>; saveWaiting(chatId: string, messages: readonly KeptWaiting[]): boolean };
   /** Scrubs the secret values of every usable open vault; null when none is open. */
   scrub(): Scrub | null;
 }): WaitingStore {

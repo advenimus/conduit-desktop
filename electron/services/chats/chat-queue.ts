@@ -53,8 +53,8 @@ export interface Batch {
   readonly kept: string;
   /** None of its messages is on the list any more. */
   readonly gone: boolean;
-  /** The provider is about to get it: from here on, a crash leaves nobody sure whether it did. */
-  handed(): void;
+  /** The provider is about to get it: from here on, a crash leaves nobody sure whether it did. False when that could not be saved. */
+  handed(): boolean;
   /** The agent has it: its messages leave the list. */
   sent(): void;
   /** The agent never had it: its messages are again as they were. */
@@ -107,10 +107,11 @@ const joined = (messages: readonly { readonly text: string }[]): string => messa
 
 const NONE: Waiting = { held: false, entries: [] };
 
-/** The list as the user sees it. */
+/** The list as the user sees it: on hold also when nothing on it could go by itself. */
 function listOf({ held, entries }: Waiting, midReply: boolean): WaitingList {
   const listed = entries.filter((e) => !(e.straight && e.state === 'sending'));
-  return { held: held && listed.length > 0, messages: listed.map(({ id, text, state, needsEdit }) => ({ id, text, state, ...(needsEdit ? { needsEdit } : {}) })), ...(midReply ? { midReply } : {}) };
+  const stays = held || !listed.some((e) => free(e) || e.state === 'sending');
+  return { held: stays && listed.length > 0, messages: listed.map(({ id, text, state, needsEdit }) => ({ id, text, state, ...(needsEdit ? { needsEdit } : {}) })), ...(midReply ? { midReply } : {}) };
 }
 
 /** The list as it is kept: a message sent straight to a free chat is not, nor is one only picked to go marked as handed over. */
@@ -144,7 +145,11 @@ export class ChatQueue {
   private readonly midReply = new Set<string>();
 
   /** Without a store, the lists last as long as the app runs. */
-  constructor(private readonly store: WaitingStore | null = null) {}
+  constructor(
+    private readonly store: WaitingStore | null = null,
+    /** Told once of a chat whose kept messages were damaged. */
+    private readonly onLost: (chatId: string) => void = () => {},
+  ) {}
 
   /** A chat begun now has nothing kept from before. */
   begin(chatId: string): void {
@@ -161,6 +166,10 @@ export class ChatQueue {
     const kept = await this.store.load(chatId);
     if (this.loaded.has(chatId)) return;
     this.loaded.add(chatId);
+    if (kept === null) {
+      this.onLost(chatId);
+      return;
+    }
     const entries = kept.map(({ id, text, masked, state, handover }): Entry => ({
       id,
       text,
@@ -222,7 +231,7 @@ export class ChatQueue {
 
   /** Adds a message the user sent at the end of the list; held ones are free to go with it. */
   add(chatId: string, text: string): void {
-    const entry = this.entry(chatId, text);
+    const entry = this.entry(text, this.of(chatId).entries, false);
     this.set(chatId, { held: false, entries: [...this.of(chatId).entries, entry] });
   }
 
@@ -253,7 +262,7 @@ export class ChatQueue {
   claimWith(chatId: string, text: string): Batch {
     // By itself it goes straight to the provider, which has its own limit.
     const { entries: before } = this.of(chatId);
-    const own = { ...this.entry(chatId, text, before.length === 0), straight: true };
+    const own = { ...this.entry(text, before.filter(free)), straight: true };
     const entries = [...before, own];
     return this.leave(chatId, { held: false, entries }, entries.filter(free), own);
   }
@@ -267,8 +276,9 @@ export class ChatQueue {
 
   /** The message the user sends now, by itself; the others stay as they are. `straight`: the chat is free. */
   claimAlone(chatId: string, text: string, straight: boolean): Batch {
-    const own = { ...this.entry(chatId, text, true), straight };
     const { held, entries } = this.of(chatId);
+    // The words of the others do not go with it; their number counts only where it waits among them.
+    const own = { ...this.entry(text, straight ? [] : entries, true), straight };
     return this.leave(chatId, { held, entries: [...entries, own] }, [own], own);
   }
 
@@ -286,10 +296,10 @@ export class ChatQueue {
     this.change(chatId, (e) => (e.handover !== handover ? e : read ? leftFor('agent', e) : { ...e, handover: null }));
   }
 
-  private entry(chatId: string, text: string, anyLength = false): Entry {
-    const { entries } = this.of(chatId);
-    if (entries.length >= WAITING_MAX) throw new Error(TOO_MANY);
-    if (!anyLength && joined([...entries, { text }]).length > WAITING_TEXT_MAX) throw new Error(TOO_LONG);
+  /** A new message, unless it is too much with `others`: those it waits among, or goes with. */
+  private entry(text: string, others: readonly Entry[], anyLength = others.length === 0): Entry {
+    if (others.length >= WAITING_MAX) throw new Error(TOO_MANY);
+    if (!anyLength && joined([...others, { text }]).length > WAITING_TEXT_MAX) throw new Error(TOO_LONG);
     return { id: randomUUID(), text, state: 'waiting', batch: null, before: 'waiting', straight: false, kept: this.store?.keep(text) ?? { text }, handover: null, leaves: { why: null } };
   }
 
@@ -350,26 +360,28 @@ export class ChatQueue {
     };
   }
 
-  /** Changes each message of the list; null drops it. */
-  private change(chatId: string, to: (entry: Entry) => Entry | null): void {
-    this.set(chatId, { held: this.of(chatId).held, entries: this.of(chatId).entries.flatMap((e) => to(e) ?? []) });
+  /** Changes each message of the list; null drops it. False when the list could not be saved. */
+  private change(chatId: string, to: (entry: Entry) => Entry | null): boolean {
+    return this.set(chatId, { held: this.of(chatId).held, entries: this.of(chatId).entries.flatMap((e) => to(e) ?? []) });
   }
 
   private of(chatId: string): Waiting {
     return this.chats.get(chatId) ?? NONE;
   }
 
-  /** A list with nothing in it is not held. */
-  private set(chatId: string, waiting: Waiting): void {
+  /** A list with nothing in it is not held. False when the list could not be saved. */
+  private set(chatId: string, waiting: Waiting): boolean {
     const before = this.list(chatId);
+    let saved = true;
     const keptBefore = JSON.stringify(keptOf(this.of(chatId)));
     if (waiting.entries.length === 0) this.chats.delete(chatId);
     else this.chats.set(chatId, waiting);
     if (this.store) {
       const kept = keptOf(this.of(chatId));
-      if (JSON.stringify(kept) !== keptBefore) this.store.save(chatId, kept);
+      if (JSON.stringify(kept) !== keptBefore) saved = this.store.save(chatId, kept);
     }
     this.tell(chatId, before);
+    return saved;
   }
 
   private tell(chatId: string, before: WaitingList): void {

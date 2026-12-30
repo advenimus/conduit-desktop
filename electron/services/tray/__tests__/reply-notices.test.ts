@@ -19,6 +19,7 @@ function setup(overrides: Partial<ReplyNoticeDeps> = {}, wanted: ReadonlyArray<'
     chatName: async () => 'Fix the backup job',
     scheduleName: () => 'Nightly report',
     clean: (text) => text,
+    goesOn: () => false,
     open,
     ...overrides,
   };

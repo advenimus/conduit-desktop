@@ -133,7 +133,7 @@ describe('a phone that watches a chat with its waiting messages', () => {
       [false, []],
       [false, [['And the logs', 'waiting']]],
       [false, [['And the logs', 'sending']]],
-      [false, [['And the logs', 'unsure']]],
+      [true, [['And the logs', 'unsure']]],
     ]);
   });
 

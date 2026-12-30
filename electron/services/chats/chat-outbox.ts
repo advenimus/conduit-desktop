@@ -87,6 +87,7 @@ export class ChatOutbox {
       signal.throwIfAborted();
       // Found read as the chat opened, so the agent has it.
       if (batch?.gone) return true;
+      // Goes also when the mark cannot be saved, or a full disk would stop the chat; after a crash the user decides.
       batch?.handed();
       await send(chat, signal);
       // The chat closed before it could show the message, so the user would never know it went.
@@ -186,7 +187,11 @@ export class ChatOutbox {
     if (busy || !this.deps.chatOf(chatId)?.running) return null;
     const batch = this.deps.queue.claim(chatId);
     if (!batch) return null;
-    batch.handed();
+    // Unmarked, a crash would bring it back as one the agent never had. It goes as the reply ends.
+    if (!batch.handed()) {
+      batch.back();
+      return null;
+    }
     this.handovers.set(chatId, batch);
     const settle = (how: () => void, read?: ChatEvent) => {
       if (this.handovers.get(chatId) !== batch) return;

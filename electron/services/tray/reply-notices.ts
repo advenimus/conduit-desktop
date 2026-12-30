@@ -22,7 +22,7 @@ export interface ReplyNoticeDeps {
   /** The scheduled chat's name; null when it is gone. */
   scheduleName(scheduleId: string): string | null;
   /** Another message goes out in this chat right after the reply that ends now; absent: never. */
-  goesOn?(chatId: string): boolean;
+  goesOn(chatId: string): boolean;
   /** Masks secrets in a text the user wrote. */
   clean(text: string): string;
   open(target: TrayOpen): void;
@@ -132,7 +132,7 @@ export function replyNotices(deps: ReplyNoticeDeps): ReplyNotices {
       if (event.type !== 'turn_ended') return;
       const text = lastText.take(chatId);
       const scheduleId = runs.take(chatId);
-      const kind: ReplyNoticeKind | null = scheduleId !== undefined ? 'done' : !deps.goesOn?.(chatId) && sent.take(chatId) ? 'replied' : null;
+      const kind: ReplyNoticeKind | null = scheduleId !== undefined ? 'done' : !deps.goesOn(chatId) && sent.take(chatId) ? 'replied' : null;
       if (kind === null || deps.windowInFront() || !deps.wants(kind)) return;
       try {
         if (scheduleId !== undefined) finished(chatId, scheduleId, event.outcome);

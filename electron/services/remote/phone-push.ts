@@ -67,7 +67,7 @@ export interface PhonePushDeps {
   send(push: PhonePush): Promise<PushResult>;
   presence: Presence;
   /** Another message goes out in this chat right after the reply that ends now; absent: never. */
-  goesOn?(chatId: string): boolean;
+  goesOn(chatId: string): boolean;
 }
 
 export interface PhonePushes {
@@ -375,7 +375,7 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
     chatEvent(chatId, event) {
       if (event.type === 'scheduled_run') runs.add(chatId);
       if (event.type !== 'turn_ended') return;
-      const kind = runs.take(chatId) ? 'done' : !deps.goesOn?.(chatId) && wrote.take(chatId) ? 'replied' : null;
+      const kind = runs.take(chatId) ? 'done' : !deps.goesOn(chatId) && wrote.take(chatId) ? 'replied' : null;
       if (kind !== null && away()) send((hostId) => ({ hostId, kind, chatId }));
     },
   };

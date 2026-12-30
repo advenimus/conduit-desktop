@@ -113,9 +113,9 @@ export interface SavedChats {
   /** false when there is no such chat, or `viewerId` may not see it. */
   remove(chatId: string, viewerId: string | null): Promise<boolean>;
   /** What waits in the chat, kept from before; a message the chat already shows is left out. Ask `sees` first. */
-  waiting(chatId: string): Promise<readonly KeptWaiting[]>;
+  waiting(chatId: string): Promise<readonly KeptWaiting[] | null>;
   /** Keeps what waits in the chat: what is new or changed at once, while a message that left the list stays kept until the events appended before this are saved. */
-  saveWaiting(chatId: string, messages: readonly KeptWaiting[]): void;
+  saveWaiting(chatId: string, messages: readonly KeptWaiting[]): boolean;
   /** Only while unreadable: removes the chats no key opens and saves what is in memory under a new key. */
   startOver(): Promise<void>;
   /** Screenshots kept in the chats `viewerId` may see, on disk and in memory. */
@@ -341,7 +341,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
   };
 
   const append = async (chatId: string, event: ChatEvent): Promise<void> => {
-    const header = headers.get(chatId);
+    const known = headers.get(chatId);
+    // Such as a note in a chat of an earlier run that nobody opened since.
+    const header = known ?? ((await ready()) === 'saved' && isChatId(chatId) ? readDisk(chatId)?.header : undefined);
+    if (header && !known) headers.set(chatId, header);
     if (!header) {
       console.warn(`${LOG} an event came for a chat that was never begun; it is not saved`);
       return;
@@ -603,10 +606,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     }
   };
 
-  const waiting = async (chatId: string): Promise<readonly KeptWaiting[]> => {
+  const waiting = async (chatId: string): Promise<readonly KeptWaiting[] | null> => {
     if (!isChatId(chatId) || (await ready()) !== 'saved') return [];
     const messages = waits.read(chatId);
-    if (messages.length === 0) return [];
+    if (messages === null || messages.length === 0) return messages;
     const shown = shownWaiting((readChat(chatId)?.events ?? []).map((k) => k.event));
     return messages.filter((m) => !shown.has(m.id));
   };
@@ -657,14 +660,15 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     remove: (chatId, viewerId) => next(() => remove(chatId, viewerId)),
     waiting: (chatId) => next(() => waiting(chatId)),
     saveWaiting: (chatId, messages) => {
-      if (!isChatId(chatId)) return;
-      waits.put(chatId, messages);
+      if (!isChatId(chatId)) return true;
+      const kept = waits.put(chatId, messages);
       void next(async () => {
         if ((await ready()) !== 'saved') return;
         // Until the events are written, what they say was sent stays in the file.
         if (held.has(chatId)) unsettled.set(chatId, messages);
         else waits.settle(chatId, messages);
       });
+      return kept;
     },
     startOver: () => next(startOver),
     screenshotCount: (viewerId) => next(() => screenshotCount(viewerId)),

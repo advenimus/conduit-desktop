@@ -3,7 +3,7 @@
 // one goes only as a tool call completes. Codex's answer means it took the message; the agent has it
 // once the thread names it back as a user message, under the id it was sent with.
 
-import type { Handover, ProviderChatPorts } from '../../chats/chat-host.js';
+import type { Handover, ProviderChatPorts } from '../../chats/provider-chat.js';
 import { CODEX_ANSWER_LIMIT_MS, within } from './codex-limits.js';
 import { CodexRefusal } from './codex-rpc.js';
 

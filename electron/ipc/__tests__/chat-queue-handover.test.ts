@@ -52,7 +52,7 @@ describe('a handover', () => {
   it('keeps a message nobody can tell was read, and sends it only by its own Send now or Edit', async () => {
     const { w, claude } = await waitingChat('Skip web-02');
     claude.beginHandover()!.unsure();
-    expect(await w.list()).toEqual({ held: false, messages: [['Skip web-02', 'unsure']] });
+    expect(await w.list()).toEqual({ held: true, messages: [['Skip web-02', 'unsure']] });
     expect(claude.beginHandover()).toBeNull();
     await w.says('Then mail me');
     claude.end();

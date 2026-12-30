@@ -246,6 +246,41 @@ describe('waiting messages when the disk fails', () => {
     expect((await a.restart().list()).messages).toEqual([['Skip web-02', 'waiting'], ['Then mail me', 'waiting'], ['And the logs', 'waiting']]);
   });
 
+  it.each([
+    ['the mark that it was handed over cannot be saved', true, []],
+    ['the mark is saved', false, ['Skip web-02']],
+  ])('are not given to the agent during a reply when a crash could send them twice: %s', async (_what, fails, given) => {
+    const a = await waitingApp(['Skip web-02']);
+    await a.written();
+    const rename = vi.spyOn(fs, 'renameSync');
+    if (fails) rename.mockImplementation(() => {
+      throw new Error('ENOSPC');
+    });
+    const handover = a.provider().beginHandover();
+    rename.mockRestore();
+    expect(handover === null ? [] : [handover.text]).toEqual(given);
+    if (!fails) return;
+    expect(await a.list()).toEqual({ held: false, messages: [['Skip web-02', 'waiting']] });
+    a.provider().end();
+    await settle();
+    expect(a.provider().sent).toEqual(['Check the backups', 'Skip web-02']);
+  });
+
+  it('are told as lost once, in the chat, when their file is damaged', async () => {
+    const before = await waitingApp(['Skip web-02']);
+    const notices = async (a: App) => (await a.saved.read(CHAT, VIEWER))!.events.flatMap((e) => (e.type === 'notice' ? [e.text] : []));
+    fs.writeFileSync(path.join(before.dir, `${CHAT}.waiting`), 'damaged');
+    const after = before.restart();
+    await after.list();
+    await after.list();
+    await after.written();
+    expect(await notices(after)).toEqual(['The waiting messages of this chat could not be read and are gone.']);
+    const again = after.restart();
+    await again.list();
+    await again.written();
+    expect(await notices(again)).toEqual(['The waiting messages of this chat could not be read and are gone.']);
+  });
+
   it('are none when their file is damaged, and the chat still opens', async () => {
     const before = await waitingApp(['Skip web-02']);
     fs.writeFileSync(path.join(before.dir, `${CHAT}.waiting`), 'damaged');
