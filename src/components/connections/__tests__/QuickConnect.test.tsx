@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
 import QuickConnect from "../QuickConnect";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useSessionStore } from "../../../stores/sessionStore";
 import { clickScrim, closeButton, pressEscape, topPanel } from "../../common/__tests__/dialogClose";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
@@ -112,6 +113,26 @@ describe("QuickConnect", () => {
       fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     });
     expect(sshArgs()).toMatchObject({ host: "10.0.0.1", credentialId: "c1", vaultId: "tv-clinic" });
+  });
+
+  it("does not bring back a remote desktop tab closed while it was connecting, and closes the session", async () => {
+    let answer!: (value: unknown) => void;
+    invoke.mockImplementation((channel) => (channel === "rdp_connect" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null)));
+    useSessionStore.getState().clearAll();
+    render(<QuickConnect onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("radio", { name: "RDP" }));
+    fireEvent.change(screen.getByLabelText("Host"), { target: { value: "10.0.0.1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    });
+    const [tab] = useSessionStore.getState().sessions;
+    await act(() => useSessionStore.getState().closeSession(tab.id));
+    invoke.mockClear();
+
+    await act(async () => answer({ width: 800, height: 600 }));
+
+    expect(useSessionStore.getState().sessions).toEqual([]);
+    expect(invoke.mock.calls).toEqual([["rdp_disconnect", { sessionId: tab.id }]]);
   });
 
   it("closes on Escape and its close button, not on a scrim click (3.12.1)", () => {

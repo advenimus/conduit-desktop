@@ -202,29 +202,33 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   closeSession: async (id) => {
     if (isPinnedTab(id)) return;
-    const session = get().sessions.find((s) => s.id === id);
-    try {
-      if (session?.type === "document" || session?.type === "dashboard") {
-        // No IPC cleanup needed
-      } else if (session?.type === "command") {
-        await invoke("command_cancel", { sessionId: id }).catch(() => {});
-        disposeCommandEntry(id);
-      } else if (session?.type === "web") {
-        await invoke("web_session_close", { sessionId: id });
-      } else if (session?.type === "rdp") {
-        await invoke("rdp_disconnect", { sessionId: id });
-      } else if (session?.type === "vnc") {
-        await invoke("vnc_disconnect", { sessionId: id });
-      } else {
-        await invoke("terminal_close", { sessionId: id });
-        disposeTerminalEntry(id);
-      }
-    } catch (error) {
-      console.error("Failed to close session:", error);
-    }
+    const type = get().sessions.find((s) => s.id === id)?.type;
+    // These hold nothing to end, so their tab goes at once.
+    if (type !== "document" && type !== "dashboard") await releaseSession(id, type);
     get().removeSession(id);
   },
 }));
+
+/** Ends what a connection, command or terminal holds, in the main process and in the window. Its tab is the caller's to remove. */
+export async function releaseSession(id: string, type: SessionType | undefined): Promise<void> {
+  try {
+    if (type === "command") {
+      await invoke("command_cancel", { sessionId: id }).catch(() => {});
+      disposeCommandEntry(id);
+    } else if (type === "web") {
+      await invoke("web_session_close", { sessionId: id });
+    } else if (type === "rdp") {
+      await invoke("rdp_disconnect", { sessionId: id });
+    } else if (type === "vnc") {
+      await invoke("vnc_disconnect", { sessionId: id });
+    } else {
+      await invoke("terminal_close", { sessionId: id });
+      disposeTerminalEntry(id);
+    }
+  } catch (error) {
+    console.error("Failed to close session:", error);
+  }
+}
 
 /** The main process closed a session (an agent's connection_close, a chat ending, a lock); its tab goes too. */
 export const SESSION_CLOSED_EVENT = "session:closed";

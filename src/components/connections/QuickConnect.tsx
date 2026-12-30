@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { invoke } from "../../lib/electron";
-import { useSessionStore, SessionType } from "../../stores/sessionStore";
+import { releaseSession, useSessionStore, SessionType } from "../../stores/sessionStore";
 import PasswordGenerateButton from "../tools/PasswordGenerateButton";
 import { useVaultStore } from "../../stores/vaultStore";
 import { entriesVaultId } from "../../stores/entryVault";
@@ -103,6 +103,7 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
             width: w,
             height: h,
           }).then((result) => {
+            if (!useSessionStore.getState().sessions.some((s) => s.id === sessionId)) return releaseSession(sessionId, "rdp");
             useSessionStore.getState().addSession({
               id: sessionId,
               type: "rdp",

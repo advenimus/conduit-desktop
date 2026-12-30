@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "../lib/electron";
 import type { EntryMeta, EntryDetail, FolderData, ResolvedCredential, EntryType, RdpEntryConfig, WebEntryConfig } from "../types/entry";
-import { useSessionStore } from "./sessionStore";
+import { releaseSession, useSessionStore } from "./sessionStore";
 import { seePlansToastAction } from "../lib/plans";
 import { useSettingsStore } from "./settingsStore";
 import { useVaultStore } from "./vaultStore";
@@ -200,10 +200,21 @@ interface EntryState extends VaultEntriesShape {
   reconnectRdpSession: (entryId: string) => Promise<void>;
 }
 
-// Tabs with a connect in flight, so a double-click does not start a second session in one.
-const connectingTabs = new Set<string>();
+interface ConnectAttempt {
+  /** Set while another connect in the tab has to wait, so a double-click does not start a second session in one. */
+  inFlight: boolean;
+}
 
-export const isConnectInFlight = (tabId: string): boolean => connectingTabs.has(tabId);
+// The latest connect of each tab. A closed tab drops its own, so its entry can be opened again and the old connect knows.
+const attempts = new Map<string, ConnectAttempt>();
+
+useSessionStore.subscribe((state, prev) => {
+  if (state.sessions === prev.sessions) return;
+  const open = new Set((state.sessions ?? []).map((s) => s.id));
+  for (const { id } of prev.sessions ?? []) if (!open.has(id)) attempts.delete(id);
+});
+
+export const isConnectInFlight = (tabId: string): boolean => attempts.get(tabId)?.inFlight === true;
 
 function toastEntryLocked(): void {
   toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
@@ -270,9 +281,14 @@ async function connectEntry(
   sessionStore: ReturnType<typeof useSessionStore.getState>,
   vaultId: string | null,
   tabId: string,
+  closedSince: () => boolean,
   credentialId?: string,
 ): Promise<string> {
   const picked = credentialId ? { credentialId } : {};
+  // A remote desktop or VNC session goes by its tab's id, which a tab opened since may hold for a session of its own.
+  const releaseUnlessReopened = async (type: "rdp" | "vnc") => {
+    if (!useSessionStore.getState().sessions.some((s) => s.id === tabId)) await releaseSession(tabId, type);
+  };
 
   if (entry.entry_type === "document") {
     sessionStore.addSession({
@@ -324,7 +340,8 @@ async function connectEntry(
       vaultId,
       entryId: entry.id,
       ...picked,
-    }).then((result) => {
+    }).then(async (result) => {
+      if (closedSince()) return releaseUnlessReopened("rdp");
       useSessionStore.getState().addSession({
         id: tabId, type: "rdp", title: entry.name,
         status: "connected", entryId: entry.id, vaultId,
@@ -335,6 +352,7 @@ async function connectEntry(
         },
       });
     }).catch((err) => {
+      if (closedSince()) return;
       const msg = errorText(err, "Connection failed");
       useSessionStore.getState().updateSessionStatus(tabId, "disconnected", msg);
     });
@@ -354,7 +372,8 @@ async function connectEntry(
       entryId: entry.id,
       ...picked,
     });
-    sessionStore.updateSessionStatus(tabId, "connected");
+    if (closedSince()) await releaseUnlessReopened("vnc");
+    else sessionStore.updateSessionStatus(tabId, "connected");
     return tabId;
   }
 
@@ -371,6 +390,10 @@ async function connectEntry(
       entryId: entry.id,
       ...picked,
     });
+    if (closedSince()) {
+      await releaseSession(realSessionId, "ssh");
+      return tabId;
+    }
     sessionStore.replaceSessionId(tabId, realSessionId, { status: "connected" });
     return realSessionId;
   }
@@ -389,6 +412,10 @@ async function connectEntry(
       entryId: entry.id,
       engine: resolvedWeb.engine,
     });
+    if (closedSince()) {
+      await releaseSession(realSessionId, "web");
+      return tabId;
+    }
     sessionStore.replaceSessionId(tabId, realSessionId, { status: "connected" });
     return realSessionId;
   }
@@ -397,18 +424,22 @@ async function connectEntry(
 
 /** Connects the entry in the tab `tabId`, leaving a failure on that tab. Resolves to the tab's id. */
 async function connectInTab(entry: EntryMeta, vaultIdArg: string | null | undefined, tabId: string, credentialId?: string): Promise<string> {
-  if (connectingTabs.has(tabId)) return tabId;
-  connectingTabs.add(tabId);
+  if (isConnectInFlight(tabId)) return tabId;
+  const attempt: ConnectAttempt = { inFlight: true };
+  attempts.set(tabId, attempt);
+  const closedSince = () => attempts.get(tabId) !== attempt;
   const sessionStore = useSessionStore.getState();
   try {
     const vaultId = await targetVault(vaultIdArg);
-    return await connectEntry(entry, sessionStore, vaultId, tabId, credentialId);
+    // A reconnect's tab can be closed already; connecting would bring it back.
+    if (closedSince()) return tabId;
+    return await connectEntry(entry, sessionStore, vaultId, tabId, closedSince, credentialId);
   } catch (err) {
-    sessionStore.updateSessionStatus(tabId, "disconnected", errorText(err, "Connection failed"));
+    if (!closedSince()) sessionStore.updateSessionStatus(tabId, "disconnected", errorText(err, "Connection failed"));
     console.error("Failed to open entry:", err);
     return tabId;
   } finally {
-    connectingTabs.delete(tabId);
+    attempt.inFlight = false;
   }
 }
 
@@ -776,7 +807,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     if (!session?.entryId) return;
     if (session.metadata?.reconnecting) return; // guard against double-click
     // A first connect changes the tab's id as it finishes, which would leave this reconnect with no tab to finish on.
-    if (connectingTabs.has(sessionId)) return;
+    if (isConnectInFlight(sessionId)) return;
 
     const entryId = session.entryId;
     const sessionType = session.type;
