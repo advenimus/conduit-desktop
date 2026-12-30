@@ -229,7 +229,7 @@ describe("Review changes (3.12.1, B12)", () => {
 });
 
 describe("the delete confirm inside Recently deleted (3.12.1, B19)", () => {
-  const erasable: RecentlyDeletedItem = { row: { tbl: 1, rowId: "a" }, title: "item a", entryType: "ssh", diedMs: Date.now(), deviceName: null, redacted: false };
+  const erasable: RecentlyDeletedItem = { row: { tbl: 1, rowId: "a" }, title: "item a", entryType: "ssh", credentialType: null, diedMs: Date.now(), deviceName: null, redacted: false };
 
   async function openConfirm(): Promise<void> {
     invoke.mockImplementation(async (channel) => (channel === "sync_recently_deleted" ? [erasable] : null));

@@ -28,6 +28,7 @@ export const RECENTLY_DELETED_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 const NAME_REG = 'name';
 const ENTRY_TYPE_REG = 'entry_type';
+const CREDENTIAL_TYPE_REG = 'credential_type';
 const HISTORY_ENTRY_REG = 'entry_id';
 
 /** Dead entries and folders (not history), newest first; last 30 days unless showAll. */
@@ -44,6 +45,7 @@ export function listRecentlyDeleted(state: SyncState, nowMs: number, showAll: bo
       row: row.key,
       title: textValue(row, fixedDef(row.key.tbl, NAME_REG)) ?? '',
       entryType: row.key.tbl === TBL.entries ? textValue(row, fixedDef(TBL.entries, ENTRY_TYPE_REG)) : null,
+      credentialType: row.key.tbl === TBL.entries ? textValue(row, fixedDef(TBL.entries, CREDENTIAL_TYPE_REG)) : null,
       diedMs,
       diedDev: row.grave?.diedDev ?? dead.dev,
       redacted: row.grave?.redacted ?? false,

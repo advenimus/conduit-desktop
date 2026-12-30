@@ -9,17 +9,24 @@ import type { RecentlyDeletedItem, SyncRowKey } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { BusyState, Button, Callout, Card, Checkbox, EmptyState, IconSlot, ListRow } from "@conduit/design-system";
 import { titleWhenCut } from "../../lib/cutTitle";
-import { typeLabel } from "../../lib/entryKind";
+import { entryKindOf, typeLabel } from "../../lib/entryKind";
 import EntryTypeChip from "../entries/EntryTypeChip";
 import type { EntryType } from "../../types/entry";
 import { deviceNameOr, formatAgo, plural } from "./sync-copy";
 
 type PendingDelete = { readonly rows: readonly SyncRowKey[] } | { readonly all: true } | null;
 
+/** The fields that say what a deleted entry was; null for a folder or an erased record. */
+function deletedEntry(item: RecentlyDeletedItem) {
+  if (!item.entryType) return null;
+  return { entry_type: item.entryType as EntryType, credential_type: item.credentialType };
+}
+
 /** The entry's own chip, as the tree drew it; a folder and an unknown kind get a plain drawing in the same box. */
 function ItemDrawing({ item }: { item: RecentlyDeletedItem }) {
-  if (item.row.tbl === 1 && item.entryType) {
-    return <EntryTypeChip size="sm" entry={{ entry_type: item.entryType as EntryType, credential_type: null, icon: null, color: null }} />;
+  const entry = deletedEntry(item);
+  if (item.row.tbl === 1 && entry) {
+    return <EntryTypeChip size="sm" entry={{ ...entry, icon: null, color: null }} />;
   }
   return (
     <span className="flex size-chip items-center justify-center text-ink-muted">
@@ -29,6 +36,7 @@ function ItemDrawing({ item }: { item: RecentlyDeletedItem }) {
 }
 
 function ItemRow({ item, checked, onToggle }: { item: RecentlyDeletedItem; checked: boolean; onToggle: () => void }) {
+  const entry = deletedEntry(item);
   const by = item.deviceName ? ` on ${deviceNameOr(item.deviceName)}` : "";
   return (
     <ListRow
@@ -39,7 +47,7 @@ function ItemRow({ item, checked, onToggle }: { item: RecentlyDeletedItem; check
       description={
         <span data-cv-row-detail="" className="block truncate" onPointerEnter={titleWhenCut}>
           {item.redacted ? "Erased permanently" : `Deleted ${formatAgo(item.diedMs)}${by}`}
-          {item.entryType ? ` · ${typeLabel(item.entryType)}` : ""}
+          {entry ? ` · ${typeLabel(entryKindOf(entry))}` : ""}
         </span>
       }
     >

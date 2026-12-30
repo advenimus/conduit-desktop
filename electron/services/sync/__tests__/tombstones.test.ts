@@ -69,6 +69,12 @@ describe('listRecentlyDeleted (4.7)', () => {
     const item = listRecentlyDeleted(erased, NOW, false).find((i) => i.row.rowId === 'Graved');
     expect(item).toMatchObject({ title: '', entryType: null, redacted: true });
   });
+  it('carries the credential type of a dead entry until Delete permanently erases it', () => {
+    const gw = buildState([killed(entry('GW', { entry_type: 'credential', credential_type: 'rd_gateway' }), NOW - DAY)]);
+    expect(listRecentlyDeleted(gw, NOW, false)[0]).toMatchObject({ entryType: 'credential', credentialType: 'rd_gateway' });
+    const erased = deletePermanently(gw, [{ tbl: 1, rowId: 'GW' }]);
+    expect(listRecentlyDeleted(erased, NOW, false)[0]).toMatchObject({ entryType: null, credentialType: null, redacted: true });
+  });
 });
 
 describe('deletePermanently (4.7)', () => {

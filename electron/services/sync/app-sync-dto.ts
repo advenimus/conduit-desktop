@@ -602,6 +602,7 @@ export interface RecentlyDeletedItem {
   readonly row: SyncRowKey;
   readonly title: string;
   readonly entryType: string | null;
+  readonly credentialType: string | null;
   readonly diedMs: number;
   readonly deviceName: string | null;
   /** "Delete permanently" already ran: only the record is left. */

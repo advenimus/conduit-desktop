@@ -6,7 +6,7 @@ import type { RecentlyDeletedItem } from "../../../types/sync";
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 
 function item(id: string, redacted: boolean): RecentlyDeletedItem {
-  return { row: { tbl: 1, rowId: id }, title: `item ${id}`, entryType: "ssh", diedMs: Date.now() - 60_000, deviceName: null, redacted };
+  return { row: { tbl: 1, rowId: id }, title: `item ${id}`, entryType: "ssh", credentialType: null, diedMs: Date.now() - 60_000, deviceName: null, redacted };
 }
 
 function showList(items: readonly RecentlyDeletedItem[]): void {
@@ -36,6 +36,12 @@ describe("RecentlyDeletedPanel", () => {
     showList([item("a", true), item("b", false)]);
     expect(await screen.findByText("item b")).toBeInTheDocument();
     expect(eraseAll()).toBeEnabled();
+  });
+
+  it("calls a deleted gateway RD Gateway, not Credential", async () => {
+    showList([{ ...item("gw", false), entryType: "credential", credentialType: "rd_gateway" }]);
+    expect(await screen.findByText(/· RD Gateway$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Credential/)).not.toBeInTheDocument();
   });
 
   it("disables it for an empty list", async () => {

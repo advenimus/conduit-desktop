@@ -249,6 +249,7 @@ export function deletedDto(state: SyncState, items: readonly DeletedItem[]): Dto
     row: rowDto(d.row),
     title: d.title,
     entryType: d.entryType,
+    credentialType: d.credentialType,
     diedMs: d.diedMs,
     deviceName: deviceNameOfDev(state, d.diedDev, names),
     redacted: d.redacted,
