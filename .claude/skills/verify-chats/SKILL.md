@@ -52,6 +52,7 @@ is the `verify` skill.
 | `change-waiting` | runs | Edit puts a message ahead of what was typed, Up brings back the newest, Remove drops one, the 21st is refused with its text back in the box, and Cmd or Ctrl+Enter stops the reply and sends what was typed by itself. |
 | `waiting-kept-after-quit` | runs | After a quit the messages are there on hold and no process starts; Continue leaves them on hold; deleting the chat deletes their file. |
 | `waiting-kept-after-kill` | runs | Conduit is killed (SIGKILL) with a message handed over: it comes back saying "May already have been read", nothing starts, and its own Send now sends it once while the other stays on hold. |
+| `maybe-read-stays-behind` | runs | After the same kill a new message takes the plain held message along; the one that may have been read stays on the list with all its buttons, and the agent does not get it. |
 | `lock-holds-waiting` | runs | Locking a vault the chat uses pauses the chat and puts its messages on hold; unlocking and Continue send none of them. |
 
 The chat checks of the `approvals` and `external-agents` suites (`verify-agents`) follow the same rule.
@@ -87,7 +88,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 5 minutes with setup (about 8 s of build and Vite, then 38 scenarios of a few seconds each).
+About 5 minutes with setup (about 8 s of build and Vite, then 39 scenarios of a few seconds each).
 
 ## When something fails
 

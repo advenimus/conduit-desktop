@@ -242,8 +242,8 @@ export async function waitingKeptAfterQuit(ctx, { device: name, password }) {
   ctx.step('two waiting messages came back held after a quit, stayed held through Continue, and went with the deleted chat');
 }
 
-/** Conduit is killed with a message handed over: it comes back as maybe read, and only its own Send now sends it. */
-export async function waitingKeptAfterKill(ctx, { device: name, password }) {
+/** Conduit is killed with one message handed over and one waiting, and started again: the first is on hold as maybe read, the second as it was. */
+async function killedWithWaiting(ctx, name, password) {
   const standIns = ctx.providerStandIns({ claude: ['restart-with-waiting'] });
   const first = await openChat(ctx, name, 'Claude', standIns, password);
   await askUntilQuestion(ctx, first, PROMPT);
@@ -256,6 +256,18 @@ export async function waitingKeptAfterKill(ctx, { device: name, password }) {
   const device = await ctx.launchDevice(name, { env: standIns.env });
   await reopen(ctx, device, name, password);
   await waitForWaiting(ctx, device, `held: ${FIRST} (unsure), ${SECOND} (waiting)`);
+  return { device, standIns };
+}
+
+/** The agent got `text` as its one message since the restart, told of the restart ahead of it. */
+function checkGotAfterRestart(ctx, standIns, text) {
+  const [, ...since] = claudeReceived(standIns);
+  ctx.check(since.length === 1 && since[0].startsWith('Context from Conduit: Conduit closed while you were working') && since[0].endsWith(`\n\n${text}`) && !since[0].slice(0, -text.length).includes(FIRST), `the agent got one message, told that Conduit restarted: ${JSON.stringify(since)}`);
+}
+
+/** After a kill nothing goes by itself; Send now on the message that may have been read sends it once, alone. */
+export async function waitingKeptAfterKill(ctx, { device: name, password }) {
+  const { device, standIns } = await killedWithWaiting(ctx, name, password);
   ctx.check((await waiting(device)).rows[0].words.includes('May already have been read'), 'the message handed over at the kill says it may have been read');
   await staysQuiet(ctx, () => processes(standIns.claude), 'no provider process starts by itself');
   ctx.checkEqual(processes(standIns.claude), 1, 'the only process is the one from before the kill');
@@ -264,11 +276,25 @@ export async function waitingKeptAfterKill(ctx, { device: name, password }) {
   await pressInRow(ctx, device, FIRST, 'Send now');
   await waitForReplies(ctx, device, 1);
   await staysQuiet(ctx, () => claudeReceived(standIns), 'the held message does not follow');
-  const [, ...since] = claudeReceived(standIns);
-  ctx.check(since.length === 1 && since[0].startsWith('Context from Conduit: Conduit closed while you were working') && since[0].endsWith(`\n\n${FIRST}`), `the agent got the message once, by itself, told that Conduit restarted: ${JSON.stringify(since)}`);
+  checkGotAfterRestart(ctx, standIns, FIRST);
   ctx.checkEqual(await waitingLine(device), `held: ${SECOND} (waiting)`, 'the other one is still held');
   checkRecording(ctx, standIns.claude, 2);
   ctx.step('a message handed over as Conduit was killed came back marked as maybe read and went only on Send now');
+}
+
+/** A new message takes the held ones along, but not the one the agent may have read, which stays on the list. */
+export async function maybeReadStaysBehind(ctx, { device: name, password }) {
+  const { device, standIns } = await killedWithWaiting(ctx, name, password);
+  await type(ctx, device, THIRD);
+  await device.page.keyboard.press('Enter');
+  await waitForReplies(ctx, device, 1);
+  await staysQuiet(ctx, () => claudeReceived(standIns), 'the message that may have been read does not follow');
+  checkGotAfterRestart(ctx, standIns, TOGETHER(SECOND, THIRD));
+  await ctx.shot(device, 'waiting-maybe-read-stays');
+  const left = await waiting(device);
+  ctx.checkEqual(left?.rows.map((r) => [r.text, r.state, r.on]), [[FIRST, 'unsure', ['Send now', 'Edit', 'Remove']]], 'it is still on the list, marked, for the user to decide');
+  checkRecording(ctx, standIns.claude, 2);
+  ctx.step('a new message took the plain held message along and left the one that may have been read');
 }
 
 /** Locking a vault the chat uses pauses it and holds what waits; unlocking and Continue leave it held. */
