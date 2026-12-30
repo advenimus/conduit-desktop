@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { useEntryStore } from "../../../stores/entryStore";
+import { isEntryOpen, openOrShowEntry } from "../../../lib/entrySessions";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { OPEN_ALL_CONFIRM_THRESHOLD } from "../../../types/dashboard";
 import ConfirmDialog from "../../common/ConfirmDialog";
+import { toast } from "../../common/Toast";
 import { Button } from "@conduit/design-system";
 
 const NOTHING_TO_OPEN = "Nothing to open here";
 
 /**
- * Opens the listed connection entries one after another; asks first above five (docs/DASHBOARD.md 5).
+ * Opens the listed connection entries that are not open yet, one after another; asks first above five (docs/DASHBOARD.md 5).
  * Stops before the next entry once the view unmounts or the vault locks.
  */
 export default function OpenAllButton({ entryIds, variant = "primary" }: { entryIds: readonly string[]; variant?: "primary" | "secondary" }) {
@@ -28,10 +29,9 @@ export default function OpenAllButton({ entryIds, variant = "primary" }: { entry
     setConfirming(null);
     setOpening(true);
     try {
-      const { openEntry } = useEntryStore.getState();
       for (const id of ids) {
         if (!mounted.current || !useVaultStore.getState().isUnlocked) break;
-        await openEntry(id);
+        if (!isEntryOpen(id)) await openOrShowEntry(id);
       }
     } finally {
       if (mounted.current) setOpening(false);
@@ -39,8 +39,10 @@ export default function OpenAllButton({ entryIds, variant = "primary" }: { entry
   };
 
   const onClick = () => {
-    if (count > OPEN_ALL_CONFIRM_THRESHOLD) setConfirming([...entryIds]);
-    else void openAll(entryIds);
+    const closed = entryIds.filter((id) => !isEntryOpen(id));
+    if (closed.length === 0) toast.info("Everything here is already open");
+    else if (closed.length > OPEN_ALL_CONFIRM_THRESHOLD) setConfirming(closed);
+    else void openAll(closed);
   };
 
   return (

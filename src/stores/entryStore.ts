@@ -203,6 +203,10 @@ interface EntryState extends VaultEntriesShape {
 // Tracks entries with an in-flight open to prevent duplicate sessions from double-clicks
 const openingEntries = new Set<string>();
 
+function toastEntryLocked(): void {
+  toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
+}
+
 /** The vault in front, once the main process has reported it. */
 function frontVaultId(): string | null {
   const id = useVaultStore.getState().activeVaultId;
@@ -726,7 +730,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
 
     // Tier enforcement: prevent opening locked entries
     if (isLockedIn(vaultIdArg, id)) {
-      toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
+      toastEntryLocked();
       return;
     }
 
@@ -753,7 +757,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     if (!entry || entry.entry_type === "credential") return;
 
     if (isLockedIn(vaultIdArg, id)) {
-      toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
+      toastEntryLocked();
       return;
     }
 
@@ -784,6 +788,12 @@ export const useEntryStore = create<EntryState>((set, get) => ({
     const sessionType = session.type;
     // A session of no named vault reconnects from the vault in front, as before.
     const sessionVault = session.vaultId ?? undefined;
+
+    // openEntry would refuse it only after the tab is marked connecting, and leave it that way.
+    if (isLockedIn(sessionVault, entryId)) {
+      toastEntryLocked();
+      return;
+    }
 
     // 1. Mark as reconnecting immediately (tab stays, shows spinner)
     sessionStore.updateSessionStatus(sessionId, "connecting");

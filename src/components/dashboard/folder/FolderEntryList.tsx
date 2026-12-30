@@ -1,4 +1,4 @@
-import { useEntryStore } from "../../../stores/entryStore";
+import { openOrShowEntry } from "../../../lib/entrySessions";
 import { titleWhenCut } from "../../../lib/cutTitle";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
 import EntryTypeChip from "../../entries/EntryTypeChip";
@@ -27,7 +27,7 @@ interface FolderEntryRowProps extends Omit<FolderEntryListProps, "items" | "open
 
 function openItem({ entry }: FolderListItem) {
   if (entry.entry_type === "credential") openDashboardForEntry(entry.id);
-  else void useEntryStore.getState().openEntry(entry.id);
+  else void openOrShowEntry(entry.id);
 }
 
 /** The host, then the subfolder path. */

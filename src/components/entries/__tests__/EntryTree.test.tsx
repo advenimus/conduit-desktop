@@ -847,3 +847,73 @@ describe("EntryTree expanded rows across reloads", () => {
     expect(lastSaved()).toEqual(["e1"]);
   });
 });
+
+describe("EntryTree double-click", () => {
+  const GATEWAY = { id: "g1", name: "Edge", entry_type: "credential", credential_type: "rd_gateway", folder_id: null, sort_order: 2, is_favorite: false } as unknown as EntryMeta;
+
+  async function setupGateway(options: Parameters<typeof setup>[0] = {}) {
+    setup(options);
+    useEntryStore.setState({ entries: [...ENTRIES, GATEWAY] } as never);
+    const edited = vi.fn();
+    const onEdit = (e: Event) => edited((e as CustomEvent).detail);
+    document.addEventListener("conduit:edit-entry", onEdit);
+    render(<EntryTree />);
+    await screen.findByText("Edge");
+    return { edited, stop: () => document.removeEventListener("conduit:edit-entry", onEdit) };
+  }
+
+  it("opens the edit dialog of an RD Gateway", async () => {
+    const { edited, stop } = await setupGateway();
+    fireEvent.doubleClick(rowOf("Edge"));
+    await waitFor(() => expect(edited).toHaveBeenCalledWith("g1"));
+    expect(openers.openDashboardForEntry).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("shows a gateway's info page to someone who may not edit it", async () => {
+    const { edited, stop } = await setupGateway({ vaultType: "team", role: "viewer" });
+    fireEvent.doubleClick(rowOf("Edge"));
+    await waitFor(() => expect(openers.openDashboardForEntry).toHaveBeenCalledWith("g1"));
+    expect(edited).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("goes to the open session of a connection instead of connecting again", async () => {
+    setup();
+    const openEntry = vi.fn();
+    useEntryStore.setState({ openEntry } as never);
+    useVaultStore.setState({ activeVaultId: "v1" } as never);
+    useSessionStore.setState({
+      sessions: [{ id: "s1", type: "ssh", title: "db-01", status: "connected", entryId: "e2", vaultId: "v1" }],
+      activeSessionId: null,
+    });
+    useOpenSessionsStore.setState({ sessions: [] });
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    fireEvent.doubleClick(rowOf("db-01"));
+    expect(openEntry).not.toHaveBeenCalled();
+    useSessionStore.setState({ sessions: [] });
+  });
+
+  it.each([
+    ["ssh", ["Go to session", "Open new session"]],
+    ["rdp", ["Go to session", "Open with"]],
+  ])("leads the menu of an open %s entry with its session", async (type, expected) => {
+    setup();
+    useEntryStore.setState({ entries: [{ ...ENTRIES[1], entry_type: type }] } as never);
+    useVaultStore.setState({ activeVaultId: "v1" } as never);
+    useSessionStore.setState({
+      sessions: [{ id: "s1", type: type as "ssh", title: "db-01", status: "connected", entryId: "e2", vaultId: "v1" }],
+      activeSessionId: null,
+    });
+    useOpenSessionsStore.setState({ sessions: [] });
+    showContextMenu.mockResolvedValue(null);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    fireEvent.contextMenu(rowOf("db-01"));
+    await waitFor(() => expect(showContextMenu).toHaveBeenCalled());
+    const items = showContextMenu.mock.calls[0][2] as { label: string }[];
+    expect(items.slice(0, 2).map((i) => i.label)).toEqual(expected);
+    useSessionStore.setState({ sessions: [] });
+  });
+});

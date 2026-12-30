@@ -17,6 +17,7 @@ import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { showContextMenu, type PopupMenuItem } from "../../utils/contextMenu";
 import { isAsset, startChatAboutAsset } from "../../lib/startChatAboutAsset";
+import { canOpenSecondSession, findEntrySession, openOrShowEntry } from "../../lib/entrySessions";
 import { parseCreateAction, runCreateAction } from "./createMenu";
 import { entryMenuItems, folderMenuItems, multiSelectMenuItems } from "./entryMenu";
 import { copyEntryPassword, copyEntrySecret, typeEntryLogin } from "../../lib/entryLogin";
@@ -62,6 +63,8 @@ interface EntryTreeProps {
 }
 
 type MenuPoint = Pick<React.MouseEvent, "clientX" | "clientY" | "preventDefault" | "stopPropagation">;
+
+const canEditWith = (role: string) => role === "admin" || role === "editor";
 
 const MOVE_ACROSS_VAULTS_MESSAGE = "Entries move only within their own vault.";
 
@@ -379,22 +382,40 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     if (neighbor) setFocusNext([neighbor]);
   };
 
-  const handleDoubleClick = useCallback((node: TreeNode) => {
-    if (node.kind === "entry" && node.entryType !== "credential") {
-      if (isEntryLocked(node.id)) {
-        toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
-        return;
-      }
-      // Double-click opens just this entry; clear multi-selection
-      setSelectedEntry(node.id);
-      openEntry(node.id);
-    }
-  }, [openEntry, isEntryLocked, setSelectedEntry]);
-
   const handleEdit = useCallback(async (nodeId: string) => {
     await toFront();
     document.dispatchEvent(new CustomEvent("conduit:edit-entry", { detail: nodeId }));
   }, [toFront]);
+
+  // A team role still loading counts as viewer.
+  const roleIn = useCallback(
+    (folderId: string | undefined) => (vaultType === "team" ? (getEffectiveRole(folderId) ?? "viewer") : "admin"),
+    [vaultType, getEffectiveRole],
+  );
+
+  /** A login or gateway has nothing to connect to: its dialog opens, or its info page for someone who may only look. */
+  const editOrShowInfo = useCallback(async (nodeId: string) => {
+    // Team roles are known for the vault in front only.
+    await toFront();
+    setSelectedEntry(nodeId);
+    if (canEditWith(roleIn(entries.find((e) => e.id === nodeId)?.folder_id ?? undefined))) await handleEdit(nodeId);
+    else openDashboardForEntry(nodeId);
+  }, [toFront, setSelectedEntry, roleIn, entries, handleEdit]);
+
+  const handleDoubleClick = useCallback((node: TreeNode) => {
+    if (node.kind !== "entry") return;
+    if (isEntryLocked(node.id)) {
+      toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
+      return;
+    }
+    if (node.entryType === "credential") {
+      void editOrShowInfo(node.id);
+      return;
+    }
+    // Double-click opens just this entry; clear multi-selection
+    setSelectedEntry(node.id);
+    void openOrShowEntry(node.id, callVault);
+  }, [callVault, isEntryLocked, setSelectedEntry, editOrShowInfo]);
 
   const handleCopyHost = useCallback(async (nodeId: string) => {
     const entry = entries.find((e) => e.id === nodeId);
@@ -475,15 +496,12 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
       }
 
       // Skip permission-denied items in team vaults
-      if (vaultType === "team") {
-        const entry = entries.find((en) => en.id === item.id);
-        const folder = folders.find((f) => f.id === item.id);
-        const parentFolderId = item.kind === "entry" ? entry?.folder_id : folder?.parent_id;
-        const role = getEffectiveRole(parentFolderId ?? undefined) ?? "viewer";
-        if (role !== "admin" && role !== "editor") {
-          skipped++;
-          continue;
-        }
+      const parentFolderId = item.kind === "entry"
+        ? entries.find((en) => en.id === item.id)?.folder_id
+        : folders.find((f) => f.id === item.id)?.parent_id;
+      if (!canEditWith(roleIn(parentFolderId ?? undefined))) {
+        skipped++;
+        continue;
       }
 
       if (item.kind === "folder") {
@@ -531,7 +549,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         return next;
       });
     }
-  }, [folders, entries, toFront, vaultType, getEffectiveRole, moveEntries, moveFolders, setExpandedFolders, showFavoritesOnly, vaultId]);
+  }, [folders, entries, toFront, roleIn, moveEntries, moveFolders, setExpandedFolders, showFavoritesOnly, vaultId]);
 
   const handleDrop = useCallback(async (e: React.DragEvent, targetId: string | null) => {
     e.preventDefault();
@@ -582,17 +600,15 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
     const items: PopupMenuItem[] = [];
 
     if (node.kind === "folder") {
-      // For team vaults, use effective role; fall back to "viewer" if null (permissions still loading)
-      const role = vaultType === "team" ? (getEffectiveRole(node.id) ?? "viewer") : "admin";
-      const canEdit = role === "admin" || role === "editor";
+      const role = roleIn(node.id);
+      const canEdit = canEditWith(role);
 
       items.push(...folderMenuItems({ canEdit, canManagePermissions: vaultType === "team" && canManagePerms(), isAdmin: role === "admin" }));
     } else {
       const entry = entries.find((en) => en.id === node.id);
       const parentFolderId = entry?.folder_id;
-      // For team vaults, use effective role; fall back to "viewer" if null (permissions still loading)
-      const role = vaultType === "team" ? (getEffectiveRole(parentFolderId ?? undefined) ?? "viewer") : "admin";
-      const canEdit = role === "admin" || role === "editor";
+      const role = roleIn(parentFolderId ?? undefined);
+      const canEdit = canEditWith(role);
       const isConnection = node.entryType !== "credential";
       const isCredential = node.entryType === "credential";
       const locked = isEntryLocked(node.id);
@@ -617,6 +633,8 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         hasTotp,
         isFavorite: Boolean(entry?.is_favorite),
         inFolder: Boolean(parentFolderId),
+        hasSession: findEntrySession(node.id, callVault) !== null,
+        canOpenAnother: canOpenSecondSession(node.entryType),
       }));
     }
 
@@ -642,6 +660,9 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         break;
       case "open":
         openEntry(node.id);
+        break;
+      case "go_to_session":
+        void openOrShowEntry(node.id, callVault);
         break;
       case "start_chat":
         if (vault) void startChatAboutAsset({ asset: { id: node.id, name: node.name, type: node.entryType ?? "" }, vault: { id: vault.id, name: vault.name } });
@@ -704,7 +725,7 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
         handleDelete(node);
         break;
     }
-  }, [entries, isSelectedHere, toFront, callVault, selectedEntryIds, setSelectedEntry, openEntry, openEntryWithCredential, startRename, handleDelete, handleEdit, handleCopyHost, handleCopyUsername, handleCopyPassword, handleToggleFavorite, duplicateEntry, isEntryLocked, vaultType, getEffectiveRole, canManagePerms, getEntry]);
+  }, [entries, isSelectedHere, toFront, callVault, selectedEntryIds, setSelectedEntry, openEntry, openEntryWithCredential, startRename, handleDelete, handleEdit, handleCopyHost, handleCopyUsername, handleCopyPassword, handleToggleFavorite, duplicateEntry, isEntryLocked, vaultType, roleIn, canManagePerms, getEntry]);
 
   // Set of favorite entry IDs for quick lookup
   const favoriteIds = useMemo(
@@ -877,10 +898,8 @@ export default function EntryTree({ searchQuery, showFavoritesOnly, vault, tagRo
 
   const canEditNode = (node: TreeNode): boolean => {
     if (node.kind === "entry" && isEntryLocked(node.id)) return false;
-    if (vaultType !== "team") return true;
     const folderId = node.kind === "folder" ? node.id : (entries.find((en) => en.id === node.id)?.folder_id ?? undefined);
-    const role = getEffectiveRole(folderId) ?? "viewer";
-    return role === "admin" || role === "editor";
+    return canEditWith(roleIn(folderId));
   };
 
   const focusRow = (id: string) => {
