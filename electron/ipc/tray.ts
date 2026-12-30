@@ -222,6 +222,7 @@ export function runFromTray({ tray, platform, startAtLogin, showMainWindow, pick
         const chat = chats.find((c) => c.header.chatId === chatId);
         return chat ? chatTitleNow(chatId, chat.title ?? chatName(chat.header.provider, null)) : 'A chat';
       },
+      goesOn: (chatId) => state.chatHost.goesOn(chatId),
       scheduleName: (scheduleId) => state.scheduledChats?.list().find((c) => c.id === scheduleId)?.name ?? null,
       clean: (text) => {
         const scrub = openVaultsScrub(state.openVaults);

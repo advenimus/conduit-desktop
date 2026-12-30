@@ -9,6 +9,8 @@ import type { ChatEvent } from './chat-events.js';
 export interface LineMessage {
   readonly id: string | null;
   readonly text: string;
+  /** The agent read it during a reply: it is part of that turn, not one of its own. */
+  readonly midReply?: true;
 }
 
 export interface AgentLine {
@@ -31,7 +33,7 @@ export function applyLineEvent(lines: ChatLines, event: ChatEvent): ChatLines {
     case 'conversation':
       return { current: { ...current, conversation: { id: event.id, model: event.model, ...(event.effort ? { effort: event.effort } : {}) } }, hidden };
     case 'user_message':
-      return { current: { ...current, messages: [...current.messages, { id: event.id ?? null, text: event.text }] }, hidden };
+      return { current: { ...current, messages: [...current.messages, { id: event.id ?? null, text: event.text, ...(event.midReply ? { midReply: true as const } : {}) }] }, hidden };
     case 'rewound': {
       const at = current.messages.findIndex((m) => m.id === event.messageId);
       if (at === -1) return lines;

@@ -164,6 +164,11 @@ describe('what a saved chat keeps of a question', () => {
     });
   });
 
+  it('keeps the ids of the waiting messages a message was, and scrubs its words', () => {
+    const scrub = (text: string) => text.replaceAll('hunter2', '***');
+    expect(redactChatEvent({ type: 'user_message', text: 'use hunter2', midReply: true, waitingIds: ['w-hunter2'] }, scrub)).toEqual({ type: 'user_message', text: 'use ***', midReply: true, waitingIds: ['w-hunter2'] });
+  });
+
   it('keeps the ids that tie a rewind marker to its message and part, so a saved chat still shows every hidden part', () => {
     const everything = (text: string) => text.replace(/.+/, '[gone]');
     const rewound: ChatEvent = { type: 'rewound', id: 'part-1', messageId: 'msg-2', at: 5 };

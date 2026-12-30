@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { FakeIpc } from './sync-fakes.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -39,6 +40,10 @@ function setup(opts: { usable?: boolean; fullAutoAllowed?: boolean; restartOf?: 
     isRunning: vi.fn((_id: string) => false),
     rewindPlan: vi.fn(async (_chatId: string, messageId: string) => (messageId === 'msg-2' ? { text: 'two', messages: 1, staysDone: [], sessions: ['s-1'] } : null)),
     rewind: vi.fn(async () => {}),
+    submit: vi.fn(async (_chatId: string, _text: string) => ({ outcome: 'sent' as const })),
+    sendNow: vi.fn(async () => ({ outcome: 'sent' as const })),
+    resumeWith: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved: readonly unknown[], _words: unknown) => ({ outcome: 'sent' as const })),
+    queue: new ChatQueue(),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
   };
@@ -116,7 +121,7 @@ describe('chat IPC', () => {
     const { host, ipc } = setup();
     await ipc.invoke('chat_send', { chatId: 'chat-1', text: 'hello' });
     await ipc.invoke('chat_close', { chatId: 'chat-1' });
-    expect(host.send).toHaveBeenCalledWith('chat-1', 'hello');
+    expect(host.submit).toHaveBeenCalledWith('chat-1', 'hello');
     expect(host.close).toHaveBeenCalledWith('chat-1');
   });
 
@@ -136,6 +141,7 @@ describe('chat IPC', () => {
     await expect(ipc.invoke('chat_close', null)).rejects.toThrow(/chat/);
     expect(host.start).not.toHaveBeenCalled();
     expect(host.send).not.toHaveBeenCalled();
+    expect(host.submit).not.toHaveBeenCalled();
     expect(host.close).not.toHaveBeenCalled();
   });
 
@@ -405,6 +411,7 @@ describe('the chat list over IPC', () => {
     await ipc.invoke('chat_saved_latest');
     expect(host.resume).not.toHaveBeenCalled();
     expect(host.send).not.toHaveBeenCalled();
+    expect(host.submit).not.toHaveBeenCalled();
   });
 
   it('opens any chat of the signed-in account, and none of another', async () => {
@@ -650,10 +657,11 @@ describe('continuing a saved chat over IPC', () => {
   it('carries the words the user typed into a paused chat along with Continue, checked like any message', async () => {
     const { ipc, host } = await savedCodexChat();
     await ipc.invoke('chat_continue', { chatId: OLDER, text: 'Use port 51820.' });
-    expect(host.resume.mock.calls[0][4]).toBe('Use port 51820.');
+    expect(host.resumeWith.mock.calls[0][4]).toEqual({ message: 'Use port 51820.' });
     await expect(ipc.invoke('chat_continue', { chatId: OLDER, text: '   ' })).rejects.toThrow('The message is empty.');
     await expect(ipc.invoke('chat_continue', { chatId: OLDER, text: 7 })).rejects.toThrow('The message is empty.');
-    expect(host.resume).toHaveBeenCalledTimes(1);
+    expect(host.resumeWith).toHaveBeenCalledTimes(1);
+    expect(host.resume).not.toHaveBeenCalled();
   });
 
   it('passes on why the provider would not continue', async () => {

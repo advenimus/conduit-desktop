@@ -43,7 +43,7 @@ import { claudeChatFactory, claudeChatResumer } from './chats/claude-chat-factor
 import { askAgain } from './chats/restart-question.js';
 import { restartAnswers } from './chats/restart-answers.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
-import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
+import { CHAT_EVENT_CHANNEL, CHAT_QUEUE_CHANNEL, type WaitingListEnvelope } from './chats/chat-events.js';
 import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
 import { chatMemories } from './memory/memory-store.js';
 import { appMemoryPorts } from './memory/app-memory.js';
@@ -299,6 +299,7 @@ export class AppState {
         isVaultOpen: (vaultId) => isVaultOpenIn(this.openVaults, vaultId),
         memories: (chatId) => chatMemories(appMemoryPorts(this.openVaults, chatReaches.of(chatId), settingsMemoryHome, appMemoryUses(), appTeamMemory())),
         memoryOn: settingsUseMemory,
+        workChanged: () => this.chatWorkChanged(),
         reopen: (chatId) => savedResume(appSavedChatsTap().store, chatId, this.authService.getAuthState().user?.id ?? null),
         ended: (chatId) => {
           namer.ended(chatId);
@@ -317,6 +318,11 @@ export class AppState {
       },
       chatApprovals,
     );
+    this.chatHost.queue.onChange((chatId, list) => {
+      const envelope: WaitingListEnvelope = { chatId, ...list };
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) win.webContents.send(CHAT_QUEUE_CHANNEL, envelope);
+    });
     // Every lock tells this first, while the vault's sessions are still open: the chats using it pause.
     onVaultsLocking(({ vaults, cause }) => void pauseChatsUsing(appVaultLockPause(this), vaults, cause));
 

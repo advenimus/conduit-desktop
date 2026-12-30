@@ -183,6 +183,7 @@ export function registerRemoteLinks(options: { memory?: RemoteMemoryAnswers } = 
     waiting: async () => (await chats.summary()).needsYou.length,
     send: (push) => sendPhonePush(auth.getDb(), push),
     presence: systemPresence,
+    goesOn: (chatId) => state.chatHost.goesOn(chatId),
   });
   const hostLinks = createHostLinks({
     account,

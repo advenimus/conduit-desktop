@@ -14,10 +14,10 @@ function setup(sendFails = false) {
   const takeBack = vi.fn();
   const sentFromHere = vi.fn((_chatId: string) => takeBack);
   const host = {
-    send: vi.fn(async () => {
+    submit: vi.fn(async () => {
       if (sendFails) throw new Error('the chat is closed');
     }),
-    resume: vi.fn(async () => {}),
+    resumeWith: vi.fn(async () => {}),
   };
   const saved = {
     read: vi.fn(async () => ({
@@ -37,7 +37,7 @@ describe('a message written from the chat pane', () => {
     const { ipc, host, sentFromHere, takeBack } = setup();
     await ipc.invoke('chat_send', { chatId: CHAT, text: 'hello' });
     expect(sentFromHere).toHaveBeenCalledWith(CHAT);
-    expect(host.send).toHaveBeenCalledWith(CHAT, 'hello');
+    expect(host.submit).toHaveBeenCalledWith(CHAT, 'hello');
     expect(takeBack).not.toHaveBeenCalled();
   });
 

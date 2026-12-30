@@ -9,6 +9,7 @@ import type { RewindPlan } from '../../services/chats/rewind-plan.js';
 import type { HostUnlockState } from '../../services/remote/host-state.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../../services/chats/chat-defaults.js';
 import { CUT_MARKER, PAGE_EVENTS_MAX_BYTES } from '../../services/remote/phone-sized.js';
+import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { PHONE_MESSAGE_MAX_BYTES } from '../../services/remote/remote-wire.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -65,6 +66,10 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     isRunning: vi.fn((id: string) => id === RUNNING),
     rewindPlan: vi.fn(async (_chatId: string, _messageId: string): Promise<RewindPlan | null> => null),
     rewind: vi.fn(async (_chatId: string, _messageId: string, _options: unknown) => {}),
+    submit: vi.fn(async (_chatId: string, _text: string) => ({ outcome: 'sent' as const })),
+    sendNow: vi.fn(async () => ({ outcome: 'sent' as const })),
+    resumeWith: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved: readonly unknown[], _words: unknown) => ({ outcome: 'sent' as const })),
+    queue: new ChatQueue(),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
   };

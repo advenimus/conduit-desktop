@@ -10,8 +10,9 @@ const realSetTimeout = globalThis.setTimeout;
 function world(hosts: string[] = [HOST], presence: { state: IdleState; idle: number } = { state: 'idle', idle: AWAY_AFTER_SECONDS }) {
   const sent: PhonePush[] = [];
   const badges: Array<number | undefined> = [];
-  const state: { hosts: string[]; waiting: () => Promise<number>; deliver: PhonePushDeps['send'] } = {
+  const state: { hosts: string[]; waiting: () => Promise<number>; deliver: PhonePushDeps['send']; goesOn: boolean } = {
     hosts,
+    goesOn: false,
     waiting: async () => 0,
     deliver: async () => true,
   };
@@ -20,6 +21,7 @@ function world(hosts: string[] = [HOST], presence: { state: IdleState; idle: num
   const thresholds: number[] = [];
   const pushes = phonePushes({
     hostIds: () => state.hosts,
+    goesOn: () => state.goesOn,
     waiting: () => state.waiting(),
     send: (push) => {
       const { badge, ...rest } = push;
@@ -93,6 +95,19 @@ describe('what this computer tells its paired phones by push', () => {
     w.pushes.phoneWrote('c1');
     w.pushes.chatEvent('c2', { type: 'turn_ended', outcome: 'done' });
     w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'error', message: 'stopped' });
+    w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+    await w.flush();
+    expect(w.sent).toEqual([{ hostId: HOST, kind: 'replied', chatId: 'c1' }]);
+  });
+
+  it('says nothing for a reply another message follows at once, and tells the last one', async () => {
+    const w = world();
+    w.pushes.phoneWrote('c1');
+    w.state.goesOn = true;
+    w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
+    await w.flush();
+    expect(w.sent).toEqual([]);
+    w.state.goesOn = false;
     w.pushes.chatEvent('c1', { type: 'turn_ended', outcome: 'done' });
     await w.flush();
     expect(w.sent).toEqual([{ hostId: HOST, kind: 'replied', chatId: 'c1' }]);

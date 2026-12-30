@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { FakeIpc } from './sync-fakes.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
 import { isSavedEvent, type ChatEvent, type ChatEventEnvelope } from '../../services/chats/chat-events.js';
@@ -40,6 +41,10 @@ function setup() {
     isRunning: vi.fn(() => false),
     rewindPlan: vi.fn(async () => null),
     rewind: vi.fn(async () => {}),
+    submit: vi.fn(async (_chatId: string, _text: string) => ({ outcome: 'sent' as const })),
+    sendNow: vi.fn(async () => ({ outcome: 'sent' as const })),
+    resumeWith: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved: readonly unknown[], _words: unknown) => ({ outcome: 'sent' as const })),
+    queue: new ChatQueue(),
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[]) => {}),
   };
