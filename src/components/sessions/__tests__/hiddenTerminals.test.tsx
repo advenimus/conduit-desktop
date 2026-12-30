@@ -17,6 +17,7 @@ vi.mock("../../../lib/electron", () => ({
 
 import CommandView, { commandTerminal, disposeCommandEntry } from "../CommandView";
 import TerminalView, { disposeTerminalEntry, terminalPicture } from "../TerminalView";
+import { useSessionStore } from "../../../stores/sessionStore";
 import { screenLines } from "./screenLines";
 
 const SESSION = "s1";
@@ -264,6 +265,51 @@ describe("a command that runs out of sight", () => {
     const inDark = color();
     document.documentElement.classList.remove("dark");
     expect(inDark).toBe("#3b82f6");
+  });
+});
+
+describe("opened while Windows' high contrast mode is on", () => {
+  it.each([
+    ["a terminal", <TerminalView sessionId={SESSION} isActive />],
+    ["a command", <CommandView sessionId={SESSION} entryId="e1" isActive />],
+  ])("%s keeps a program's own colors readable from its first line", async (_kind, session) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(forced-colors: active)", addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+    const fitted = vi.spyOn(FitAddon.prototype, "activate");
+    onScreen(true);
+    render(session);
+    await settled();
+    expect(fitted.mock.calls.map(([terminal]) => terminal.options.minimumContrastRatio)).toEqual([7]);
+  });
+});
+
+describe("when every session ends at once", () => {
+  it.each([
+    ["terminal", "ssh", "terminal:data", <TerminalView sessionId={SESSION} isActive={false} />],
+    ["command", "command", "command:data", <CommandView sessionId={SESSION} entryId="e1" isActive={false} />],
+  ] as const)("nothing a %s printed can be read any more", async (_kind, type, channel, view) => {
+    useSessionStore.setState({ sessions: [{ id: SESSION, type, title: "web-01", status: "connected" }], activeSessionId: null });
+    const { unmount } = render(view);
+    await settled();
+    ipc.listeners.get(channel)?.({ payload: { sessionId: SESSION, data: "token 1234" } });
+    await vi.waitFor(() => expect(terminalPicture(SESSION, 1, 40)).toEqual([[{ text: "token 1234" }]]));
+    unmount();
+    act(() => useSessionStore.getState().clearAll());
+    expect(terminalPicture(SESSION, 1, 40)).toBeNull();
+  });
+
+  it("a command opened afterwards runs again instead of showing its last run", async () => {
+    const command = { id: SESSION, type: "command", title: "Backup", status: "connecting" } as const;
+    const runs = () => ipc.invoke.mock.calls.filter(([channel]) => channel === "command_execute").length;
+    useSessionStore.setState({ sessions: [command], activeSessionId: null });
+    const first = render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    expect(runs()).toBe(1);
+    first.unmount();
+    act(() => useSessionStore.getState().clearAll());
+    act(() => useSessionStore.getState().addSession(command));
+    render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    expect(runs()).toBe(2);
   });
 });
 

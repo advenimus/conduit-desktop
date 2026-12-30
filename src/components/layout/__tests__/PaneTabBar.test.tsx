@@ -305,11 +305,13 @@ describe("PaneTabBar strip", () => {
 
   describe("the word on failed tabs", () => {
     let room: number;
+    let nameRoom: number;
     let resize: () => void;
 
-    // Tabs of 100px edge to edge and no padding. A word adds 40px to its tab while the row says the words show.
+    // Names of 60px, whole unless a test gives them less. Tabs of 100px edge to edge and no padding. A word adds 40px to its tab while the row says the words show.
     beforeEach(() => {
       room = 0;
+      nameRoom = 60;
       const observers = new Set<ResizeObserverCallback>();
       vi.stubGlobal("ResizeObserver", class {
         constructor(private readonly cb: ResizeObserverCallback) { observers.add(cb); }
@@ -323,6 +325,8 @@ describe("PaneTabBar strip", () => {
       });
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         if (this.matches(".cv-tabs-room")) return new DOMRect(0, 0, room, 40);
+        if (this.matches(".cv-tab-label")) return new DOMRect(0, 0, nameRoom, 16);
+        if (this.matches(".cv-tab-label > span")) return new DOMRect(0, 0, 60, 16);
         if (this.matches(".cv-tab-failed > span")) return new DOMRect(0, 0, 40, 16);
         if (!this.matches("[data-cv-tab]")) return new DOMRect();
         const row = this.parentElement!;
@@ -359,6 +363,16 @@ describe("PaneTabBar strip", () => {
       act(() => useSessionStore.getState().updateSessionStatus("s-term", "disconnected", "read ECONNRESET"));
       expect(wordsShow(bar)).toBe(false);
       at(480);
+      expect(wordsShow(bar)).toBe(true);
+    });
+
+    it("stays away while a name is cut, though the tabs themselves would leave it room", () => {
+      const { bar } = setup();
+      nameRoom = 30;
+      at(440);
+      expect(wordsShow(bar)).toBe(false);
+      nameRoom = 60;
+      at(440);
       expect(wordsShow(bar)).toBe(true);
     });
 

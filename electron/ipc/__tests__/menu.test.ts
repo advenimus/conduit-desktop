@@ -693,6 +693,10 @@ describe("the menu's opening motion", () => {
     expect(split(html).moving).toContain(`.m,.sm{animation:pop ${token('--c-motion-open')} ${token('--c-ease-out')} backwards}`);
   });
 
+  it('is held at its first frame until the page is told that its window is up', () => {
+    expect(split(render()).moving).toContain('body:not(.play) .m{animation-play-state:paused}');
+  });
+
   it('moves nothing for someone who asked for less motion, and never hides the menu from them', () => {
     const { still } = split(render());
     expect(still).not.toMatch(/animation|transition|opacity:/);

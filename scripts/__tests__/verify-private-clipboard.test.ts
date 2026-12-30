@@ -12,6 +12,10 @@ const { privateClipboardEnv, installPrivateClipboard } = (await import('../verif
   installPrivateClipboard(cp: { execSync: (command: string) => string }, env: Record<string, string>): void;
 };
 
+const { launchEnv } = (await import('../verify/lib/app.mjs' as string)) as {
+  launchEnv(run: Run, env: { devServerUrl: string; mainJs: string }, name: string, at: { home: string; appData: string; mainLog: string; extra?: Record<string, string> }): Record<string, string>;
+};
+
 /** Prints which pasteboard a program gets when it asks for the general one. It reads and writes no clipboard. */
 const PROBE = `#import <AppKit/AppKit.h>
 int main(void) { @autoreleasepool {
@@ -41,6 +45,12 @@ describe.skipIf(process.platform !== 'darwin')('a test device\'s own clipboard',
     expect(general(privateClipboardEnv(run(), 'a1'))).toEqual(['cv-test01-a1', 'cv-test01-a1']);
     expect(general(privateClipboardEnv(run(), 'b2'))).toEqual(['cv-test01-b2', 'cv-test01-b2']);
     expect(general({})[0]).not.toContain('cv-');
+  }, 60_000);
+
+  it('is what every device is launched with, beside a home of its own', () => {
+    const env = launchEnv(run(), { devServerUrl: 'http://localhost:1', mainJs: '/main.js' }, 'd4', { home: '/tmp/cv-x/home', appData: '/tmp/cv-x/appData', mainLog: '/tmp/cv-x/log', extra: { CONDUIT_DEV_VAULT_DEVICE_LIMIT: '1' } });
+    expect(env).toMatchObject({ CV_PASTEBOARD: 'cv-test01-d4', HOME: '/tmp/cv-x/home', CONDUIT_ENV: 'preview', CONDUIT_DEV_VAULT_DEVICE_LIMIT: '1' });
+    expect(general(env)).toEqual(['cv-test01-d4', 'cv-test01-d4']);
   }, 60_000);
 
   it('releases each pasteboard once when the run ends, however often the device starts', () => {

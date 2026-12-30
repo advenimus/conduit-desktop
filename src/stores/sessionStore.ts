@@ -61,6 +61,12 @@ function withSession(state: SessionState, id: string, change: (session: Session)
   return next === session ? state : { sessions: state.sessions.map((s) => (s === session ? next : s)) };
 }
 
+/** Frees the terminal a session printed to, with everything in it. */
+function disposeOutput({ id, type }: Session): void {
+  if (type === "local_shell" || type === "ssh") disposeTerminalEntry(id);
+  if (type === "command") disposeCommandEntry(id);
+}
+
 export const useSessionStore = create<SessionState>((set, get) => ({
   sessions: [],
   activeSessionId: null,
@@ -74,12 +80,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       invoke("web_session_hide_all").catch(() => {});
     }
     set((state) => {
-      // Deduplicate: if session with same ID exists, update it in-place
+      // Deduplicate: if session with same ID exists, update it in-place. Why it failed before says nothing about now.
       const existing = state.sessions.find((s) => s.id === session.id);
       if (existing) {
         return {
           sessions: state.sessions.map((s) =>
-            s.id === session.id ? { ...s, ...session } : s
+            s.id === session.id ? { ...s, error: null, ...session } : s
           ),
           activeSessionId: activate ? session.id : state.activeSessionId,
         };
@@ -159,7 +165,10 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       return { sessions: state.sessions.map((s) => (s.id === id ? { ...s, chatId } : s)) };
     }),
 
-  clearAll: () => set({ sessions: [], activeSessionId: null }),
+  clearAll: () => {
+    get().sessions.forEach(disposeOutput);
+    set({ sessions: [], activeSessionId: null });
+  },
 
   createLocalShell: async (shellType?: string, cwd?: string) => {
     try {
@@ -226,8 +235,7 @@ export function watchClosedSessions(): () => void {
     if (typeof sessionId !== "string") return;
     const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
     if (!session) return;
-    if (session.type === "local_shell" || session.type === "ssh") disposeTerminalEntry(sessionId);
-    if (session.type === "command") disposeCommandEntry(sessionId);
+    disposeOutput(session);
     useSessionStore.getState().removeSession(sessionId);
   });
 }

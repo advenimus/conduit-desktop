@@ -5,10 +5,12 @@ import { MODES, SCHEME_IDS } from "../../scripts/lib/tokenContract";
 
 const ON_CANVAS = ".light .on-canvas";
 
+let css: Awaited<ReturnType<typeof compileDesignCss>>;
 let rules: TokenRule[];
 
 beforeAll(async () => {
-  rules = tokenRules(await compileDesignCss());
+  css = await compileDesignCss();
+  rules = tokenRules(css);
 }, 60_000);
 
 describe("rows that lie on the canvas", () => {
@@ -24,4 +26,10 @@ describe("rows that lie on the canvas", () => {
       expect(contrast(hover, tokens.color("--c-selected")), "from the chosen row").toBeGreaterThanOrEqual(1.05);
     },
   );
+
+  it("hands its own hover to the bg-hover class too, which else keeps the page's", () => {
+    const own: string[] = [];
+    css.walkRules(ON_CANVAS, (rule) => rule.walkDecls("--color-hover", (decl) => void own.push(decl.value)));
+    expect(own).toEqual(["var(--c-hover)"]);
+  });
 });

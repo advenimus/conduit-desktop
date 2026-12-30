@@ -1016,7 +1016,7 @@ The website manages team subscriptions, seats and invitations. These account rol
 - Active tab highlighting
 - **One track**: a pane's tabs lie on one quiet gray track and the open tab is a plate on it, which slides to the next tab you open. The bar is 46px, tabs are 28px with 16px icons. With several panes only the focused pane has the track and the plate; in the others the open tab lies flat on the bar
 - **Unified title bar (macOS)**: no separate system title bar. The window buttons sit in the app's top row (the chat list or rail header, or the top-left pane's tab bar when neither is shown), and empty space in the top row moves the window. A banner shown above the bars takes the window buttons instead; full screen drops the space kept for them. Windows and Linux keep their native title bar
-- Every tab keeps its close button visible (Home and the chat have none), and its status dot (connected, connecting, error) after the title. A command that has run to its end shows a gray "Finished" dot, not the red mark of a dropped connection
+- Every tab keeps its close button visible (Home and the chat have none), and its status dot (connected, connecting, error) after the title. A command that has run to its end shows a gray "Finished" dot, not the red mark of a dropped connection. A tab whose session failed or dropped also says "Failed" while the row has room for the word on every such tab without cutting a name
 - Tabs shrink to fit the pane, the title truncating first. A cut tab still keeps room for about six letters; when that is not enough the strip scrolls. Three dots stand for a tab that is mostly hidden past the start, and a click on them brings it back
 
 ### Split-View Pane Layout

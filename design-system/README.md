@@ -64,7 +64,7 @@ Screens and parts pick from these tables. If two names seem to fit, the one whos
 | Overlay | `--c-overlay` | `bg-overlay` with `on-overlay` | Menus, dialogs, messages. `on-overlay` gives the sheets inside the color of a field, so Midnight's black sheets are not holes there. `FLOATING` and a dialog bring both |
 | Well | `--c-well` | `bg-well` | Code, the track under tabs, the person's chat bubble, a plain button under the pointer |
 | Selected | `--c-selected` | `bg-selected` | Selected rows, the track under a progress bar |
-| Hover | `--c-hover` | `bg-hover` | A row or a quiet button under the pointer. See-through, so it works on every surface |
+| Hover | `--c-hover` | `bg-hover` | A row or a quiet button under the pointer. See-through, so it works on every surface. Rows that lie straight on the canvas take `on-canvas` on their list: light mode's canvas is close to Selected, and it keeps the two apart |
 | Under an icon button | `--c-toolbar-hover`, `--c-toolbar-active` | `bg-toolbar-hover`, `bg-toolbar-active` | An `IconButton` under the pointer, and pressed or switched on. The second also fills a quiet `Button` that is on or whose menu is open. See-through and a step darker than Hover, because it can lie on a selected row |
 | Raised | `--c-raised` | `bg-raised` | The pill behind a count |
 | Hairline | `--c-hairline` | `border-hairline` | Between panes, around trays, between rows |

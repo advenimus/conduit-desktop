@@ -191,7 +191,7 @@ Hidden when there are no items. Items are built by a pure function (`buildAttent
 
 - A backup that is off, or never ran, is not an item.
 - `{period}`: 90 "90 days", 180 "180 days", 365 "1 year".
-- Row: `alertTriangle` icon (`text-warning` or `text-danger`), title (`text-body text-ink`), detail (`text-meta text-ink-muted`), `Button size="sm"` with the action label on the right.
+- Row: an amber `Callout` for both tones, with its own warning icon, or a red `alertCircle` when the tone is danger. Title (`text-body text-ink`), detail (`text-meta text-ink-muted`), `Button size="sm"` with the action label on the right.
 - Password list: up to `PASSWORD_AGE_LIST_LIMIT` (10) `ListRow`s, oldest first, entry icon, name, `meta` = "{age} old" (age as "3 months", "1 year", "2 years"; whole months under a year, whole years after). Row click calls `openDashboardForEntry`. More than 10: a last line "And {k} more".
 - The `device-limit` signals are dialog events and rarely remain while a vault is unlocked. No other device-limit state exists in the renderer [V: `device_cap` appears only in the displaced and session conflict events of `src/types/sync.ts`].
 - Password ages load with `dashboardApi.passwordAges()` on mount and 1 s after the entries array changes (debounced). They do not load when `passwordAgeDays` is null or the section is hidden.

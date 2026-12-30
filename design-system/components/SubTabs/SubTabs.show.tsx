@@ -130,6 +130,16 @@ function Pages() {
   );
 }
 
+function Dragged() {
+  return (
+    <SubTabList label="Sessions being moved">
+      <SubTab selected onSelect={() => {}} icon="message" label="Chat" />
+      <SubTab selected={false} dropBefore onSelect={() => {}} icon="terminal" label="web-01" onClose={() => {}} closeLabel="Close web-01" />
+      <SubTab selected={false} dragging onSelect={() => {}} icon="terminal" label="db-01" onClose={() => {}} closeLabel="Close db-01" />
+    </SubTabList>
+  );
+}
+
 const show: Show = {
   group: "Navigation",
   summary: "The things open inside one page: a chat's sessions, a vault's articles.",
@@ -138,6 +148,7 @@ const show: Show = {
     { title: "A chat's sessions", render: Sessions },
     { title: "Open articles", note: "Long names are cut off. The screen's own rule stays whole under a row that fades.", render: Articles },
     { title: "Pages of a web session", note: "They shrink before the row scrolls. Cut on both sides: each cut edge fades, and the wheel scrolls the row. The chosen tab stays in view while titles load, unless you scrolled it away.", render: Pages },
+    { title: "Moving a tab", note: "db-01 is dragged and would land before web-01.", render: Dragged },
   ],
 };
 
