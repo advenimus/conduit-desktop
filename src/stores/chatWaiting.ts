@@ -4,7 +4,9 @@ import { invoke, listenSync, type UnlistenFn } from "../lib/electron";
 import { CHAT_QUEUE_CHANNEL, WAITING_GONE, WAITING_ON_ITS_WAY, type WaitingListEnvelope } from "../lib/chatEvents";
 import { errorText } from "../lib/errorText";
 import { toast } from "../components/common/Toast";
-import { draftAhead, updateSlot, useChatStore } from "./chatStore";
+import { turnOf } from "../lib/putBack";
+import { withPutBack } from "./boxTexts";
+import { updateSlot, useChatStore } from "./chatStore";
 import { useWaitingStore, waitingIn } from "./waitingStore";
 
 const FAILED = "Conduit could not do it.";
@@ -65,7 +67,12 @@ export async function editWaiting(chatId: string, id: string): Promise<void> {
   const { account } = useChatStore.getState();
   try {
     const { text } = await invoke<{ text: string }>("chat_queue_take", { chatId, id });
-    if (useChatStore.getState().account === account) useChatStore.setState((s) => draftAhead(s, chatId, text));
+    if (useChatStore.getState().account === account) {
+      useChatStore.setState((s) => ({
+        ...withPutBack(s, chatId, { turn: turnOf(id), text }),
+        ...(s.chatId === chatId ? { refill: { key: (s.refill?.key ?? 0) + 1 } } : {}),
+      }));
+    }
   } catch (err) {
     tell(err);
   }

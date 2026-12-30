@@ -255,8 +255,56 @@ describe("a message that did not go", () => {
     await act(async () => settle[0](Promise.reject(new Error("Claude Code is not installed."))));
     await act(async () => settle[1](answer()));
     expect(useChatStore.getState().chatId).toBeNull();
-    expect([...box().value.split("\n\n")].sort()).toEqual(["First", "Second", "Third"]);
+    expect(box().value).toBe("First\n\nSecond\n\nThird");
     expect(Object.keys(useChatStore.getState().composerDrafts)).toEqual(["new"]);
+  });
+
+  it.each([
+    ["in the order they were sent", [0, 1]],
+    ["the other way around", [1, 0]],
+  ])("goes back in the order it was typed, when two are refused %s", async (_how, order) => {
+    const refuse: Array<(err: Error) => void> = [];
+    answers.chat_send = () => new Promise((_resolve, reject) => refuse.push(reject));
+    await replying();
+    type("First");
+    await press("Enter");
+    type("Second");
+    await press("Enter");
+    type("Third");
+    for (const at of order) await act(async () => refuse[at](new Error("no network")));
+    expect(box().value).toBe("First\n\nSecond\n\nThird");
+  });
+
+  it("goes behind one that waited before it, and ahead of one that waited after it, when their new chat fails", async () => {
+    const settle: Record<string, (result: Promise<unknown>) => void> = {};
+    answers.chat_start = { chatId: "chat-9" };
+    answers.chat_send = ({ text }: { text: string }) => new Promise((resolve) => (settle[text] = resolve));
+    await open();
+    await act(() => useChatStore.getState().newChat());
+    for (const text of ["Alpha", "Bravo", "Charlie", "Delta"]) {
+      type(text);
+      await press("Enter");
+      if (text === "Bravo") push(waiting("Bravo"), "chat-9");
+      if (text === "Delta") push(waiting("Bravo", "Delta"), "chat-9");
+    }
+    type("typed");
+    await act(async () => settle.Alpha(Promise.reject(new Error("Claude Code is not installed."))));
+    await act(async () => settle.Charlie(Promise.reject(new Error("This chat was closed."))));
+    expect(box().value).toBe("Alpha\n\nBravo\n\nCharlie\n\nDelta\n\ntyped");
+  });
+
+  it("goes ahead of all of it when the one put back before was changed since", async () => {
+    const refuse: Array<(err: Error) => void> = [];
+    answers.chat_send = () => new Promise((_resolve, reject) => refuse.push(reject));
+    await replying();
+    type("First");
+    await press("Enter");
+    type("Second");
+    await press("Enter");
+    await act(async () => refuse[0](new Error("no network")));
+    type("First, but slowly");
+    await act(async () => refuse[1](new Error("no network")));
+    expect(box().value).toBe("Second\n\nFirst, but slowly");
   });
 
   it("goes back in its own chat's box, also when that chat was left", async () => {
@@ -528,6 +576,32 @@ describe("Edit and Remove", () => {
     expect(calls("chat_queue_take")).toEqual([{ chatId: "chat-1", id: "id of One" }]);
     expect(box().value).toBe("One\n\ntyped");
     expect(box()).toHaveFocus();
+  });
+
+  it("puts two in the box in the order they were typed, whichever is edited first", async () => {
+    answers.chat_queue_take = ({ id }: { id: string }) => ({ text: id.replace("id of ", "") });
+    await replying();
+    push(waiting("One", "Two", "Three"));
+    type("typed");
+    for (const text of ["Two", "One", "Three"]) await click(button("Edit", row(text)));
+    expect(box().value).toBe("One\n\nTwo\n\nThree\n\ntyped");
+  });
+
+  it("loses nothing when a refused message comes back in the same moment", async () => {
+    let taken = (_answer: { text: string }) => {};
+    let refuse = (_err: Error) => {};
+    answers.chat_queue_take = () => new Promise((resolve) => (taken = resolve));
+    answers.chat_send = () => new Promise((_resolve, reject) => (refuse = reject));
+    await replying();
+    push(waiting("One"));
+    type("Refused");
+    await press("Enter");
+    await click(button("Edit", row("One")));
+    await act(async () => {
+      taken({ text: "One" });
+      refuse(new Error("no network"));
+    });
+    expect(box().value).toBe("One\n\nRefused");
   });
 
   it("puts it in the box of its own chat when another chat shows by then", async () => {

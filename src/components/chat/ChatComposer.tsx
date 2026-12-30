@@ -3,7 +3,7 @@ import { IconButton, InlineNote, Textarea, cx } from "@conduit/design-system";
 import { splitDetails } from "../../lib/errorDetail";
 import { SEND_NOW_KEYS } from "../../lib/shortcuts";
 import { shortcutLabel } from "../../lib/shortcutLabel";
-import { textAhead } from "../../lib/textAhead";
+import { nextTurn, putBack, type Returned } from "../../lib/putBack";
 import ChatColumn from "./ChatColumn";
 import ErrorDetails from "./ErrorDetails";
 import WithCode from "./WithCode";
@@ -12,18 +12,27 @@ import WithCode from "./WithCode";
 export interface DraftShelf {
   get(key: string): string | undefined;
   set(key: string, text: string): void;
+  /** Takes back a message that did not go, ahead of what was typed since. */
+  putBack(key: string, message: Returned): void;
   /** Tells of every change; returns the stop. */
   subscribe(changed: () => void): () => void;
 }
 
 function ownShelf(): DraftShelf {
   const texts = new Map<string, string>();
+  const returned = new Map<string, readonly Returned[]>();
   const told = new Set<() => void>();
+  const set = (key: string, text: string) => {
+    texts.set(key, text);
+    told.forEach((changed) => changed());
+  };
   return {
     get: (key) => texts.get(key),
-    set: (key, text) => {
-      texts.set(key, text);
-      told.forEach((changed) => changed());
+    set,
+    putBack: (key, message) => {
+      const draft = putBack({ text: texts.get(key) ?? "", returned: returned.get(key) ?? [] }, message);
+      returned.set(key, draft.returned);
+      set(key, draft.text);
     },
     subscribe: (changed) => {
       told.add(changed);
@@ -56,8 +65,8 @@ interface Props {
   onEditNewest?: () => void;
   /** What the box lies on, right above it: the waiting messages. */
   over?: (focusBox: () => void) => ReactNode;
-  /** Text put back in the box, for example after a rewind; each new `key` replaces what is there. */
-  refill?: { text: string; key: number } | null;
+  /** Text put back in the box, for example after a rewind; each new `key` replaces what is there, or without text only brings the focus. */
+  refill?: { text?: string; key: number } | null;
   /** The chat's controls in the box's bottom row, before Send; `focusBox` puts the focus back in the box. */
   controls?: (focusBox: () => void) => ReactNode;
   /** A quiet line over the box: the one live mark while a reply is being written, or a note. */
@@ -93,7 +102,7 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
   useEffect(() => {
     if (!refill || refill.key === applied.current) return;
     applied.current = refill.key;
-    write(refill.text);
+    if (refill.text !== undefined) write(refill.text);
     input.current?.focus();
   }, [refill, write]);
   const focusBox = useCallback(() => input.current?.focus(), []);
@@ -106,9 +115,10 @@ export default function ChatComposer({ draftKey, drafts: shelf, placeholder, bus
   const send = async (how = onSend) => {
     if (!canSend) return;
     const message = text.trim();
+    const turn = nextTurn();
     write("");
-    // It shows nowhere else, so it goes back in the box it came from, ahead of what was typed there since.
-    if (!(await how(message))) drafts.set(draftKey, textAhead(message, drafts.get(draftKey) ?? ""));
+    // It shows nowhere else, so the box it came from takes it back.
+    if (!(await how(message))) drafts.putBack(draftKey, { turn, text: message });
   };
 
   const clickSend = () => {

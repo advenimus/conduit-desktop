@@ -22,7 +22,8 @@ import { useSettingsStore } from "./settingsStore";
 import { useTerminalChatStore } from "./terminalChatStore";
 import { holdWords } from "./chatWords";
 import { isBeingSent, selectWaiting, useWaitingStore, waitingIn } from "./waitingStore";
-import { textAhead } from "../lib/textAhead";
+import { joinDrafts, putBack, turnOf, type Returned } from "../lib/putBack";
+import { draftOf, withPutBack, type BoxTexts } from "./boxTexts";
 import { APPROVAL_MODES, modeUnderLock } from "../lib/approvalModes";
 import { pausedChat, type PausedChat } from "../lib/chatPause";
 
@@ -77,7 +78,7 @@ export interface ChatSlot {
  * once and each keeps its words while another shows. A chat that ended is read again from its saved
  * file when opened.
  */
-export interface ChatState {
+export interface ChatState extends BoxTexts {
   chatId: string | null;
   transcript: ChatTranscript;
   /** What the next chat is told ahead of the user's first message; shown until that message is sent. */
@@ -102,8 +103,8 @@ export interface ChatState {
   loadLastMode: () => Promise<void>;
   /** Picks the mode of the next chat, or changes the open chat's mode. */
   chooseApprovalMode: (mode: ApprovalMode) => Promise<void>;
-  /** Text to put back in the message box, after a rewind; `key` changes each time. */
-  refill: { text: string; key: number } | null;
+  /** Text to put in the message box, after a rewind, and the focus with it; without text only the focus. `key` changes each time. */
+  refill: { text?: string; key: number } | null;
   /** Puts text in the message box, for an example the user picked. */
   fillDraft: (text: string) => void;
   /** The empty chat opened on the provider the last chat used, not on one the user picked. */
@@ -140,8 +141,6 @@ export interface ChatState {
   savedFor: string | null | undefined;
   /** Shows the account's newest saved chat once, when the account is new to this window; a pane drawn again keeps the chat it showed. */
   loadSavedFor: (userId: string | null) => Promise<void>;
-  /** What the user typed in the message box and did not send, by chat ("new" for a new chat). */
-  composerDrafts: Record<string, string>;
   /** The signed-in account the chats and unsent text held here belong to; null when none is signed in. */
   account: string | null;
   /**
@@ -202,13 +201,6 @@ function parkShown(s: ChatState): Record<string, ChatSlot> {
 /** Names the unsent text of a chat that has not started. */
 export const NEW_CHAT_DRAFT = "new";
 
-/** Puts text in a chat's message box, ahead of what is typed there, shown or not. */
-export function draftAhead(s: Pick<ChatState, "chatId" | "composerDrafts" | "refill">, key: string, text: string): Pick<ChatState, "composerDrafts" | "refill"> {
-  const draft = textAhead(text, s.composerDrafts[key] ?? "");
-  const shown = (s.chatId ?? NEW_CHAT_DRAFT) === key;
-  return { composerDrafts: { ...s.composerDrafts, [key]: draft }, refill: shown ? { text: draft, key: (s.refill?.key ?? 0) + 1 } : s.refill };
-}
-
 /** Unsent text goes along when a chat gets its id. */
 function moveDraft(drafts: Record<string, string>, from: string, to: string): Record<string, string> {
   const { [from]: text, ...others } = drafts;
@@ -236,6 +228,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   providerCarried: false,
   savedFor: undefined,
   composerDrafts: {},
+  returned: {},
   account: null,
   fillDraft: (text) => set((s) => ({ refill: { text, key: (s.refill?.key ?? 0) + 1 } })),
 
@@ -517,6 +510,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       paused: null,
       parked: {},
       composerDrafts: {},
+      returned: {},
       refill: null,
       providerCarried: false,
       savedFor: undefined,
@@ -725,10 +719,13 @@ function dropUnstarted(chatId: string, draft: ChatTranscript, sendError: string 
   void quietly(invoke("chat_close", { chatId }));
   neverBegan.add(chatId);
   useChatStore.setState((s) => {
-    const { [chatId]: typed = "", ...others } = s.composerDrafts;
-    const left = [...messages.map((m) => m.text), typed, others[NEW_CHAT_DRAFT] ?? ""].filter((t) => t.trim() !== "").join("\n\n");
-    const composerDrafts = left === "" ? others : { ...others, [NEW_CHAT_DRAFT]: left };
-    return s.chatId === chatId ? { chatId: null, transcript: draft, sendError, pending: null, composerDrafts } : { parked: without(s.parked, chatId), composerDrafts };
+    const { [chatId]: _typed, ...others } = s.composerDrafts;
+    const box = messages.reduce((d, m) => putBack(d, { turn: turnOf(m.id), text: m.text }), joinDrafts(draftOf(s, chatId), draftOf(s, NEW_CHAT_DRAFT)));
+    const drafts = {
+      composerDrafts: box.text === "" ? others : { ...others, [NEW_CHAT_DRAFT]: box.text },
+      returned: { ...s.returned, [chatId]: [], [NEW_CHAT_DRAFT]: box.returned },
+    };
+    return s.chatId === chatId ? { chatId: null, transcript: draft, sendError, pending: null, ...drafts } : { parked: without(s.parked, chatId), ...drafts };
   });
 }
 
@@ -763,6 +760,9 @@ export function chatDrafts(account: string | null) {
     get: (key: string): string | undefined => (mine() ? useChatStore.getState().composerDrafts[boxOf(key)] : undefined),
     set: (key: string, text: string): void => {
       if (mine()) useChatStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [boxOf(key)]: text } }));
+    },
+    putBack: (key: string, message: Returned): void => {
+      if (mine()) useChatStore.setState((s) => withPutBack(s, boxOf(key), message));
     },
     subscribe: useChatStore.subscribe,
   };

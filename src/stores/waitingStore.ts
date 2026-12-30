@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { errorText } from "../lib/errorText";
 import { invoke } from "../lib/electron";
+import { turnOf } from "../lib/putBack";
 import type { WaitingList, WaitingListEnvelope } from "../lib/chatEvents";
 
 const NONE: WaitingList = { held: false, messages: [] };
@@ -23,6 +24,7 @@ export const useWaitingStore = create<WaitingState>((set) => ({
 
   receive: ({ chatId, ...list }) => {
     asks.delete(chatId);
+    list.messages.forEach((m) => turnOf(m.id));
     set((s) => ({ lists: { ...s.lists, [chatId]: list } }));
   },
 
