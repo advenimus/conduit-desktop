@@ -70,6 +70,7 @@ function WaitingRow({ message, working, noEdit, onSendNow, onEdit, onRemove, foc
         size={plain ? "md" : "lg"}
         title={text}
         trailingVisible
+        trailingWraps
         trailing={
           <>
             <Button
