@@ -4,6 +4,7 @@
 // once the thread names it back as a user message, under the id it was sent with.
 
 import type { Handover, ProviderChatPorts } from '../../chats/chat-host.js';
+import { CODEX_ANSWER_LIMIT_MS, within } from './codex-limits.js';
 import { CodexRefusal } from './codex-rpc.js';
 
 type Params = Record<string, unknown>;
@@ -52,14 +53,14 @@ export class CodexSteering {
     // Codex drops an unread steer with the turn it was sent to when that is stopped.
     if (status === 'interrupted') this.settle(out, 'notRead');
     // Any other end names what Codex took first, so this is a steer it refuses late, or one gone astray.
-    else void out.answered.then(() => this.find(out));
+    else void within(out.answered, CODEX_ANSWER_LIMIT_MS).then(() => this.find(out, CODEX_ANSWER_LIMIT_MS));
   }
 
-  /** The app-server is gone. Settles once it is known what became of a message handed over; null when none was. */
-  processEnded(): Promise<void> | null {
+  /** Nothing more is heard of the reply. Settles within `limitMs`, once a message handed over is; null when none was. */
+  settled(limitMs: number): Promise<void> | null {
     const { out } = this;
     if (!out) return null;
-    void this.find(out);
+    void this.find(out, limitMs);
     return out.whenSettled;
   }
 
@@ -82,13 +83,13 @@ export class CodexSteering {
   }
 
   /** Settles by what the saved thread says. One it does not hold may still have been read, so that is unsure. */
-  private async find(steered: Steered): Promise<void> {
+  private async find(steered: Steered, limitMs: number): Promise<void> {
     if (this.out !== steered) return;
-    const found = await this.ports.holdsMessage(steered.handover.id).catch((err) => {
+    const found = await within(this.ports.holdsMessage(steered.handover.id), limitMs).catch((err) => {
       console.warn('[codex] could not look up a message handed over:', err);
-      return false;
+      return null;
     });
-    this.settle(steered, found ? 'read' : 'unsure');
+    this.settle(steered, found?.value ? 'read' : 'unsure');
   }
 
   private settle(steered: Steered, outcome: 'read' | 'notRead' | 'unsure'): void {

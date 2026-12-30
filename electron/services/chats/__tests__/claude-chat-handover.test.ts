@@ -4,9 +4,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HookCallback, SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import { ClaudeChat, type ClaudeChatDeps } from '../claude-chat.js';
-import { CLAUDE_ANSWER_LIMIT_MS } from '../claude-handover.js';
+import { CLAUDE_ANSWER_LIMIT_MS, CLAUDE_CLOSE_LIMIT_MS, CLAUDE_START_LIMIT_MS, CLAUDE_STOP_LIMIT_MS } from '../claude-handover.js';
 import type { ChatEvent } from '../chat-events.js';
-import type { Handover } from '../chat-host.js';
+import type { Handover } from '../provider-chat.js';
 import { fakeQuery, settle } from './claude-chat-fake.js';
 import { ApprovalQueue } from '../../approval-queue.js';
 import { ChatToolApproval } from '../chat-tool-approval.js';
@@ -23,7 +23,7 @@ function world() {
   const fake = fakeQuery({}, [{ value: 'haiku', displayName: 'Haiku', description: '' }, { value: 'opus', displayName: 'Opus', description: '' }]);
   const said: string[] = [];
   /** What Claude Code saved of the session. */
-  const saved = { ids: ['earlier'] as string[], unreadable: false };
+  const saved = { ids: ['earlier'] as string[], unreadable: false, reading: null as Promise<void> | null };
   let asked = 0;
   let install: Promise<void> | null = null;
   const beginHandover = (): Handover => {
@@ -42,6 +42,7 @@ function world() {
     sessions: {
       fork: async () => ({ sessionId: 'unused' }),
       messages: async () => {
+        await saved.reading;
         if (saved.unreadable) throw new Error('EACCES');
         return saved.ids.map((uuid) => ({ type: 'user', uuid, session_id: 's-1' }) as SessionMessage);
       },
@@ -400,5 +401,164 @@ describe('a message stopped on its way', () => {
     expect(await w.fake.prompts()).toEqual(['Check the backups']);
     await w.chat.send('Go on');
     expect(await w.fake.prompts()).toEqual(['Check the backups', 'Go on']);
+  });
+});
+
+describe('a Claude Code that does not say what it does', () => {
+  const never = () => new Promise<never>(() => {});
+
+  /** The reply ended, and its handed over message is to run as a turn of its own; the clock is the test's. */
+  async function toRunByItself() {
+    const w = world();
+    await w.handedOver();
+    vi.useFakeTimers();
+    w.result();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.said).toEqual([]);
+    expect(w.chat.running).toBe(true);
+    return w;
+  }
+
+  it('is given up when it never starts the turn of a handed over message, and the next message resumes the conversation', async () => {
+    const w = await toRunByItself();
+    await vi.advanceTimersByTimeAsync(CLAUDE_START_LIMIT_MS - 1);
+    expect(w.said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.said).toEqual(['unsure', DONE]);
+    expect(w.fake.closed).toBe(1);
+    await w.chat.send('Go on');
+    expect(w.fake.calls[1].options).toMatchObject({ resume: 's-1' });
+  });
+
+  it('may take as long as it likes over a turn it started', async () => {
+    const w = await toRunByItself();
+    await vi.advanceTimersByTimeAsync(CLAUDE_START_LIMIT_MS - 1);
+    w.frame('started');
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(w.said).toEqual(['read']);
+    expect(w.chat.running).toBe(true);
+    expect(w.fake.closed).toBe(0);
+    w.result();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.said).toEqual(['read', DONE]);
+  });
+
+  it.each([
+    ['read when the session holds the message', [WAITING], ['read', DONE], 0],
+    ['given up when it does not', [], ['unsure', DONE], 1],
+  ])('that ends the turn without having started it is %s', async (_what, ids, said, closed) => {
+    const w = await toRunByItself();
+    w.saved.ids = ids;
+    w.result();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.said).toEqual(said);
+    expect(w.fake.closed).toBe(closed);
+  });
+
+  it('is ended at once by a Stop whose answer does not say the message was taken back', async () => {
+    const w = await toRunByItself();
+    w.fake.onInterrupt = async () => ({ still_queued: [], cancelled: [] });
+    await w.chat.interrupt();
+    expect(w.said).toEqual(['unsure', DONE]);
+    expect(w.fake.closed).toBe(1);
+  });
+
+  it.each([
+    ['confirms the Stop but never ends the reply', async () => ({ still_queued: [], cancelled: [] }), async () => false],
+    ['answers nothing', never, never],
+    ['answers the Stop but not the taking back', async () => ({ still_queued: [] }), never],
+  ])('leaves the chat free within the limit of a Stop when it %s', async (_what, onInterrupt, onCancel) => {
+    const w = world();
+    await w.handedOver();
+    w.fake.onInterrupt = onInterrupt;
+    w.fake.onCancel = onCancel;
+    vi.useFakeTimers();
+    const stopping = w.chat.interrupt();
+    await vi.advanceTimersByTimeAsync(CLAUDE_STOP_LIMIT_MS);
+    await stopping;
+    expect(w.said).toEqual(['unsure', DONE]);
+    expect(w.fake.closed).toBe(1);
+  });
+
+  it('leaves the chat free within the limit of a Stop when it does not even take messages in', async () => {
+    const w = world();
+    w.fake.takesIn = never();
+    await w.chat.send('Check the backups');
+    vi.useFakeTimers();
+    const stopping = w.chat.interrupt();
+    await vi.advanceTimersByTimeAsync(CLAUDE_STOP_LIMIT_MS);
+    await stopping;
+    expect(w.said).toEqual([DONE]);
+    expect(w.fake.closed).toBe(1);
+  });
+
+  it('leaves the next reply alone once a stopped one ended', async () => {
+    const w = world();
+    await w.chat.send('Check the backups');
+    w.init();
+    await settle();
+    vi.useFakeTimers();
+    await w.chat.interrupt();
+    w.result({ subtype: 'error_during_execution', is_error: true, errors: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    await w.chat.send('Go on');
+    await vi.advanceTimersByTimeAsync(CLAUDE_STOP_LIMIT_MS * 2);
+    expect(w.chat.running).toBe(true);
+    expect(w.fake.closed).toBe(0);
+  });
+
+  it.each([
+    ['its process does not end', (w: ReturnType<typeof world>) => void (w.fake.endsOnClose = false)],
+    ['its saved session cannot be read in time', (w: ReturnType<typeof world>) => void (w.saved.reading = never())],
+  ])('leaves the chat free when %s', async (_what, breaks) => {
+    const w = world();
+    await w.handedOver();
+    breaks(w);
+    w.fake.onInterrupt = async () => Promise.reject(new Error('no'));
+    vi.useFakeTimers();
+    void w.chat.interrupt();
+    await vi.advanceTimersByTimeAsync(CLAUDE_CLOSE_LIMIT_MS);
+    expect(w.said).toEqual(['unsure', DONE]);
+  });
+
+  it.each([
+    ['start', async (w: ReturnType<typeof world>) => void w.installAfter(never())],
+    ['take a model change', async (w: ReturnType<typeof world>) => {
+      await w.chat.send('Check the backups');
+      w.init();
+      await settle();
+      await w.chat.setModel('opus');
+      w.result();
+      await settle();
+      w.fake.takesModel = never();
+    }],
+  ])('lets go of a message the user stops while it does not %s', async (_what, before) => {
+    const w = world();
+    await before(w);
+    const stop = new AbortController();
+    const sending = w.chat.send('Go on', 'Go on', stop.signal);
+    await settle();
+    stop.abort(new Error('stopped'));
+    await expect(sending).rejects.toThrow('stopped');
+    expect(w.chat.running).toBe(false);
+  });
+
+  it('is replaced when the user stops a message while it does not take a model change, so the next one goes', async () => {
+    const w = world();
+    await w.chat.send('Check the backups');
+    w.init();
+    await settle();
+    await w.chat.setModel('opus');
+    w.result();
+    await settle();
+    w.fake.takesModel = never();
+    const stop = new AbortController();
+    const sending = w.chat.send('Go on', 'Go on', stop.signal);
+    await settle();
+    stop.abort(new Error('stopped'));
+    await expect(sending).rejects.toThrow('stopped');
+    await w.chat.send('Go on');
+    expect(w.fake.calls[1].options).toMatchObject({ resume: 's-1', model: 'opus' });
+    expect(await w.fake.prompts()).toEqual(['Go on']);
   });
 });

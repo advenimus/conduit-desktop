@@ -46,6 +46,7 @@ export class CodexRpc {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private closed = false;
+  private linesRead = 0;
 
   constructor(private readonly child: CodexProcess, private readonly handlers: CodexRpcHandlers) {
     readline.createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => this.receive(line));
@@ -56,6 +57,11 @@ export class CodexRpc {
 
   get isOpen(): boolean {
     return !this.closed;
+  }
+
+  /** Grows with every line Codex writes, whatever it is about. */
+  get heard(): number {
+    return this.linesRead;
   }
 
   request(method: string, params: Params): Promise<unknown> {
@@ -85,6 +91,7 @@ export class CodexRpc {
   }
 
   private receive(line: string): void {
+    this.linesRead++;
     let msg: { id?: unknown; method?: unknown; params?: unknown; result?: unknown; error?: { message?: unknown } };
     try {
       msg = JSON.parse(line);

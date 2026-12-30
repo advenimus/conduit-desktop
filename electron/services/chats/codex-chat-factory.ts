@@ -19,6 +19,8 @@ import { startingModelChoices } from './chat-models.js';
 /** One Codex thread open for a chat; `turnIds` maps the id of each message it sent to its Codex turn. */
 export interface CodexThreadChat extends ProviderChat {
   readonly threadId: string;
+  /** A turn on it did not stop, so it takes no more messages: the conversation is opened again for the next one. */
+  readonly lost: boolean;
   setEffort(effort: ChatEffort | null): Promise<void>;
   setModel(model: string): Promise<void>;
   readonly turnIds: ReadonlyMap<string, string>;
@@ -60,9 +62,21 @@ const sameMessage = (turnText: string | null, text: string) => turnText !== null
 /** A message read mid-reply is part of the turn before it; every other one opened a turn of its own. */
 const openedTurn = (message: LineMessage) => !message.midReply;
 
+/** What `work` gives, unless the user stops the message first: that rejects at once, however long `work` takes. */
+function unlessStopped<T>(work: Promise<T>, stopped: AbortSignal | undefined): Promise<T> {
+  if (!stopped) return work;
+  return new Promise((resolve, reject) => {
+    const leave = () => reject(stopped.reason);
+    stopped.addEventListener('abort', leave, { once: true });
+    if (stopped.aborted) leave();
+    work.then(resolve, reject).finally(() => stopped.removeEventListener('abort', leave));
+  });
+}
+
 class CodexLinesChat implements ProviderChat {
   private chat: CodexThreadChat | null = null;
   private opening: Promise<CodexThreadChat> | null = null;
+  private sending = false;
   private closed = false;
   /** The Codex turn of each message, by its id, as far as known. */
   private readonly turnIds = new Map<string, string>();
@@ -87,19 +101,23 @@ class CodexLinesChat implements ProviderChat {
   private readonly chatRef = (): ChatRef => ({ id: this.chatId, name: chatTitleNow(this.chatId, chatName('codex', this.firstMessage ?? this.lines.current.messages[0]?.text ?? null)) });
 
   get running(): boolean {
-    return this.opening !== null || (this.chat?.running ?? false);
+    return this.sending || (this.chat?.running ?? false);
   }
 
   async send(text: string, ownWords: string = text, stopped?: AbortSignal): Promise<void> {
     if (this.closed) throw new Error(CLOSED);
     const named = this.firstMessage;
     this.firstMessage ??= ownWords;
+    if (this.chat?.lost) this.detach();
+    this.sending = true;
     try {
-      const chat = this.chat ?? (await this.opened());
+      const chat = this.chat ?? (await unlessStopped(this.opened(), stopped));
       await chat.send(text, ownWords, stopped);
     } catch (err) {
       this.firstMessage = named;
       throw err;
+    } finally {
+      this.sending = false;
     }
   }
 
@@ -174,7 +192,7 @@ class CodexLinesChat implements ProviderChat {
 
   /** Lets go of the thread while no reply runs; the next message resumes it. */
   suspend(): void {
-    if (this.closed || this.running) return;
+    if (this.closed || this.running || this.opening) return;
     this.detach();
   }
 
@@ -225,7 +243,7 @@ class CodexLinesChat implements ProviderChat {
 
   private ready(): void {
     if (this.closed) throw new Error(CLOSED);
-    if (this.running) throw new Error(BUSY);
+    if (this.running || this.opening) throw new Error(BUSY);
   }
 
   /** What the open thread says reaches the chat, and keeps the lines in step. */

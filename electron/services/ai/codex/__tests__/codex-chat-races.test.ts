@@ -1,7 +1,7 @@
 // @vitest-environment node
 // What a recording cannot show: Codex's answers and notifications in an order the test picks, on a
 // stand-in for the app-server link.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEvent } from '../../../chats/chat-events.js';
 import type { CodexAppServer, ThreadListener } from '../codex-app-server.js';
 import { CodexChat } from '../codex-chats.js';
@@ -10,6 +10,8 @@ import { waitingMessage } from './waiting-message.js';
 
 const TURN = 'turn-1';
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+afterEach(() => vi.useRealTimers());
+const stopClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
 interface Answer {
   resolve(value?: unknown): void;
@@ -19,16 +21,22 @@ interface Answer {
 function world(history: () => Promise<boolean> = async () => false) {
   /** Each request to Codex, in order, with the way to answer it. */
   const asked: Array<Answer & { method: string }> = [];
+  /** The turns left to the app-server to stop. */
+  const left: Array<{ turnId: string | null; keep: unknown }> = [];
   let listener!: ThreadListener;
+  let listening = true;
   const ask = (method: string) => () => new Promise((resolve, reject) => asked.push({ method, resolve, reject }));
   const server = {
     listen: (_threadId: string, l: ThreadListener) => {
       listener = l;
-      return () => {};
+      return () => {
+        listening = false;
+      };
     },
     startTurn: ask('start'),
     steerTurn: ask('steer'),
     interruptTurn: ask('interrupt'),
+    leaveTurn: (_threadId: string, turnId: string | null, keep: unknown) => left.push({ turnId, keep }),
   } as unknown as CodexAppServer;
   /** What the chat said and what became of the waiting message, in one order. */
   const log: string[] = [];
@@ -39,16 +47,16 @@ function world(history: () => Promise<boolean> = async () => false) {
     log.push(e.type);
   };
   const looked: string[] = [];
-  const chat = new CodexChat(server, 'thread-1', show, () => log.push('closed'), null, {
+  const chat = new CodexChat(server, 'thread-1', show, (how) => log.push(how), null, {
     beginHandover: waiting.beginHandover,
     holdsMessage: (id) => {
       looked.push(id);
       return history();
     },
-  });
-  const says = (method: string, params: Record<string, unknown>) => listener.notification(method, { threadId: 'thread-1', ...params });
+  }, 'turn-0');
+  const says = (method: string, params: Record<string, unknown>) => listening && listener.notification(method, { threadId: 'thread-1', ...params });
   return {
-    chat, log, events, waiting, looked,
+    chat, log, events, waiting, looked, left,
     methods: () => asked.map((a) => a.method),
     answer: (method: string) => asked.find((a) => a.method === method)!,
     asks: (method: string, params: Record<string, unknown>) => listener.serverRequest(method, params, 0),
@@ -224,17 +232,6 @@ describe('sending to a Codex chat', () => {
     expect(w.methods()).toEqual(['start', 'start']);
   });
 
-  it('stops a reply Codex had not named yet once it is named, and says why when that fails', async () => {
-    const w = world();
-    const sent = w.chat.send('Look at web-01');
-    const stopped = w.chat.interrupt();
-    w.answer('start').resolve(TURN);
-    await sent;
-    await settle();
-    w.answer('interrupt').reject(new CodexRpcError('Codex did not answer "turn/interrupt" in time'));
-    await expect(stopped).rejects.toThrow('in time');
-  });
-
   it('refuses the message, and says it ended once, when Codex stops before it started the turn', async () => {
     const w = world();
     const sent = w.chat.send('Look at web-01');
@@ -243,5 +240,112 @@ describe('sending to a Codex chat', () => {
     w.dies();
     await expect(sent).rejects.toThrow('Codex could not start this reply');
     expect(w.log).toEqual(['ended', 'closed']);
+  });
+});
+
+describe('stopping a Codex reply', () => {
+  it('settles once the reply ended, and leaves nothing behind', async () => {
+    stopClock();
+    const w = world();
+    await w.replying();
+    const stopped = w.chat.interrupt();
+    w.answer('interrupt').resolve();
+    w.ends('interrupted');
+    await stopped;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(w.log).toEqual(['turn_ended']);
+    expect(w.left).toEqual([]);
+    expect(w.chat.lost).toBe(false);
+  });
+
+  it.each<[string, (interrupt: Answer) => void]>([
+    ['Codex does not answer', () => {}],
+    ['Codex confirms it but never says that the reply ended', (interrupt) => interrupt.resolve()],
+    ['Codex refuses it', (interrupt) => interrupt.reject(new CodexRefusal('failed to interrupt turn'))],
+  ])('ends the reply after 4 seconds when %s: nothing of it reaches the chat any more', async (_why, codex) => {
+    stopClock();
+    const w = world();
+    await w.replying();
+    const stopped = w.chat.interrupt();
+    codex(w.answer('interrupt'));
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(w.log).toEqual([]);
+    expect(w.chat.running).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    await stopped;
+    expect(w.log).toEqual(['lost', 'turn_ended']);
+    expect(w.chat.running).toBe(false);
+    expect(w.chat.lost).toBe(true);
+    expect(w.left).toEqual([{ turnId: TURN, keep: 'all' }]);
+    w.delta('still here');
+    w.ends();
+    await expect(w.chat.send('And web-02')).rejects.toThrow();
+    expect(w.log).toEqual(['lost', 'turn_ended']);
+  });
+
+  it.each<[string, () => Promise<boolean>]>([
+    ['read', async () => true],
+    ['unsure', async () => false],
+    ['unsure', () => new Promise(() => {})],
+  ])('settles a message handed over before it says the lost reply ended: %s', async (outcome, history) => {
+    stopClock();
+    const w = await steered(history);
+    const stopped = w.chat.interrupt();
+    await vi.advanceTimersByTimeAsync(4000 + 3000);
+    await stopped;
+    expect(w.log).toEqual(['lost', outcome, 'turn_ended']);
+  });
+
+  it('refuses a message 4 seconds after its Stop when Codex does not say whether it started a turn, and stops one it names later', async () => {
+    stopClock();
+    const w = world();
+    const stop = new AbortController();
+    const sent = w.chat.send('Look at web-01', 'Look at web-01', stop.signal);
+    sent.catch(() => {});
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(w.chat.running).toBe(true);
+    stop.abort();
+    await vi.advanceTimersByTimeAsync(4000);
+    await expect(sent).rejects.toThrow();
+    expect(w.log).toEqual(['lost']);
+    expect(w.chat.running).toBe(false);
+    expect(w.left).toEqual([{ turnId: null, keep: 'turn-0' }]);
+    w.answer('start').resolve(TURN);
+    await settle();
+    expect(w.left.at(-1)).toEqual({ turnId: TURN, keep: 'turn-0' });
+  });
+
+  it('leaves a message Codex named in time to the Stop that follows', async () => {
+    stopClock();
+    const w = world();
+    const stop = new AbortController();
+    const sent = w.chat.send('Look at web-01', 'Look at web-01', stop.signal);
+    stop.abort();
+    w.answer('start').resolve(TURN);
+    await sent;
+    const stopped = w.chat.interrupt();
+    w.ends('interrupted');
+    await stopped;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(w.log).toEqual(['user_message', 'turn_ended']);
+    expect(w.left).toEqual([]);
+  });
+
+  it('takes no more messages on a thread where Codex never answered whether it started a turn', async () => {
+    const w = world();
+    const sent = w.chat.send('Look at web-01');
+    w.answer('start').reject(new CodexRpcError('Codex did not answer "turn/start" in time'));
+    await expect(sent).rejects.toThrow('Codex could not start this reply');
+    expect(w.log).toEqual(['lost']);
+    expect(w.chat.lost).toBe(true);
+    expect(w.left).toEqual([{ turnId: null, keep: 'turn-0' }]);
+  });
+
+  it('keeps what a reply that ended waits for to seconds', async () => {
+    stopClock();
+    const silent = await steered(() => new Promise(() => {}));
+    silent.ends();
+    await vi.advanceTimersByTimeAsync(3000 + 3000);
+    expect(silent.log).toEqual(['turn_ended', 'unsure']);
   });
 });

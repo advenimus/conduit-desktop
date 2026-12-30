@@ -14,11 +14,11 @@ import { ClaudeStartupSignIn } from '../ai/providers/claude-startup-sign-in.js';
 import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
 import type { ChatEvent, ModelChoice } from './chat-events.js';
 import { effortsFor, EFFORT_LEVELS, readEffort, type ChatEffort } from './chat-effort.js';
-import { ClaudeHandovers } from './claude-handover.js';
+import { answered, CLAUDE_CLOSE_LIMIT_MS, CLAUDE_STOP_LIMIT_MS, ClaudeHandovers } from './claude-handover.js';
 import { ClaudeStream } from './claude-stream.js';
 import { InputQueue } from './input-queue.js';
 import { RowsBeforeQuestions } from './rows-before-questions.js';
-import type { Handover, ProviderChat } from './chat-host.js';
+import type { Handover, ProviderChat } from './provider-chat.js';
 import { NO_TOOLS_MESSAGE } from './conduit-tools.js';
 
 export interface ClaudeChatDeps {
@@ -96,9 +96,36 @@ interface Running {
   finished: Promise<void>;
 }
 
-/** The reply in flight, and the id of the message whose turn ends it. */
 interface Reply {
+  /** The message whose turn ends the reply: the user's, until a handed over one runs as a turn of its own. */
   prompt: string;
+  /** Set by a Stop: when it runs out, the process goes. */
+  stopLimit: ReturnType<typeof setTimeout> | null;
+  /** Settles once the reply is over. */
+  readonly over: Promise<void>;
+  readonly markOver: () => void;
+}
+
+function newReply(prompt: string): Reply {
+  let markOver = () => {};
+  const over = new Promise<void>((resolve) => (markOver = resolve));
+  return { prompt, stopLimit: null, over, markOver };
+}
+
+/** What `work` gives, unless the user stops the message first: that rejects at once, however long `work` takes. */
+async function unlessStopped<T>(work: Promise<T>, stopped: AbortSignal | undefined): Promise<T> {
+  if (!stopped) return work;
+  let leave = () => {};
+  const left = new Promise<never>((_, reject) => {
+    leave = () => reject(stopped.reason);
+  });
+  stopped.addEventListener('abort', leave, { once: true });
+  if (stopped.aborted) leave();
+  try {
+    return await Promise.race([work, left]);
+  } finally {
+    stopped.removeEventListener('abort', leave);
+  }
 }
 
 export class ClaudeChat implements ProviderChat {
@@ -158,18 +185,20 @@ export class ClaudeChat implements ProviderChat {
   async send(text: string, ownWords: string = text, stopped?: AbortSignal): Promise<void> {
     if (this.ended) throw new Error(ENDED);
     if (this.reply) throw new Error(REPLY_RUNNING);
-    const running = await this.started();
+    const running = await unlessStopped(this.started(), stopped);
     stopped?.throwIfAborted();
     if (this.reply) throw new Error(REPLY_RUNNING);
     // Claude Code keeps the id given here for the message, so a rewind can find it.
     const id = randomUUID();
-    this.reply = { prompt: id };
+    this.reply = newReply(id);
     try {
-      await this.applyPending(running);
+      await unlessStopped(this.applyPending(running), stopped);
       stopped?.throwIfAborted();
       if (this.ended) throw new Error(ENDED);
     } catch (err) {
-      this.reply = null;
+      this.endReply();
+      // It may never take the change; the next message starts one with it.
+      if (stopped?.aborted && running === this.process && (this.pending.model || this.pending.effort)) this.stopProcess();
       throw err;
     }
     this.firstMessage ??= ownWords;
@@ -299,8 +328,17 @@ export class ClaudeChat implements ProviderChat {
   async interrupt(): Promise<void> {
     const { process: running, reply } = this;
     if (!running || !reply) return;
-    const stopped = await running.handovers.stop(() => reply.prompt);
+    reply.stopLimit ??= setTimeout(() => void this.giveUp(running), CLAUDE_STOP_LIMIT_MS);
+    const stopped = await Promise.race([running.handovers.stop(() => reply.prompt), reply.over.then(() => true)]);
     if (!stopped && this.reply === reply) await this.giveUp(running);
+  }
+
+  private endReply(): void {
+    const { reply } = this;
+    if (!reply) return;
+    this.reply = null;
+    if (reply.stopLimit) clearTimeout(reply.stopLimit);
+    reply.markOver();
   }
 
   /**
@@ -310,19 +348,17 @@ export class ClaudeChat implements ProviderChat {
   private async giveUp(running: Running, end: ChatEvent = { type: 'turn_ended', outcome: 'done' }): Promise<void> {
     if (running !== this.process) return;
     this.stopProcess();
-    await running.finished;
-    await this.leaveUnsavedSession();
-    if (this.ended) return;
-    this.reply = null;
-    this.emit(end);
-  }
-
-  /** A process that went before it saved anything leaves a session nobody can resume. */
-  private async leaveUnsavedSession(): Promise<void> {
     const { sessionId } = this.line;
-    if (sessionId === null) return;
-    const kept = await this.deps.sessions.messages(sessionId).catch(() => null);
-    if (kept?.length === 0) this.line = { sessionId: null, ids: new Map() };
+    const kept = await answered(async () => {
+      await running.finished;
+      return sessionId === null ? null : this.deps.sessions.messages(sessionId);
+    }, CLAUDE_CLOSE_LIMIT_MS);
+    running.handovers.giveUp();
+    if (this.ended) return;
+    // A process that went before it saved anything leaves a session nobody can resume.
+    if (kept?.value?.length === 0) this.line = { sessionId: null, ids: new Map() };
+    this.endReply();
+    this.emit(end);
   }
 
   /** Whether Claude Code's session holds the message with this id, as it does once the agent has it. */
@@ -380,6 +416,7 @@ export class ClaudeChat implements ProviderChat {
         },
         input,
         query: () => running.query,
+        lost: () => void this.giveUp(running),
         saved: (id) => this.holdsMessage(id),
       });
       const query = this.deps.query({ prompt: input, options: this.options(install, server, approval, handovers) });
@@ -480,11 +517,11 @@ export class ClaudeChat implements ProviderChat {
     const what = await running.handovers.replyEnded(result);
     if (running !== this.process) return false;
     if (what === 'over') {
-      this.reply = null;
+      this.endReply();
       return true;
     }
     if (what === 'lost') void this.giveUp(running, end);
-    else this.reply = { prompt: what.runs };
+    else if (this.reply) this.reply.prompt = what.runs;
     return false;
   }
 
@@ -500,7 +537,7 @@ export class ClaudeChat implements ProviderChat {
   private finish(message: string | undefined, detail?: string): void {
     if (this.ended) return;
     this.ended = true;
-    this.reply = null;
+    this.endReply();
     this.emit(message ? { type: 'ended', message, ...(detail ? { detail } : {}) } : { type: 'ended' });
   }
 }

@@ -21,6 +21,10 @@ export interface FakeQuery {
   onCancel: (id: string) => Promise<unknown>;
   /** Claude Code takes the next messages in only once this settles. */
   takesIn: Promise<void> | null;
+  /** Claude Code answers the next model switches only once this settles. */
+  takesModel: Promise<void> | null;
+  /** Whether the stream ends as the chat closes the query. */
+  endsOnClose: boolean;
   /** The models the chat asked Claude to switch to. */
   modelsSet: Array<string | undefined>;
   /** How many of the next model switches Claude Code refuses. */
@@ -41,6 +45,8 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
     onInterrupt: async () => undefined,
     onCancel: async () => false,
     takesIn: null,
+    takesModel: null,
+    endsOnClose: true,
     modelsSet: [],
     refuseModels: 0,
     flagSettings: [],
@@ -75,7 +81,7 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
         next,
         [Symbol.asyncIterator]() { return this; },
         return: async () => ({ value: undefined, done: true }),
-        close: () => { fake.closed += 1; push({ value: undefined, done: true }); },
+        close: () => { fake.closed += 1; if (fake.endsOnClose) push({ value: undefined, done: true }); },
         accountInfo: async () => account,
         interrupt: async (options?: { cancelQueued?: boolean }) => {
           fake.interrupted += 1;
@@ -84,6 +90,7 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
         cancelAsyncMessage: async (id: string) => fake.onCancel(id),
         supportedModels: async () => models,
         setModel: async (model?: string) => {
+          await fake.takesModel;
           if (fake.refuseModels > 0) {
             fake.refuseModels -= 1;
             throw new Error('Claude Code could not switch the model.');
