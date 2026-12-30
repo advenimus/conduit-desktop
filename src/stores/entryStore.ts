@@ -200,8 +200,8 @@ interface EntryState extends VaultEntriesShape {
   reconnectRdpSession: (entryId: string) => Promise<void>;
 }
 
-// Tracks entries with an in-flight open to prevent duplicate sessions from double-clicks
-const openingEntries = new Set<string>();
+// Tabs with a connect in flight, so a double-click does not start a second session in one.
+const connectingTabs = new Set<string>();
 
 function toastEntryLocked(): void {
   toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
@@ -259,37 +259,38 @@ function rdpGatewayMetadata(gatewayId: string | undefined, entries: EntryMeta[])
 }
 
 /**
- * Shared connection logic used by openEntry and openEntryWithCredential.
- * Handles adding sessions and invoking protocol-specific IPC for SSH/RDP/VNC/Web.
+ * Adds or reuses the tab `tabId` and invokes the protocol-specific IPC for SSH/RDP/VNC/Web. Resolves to the tab's
+ * id, which a new SSH or web session changes.
  * `credentialId` is a stored login the user picked; only its id crosses IPC.
  */
 async function connectEntry(
   entry: EntryMeta,
   sessionStore: ReturnType<typeof useSessionStore.getState>,
   vaultId: string | null,
+  tabId: string,
   credentialId?: string,
-): Promise<void> {
+): Promise<string> {
   const picked = credentialId ? { credentialId } : {};
 
   if (entry.entry_type === "document") {
     sessionStore.addSession({
-      id: entry.id, type: "document", title: entry.name,
+      id: tabId, type: "document", title: entry.name,
       status: "connected", entryId: entry.id, vaultId,
     });
-    return;
+    return tabId;
   }
 
   if (entry.entry_type === "command") {
     sessionStore.addSession({
-      id: entry.id, type: "command", title: entry.name,
+      id: tabId, type: "command", title: entry.name,
       status: "connecting", entryId: entry.id, vaultId,
     });
-    return;
+    return tabId;
   }
 
   if (entry.entry_type === "rdp") {
     sessionStore.addSession({
-      id: entry.id, type: "rdp", title: entry.name,
+      id: tabId, type: "rdp", title: entry.name,
       status: "connecting", entryId: entry.id, vaultId,
     });
 
@@ -298,13 +299,13 @@ async function connectEntry(
     // Only the id goes to the main process; it loads the gateway and its login from the vault.
     const gatewayId = gatewayIdOf(entry.config);
     const gatewayMeta = rdpGatewayMetadata(gatewayId, listsOf(vaultId).entries);
-    sessionStore.updateSessionMetadata(entry.id, gatewayMeta);
+    sessionStore.updateSessionMetadata(tabId, gatewayMeta);
     const contentEl = document.querySelector('[data-content-area]');
     const { width: w, height: h, desktopScaleFactor, deviceScaleFactor, effectiveHighDpi } = computeRdpDimensions(rdpCfg, contentEl);
 
     // Only ids cross IPC: the main process reads the address and login from the vault.
     invoke<{ sessionId: string; width: number; height: number; mode: string }>("rdp_connect", {
-      sessionId: entry.id,
+      sessionId: tabId,
       hostname: rdpCfg.hostname,
       width: w, height: h,
       enableNla: rdpCfg.enableNla,
@@ -323,7 +324,7 @@ async function connectEntry(
       ...picked,
     }).then((result) => {
       useSessionStore.getState().addSession({
-        id: entry.id, type: "rdp", title: entry.name,
+        id: tabId, type: "rdp", title: entry.name,
         status: "connected", entryId: entry.id, vaultId,
         metadata: {
           rdpWidth: result.width, rdpHeight: result.height,
@@ -333,31 +334,31 @@ async function connectEntry(
       });
     }).catch((err) => {
       const msg = errorText(err, "Connection failed");
-      useSessionStore.getState().updateSessionStatus(entry.id, "disconnected", msg);
+      useSessionStore.getState().updateSessionStatus(tabId, "disconnected", msg);
     });
-    return;
+    return tabId;
   }
 
   if (entry.entry_type === "vnc") {
     sessionStore.addSession({
-      id: entry.id, type: "vnc", title: entry.name,
+      id: tabId, type: "vnc", title: entry.name,
       status: "connecting", entryId: entry.id, vaultId,
     });
     await invoke("vnc_connect", {
-      sessionId: entry.id,
+      sessionId: tabId,
       host: entry.host,
       port: entry.port ?? 5900,
       vaultId,
       entryId: entry.id,
       ...picked,
     });
-    sessionStore.updateSessionStatus(entry.id, "connected");
-    return;
+    sessionStore.updateSessionStatus(tabId, "connected");
+    return tabId;
   }
 
   if (entry.entry_type === "ssh") {
     sessionStore.addSession({
-      id: entry.id, type: "ssh", title: entry.name,
+      id: tabId, type: "ssh", title: entry.name,
       status: "connecting", entryId: entry.id, vaultId,
     });
     const entryConfig = entry.config as Record<string, unknown> | undefined;
@@ -368,13 +369,13 @@ async function connectEntry(
       entryId: entry.id,
       ...picked,
     });
-    sessionStore.replaceSessionId(entry.id, realSessionId, { status: "connected" });
-    return;
+    sessionStore.replaceSessionId(tabId, realSessionId, { status: "connected" });
+    return realSessionId;
   }
 
   if (entry.entry_type === "web") {
     sessionStore.addSession({
-      id: entry.id, type: "web", title: entry.name,
+      id: tabId, type: "web", title: entry.name,
       status: "connecting", entryId: entry.id, vaultId,
     });
     const globalWebDefaults = useSettingsStore.getState().sessionDefaultsWeb;
@@ -386,8 +387,26 @@ async function connectEntry(
       entryId: entry.id,
       engine: resolvedWeb.engine,
     });
-    sessionStore.replaceSessionId(entry.id, realSessionId, { status: "connected" });
-    return;
+    sessionStore.replaceSessionId(tabId, realSessionId, { status: "connected" });
+    return realSessionId;
+  }
+  return tabId;
+}
+
+/** Connects the entry in the tab `tabId`, leaving a failure on that tab. Resolves to the tab's id. */
+async function connectInTab(entry: EntryMeta, vaultIdArg: string | null | undefined, tabId: string, credentialId?: string): Promise<string> {
+  if (connectingTabs.has(tabId)) return tabId;
+  connectingTabs.add(tabId);
+  const sessionStore = useSessionStore.getState();
+  try {
+    const vaultId = await targetVault(vaultIdArg);
+    return await connectEntry(entry, sessionStore, vaultId, tabId, credentialId);
+  } catch (err) {
+    sessionStore.updateSessionStatus(tabId, "disconnected", errorText(err, "Connection failed"));
+    console.error("Failed to open entry:", err);
+    return tabId;
+  } finally {
+    connectingTabs.delete(tabId);
   }
 }
 
@@ -734,22 +753,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       return;
     }
 
-    // Prevent duplicate sessions from rapid double-clicks
-    if (openingEntries.has(id)) return;
-    openingEntries.add(id);
-
-    const sessionStore = useSessionStore.getState();
-
-    try {
-      const vaultId = await targetVault(vaultIdArg);
-      await connectEntry(entry, sessionStore, vaultId);
-    } catch (err) {
-      const msg = errorText(err, "Connection failed");
-      sessionStore.updateSessionStatus(entry.id, "disconnected", msg);
-      console.error("Failed to open entry:", err);
-    } finally {
-      openingEntries.delete(id);
-    }
+    await connectInTab(entry, vaultIdArg, id);
   },
 
   openEntryWithCredential: async (id, credentialId, vaultIdArg) => {
@@ -761,21 +765,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       return;
     }
 
-    if (openingEntries.has(id)) return;
-    openingEntries.add(id);
-
-    const sessionStore = useSessionStore.getState();
-
-    try {
-      const vaultId = await targetVault(vaultIdArg);
-      await connectEntry(entry, sessionStore, vaultId, credentialId);
-    } catch (err) {
-      const msg = errorText(err, "Connection failed");
-      sessionStore.updateSessionStatus(entry.id, "disconnected", msg);
-      console.error("Failed to open entry with credential:", err);
-    } finally {
-      openingEntries.delete(id);
-    }
+    await connectInTab(entry, vaultIdArg, id, credentialId);
   },
 
   reconnectSession: async (sessionId) => {
@@ -818,32 +808,14 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       await new Promise((r) => setTimeout(r, 3000));
     }
 
-    // 4. For SSH/web sessions, the session ID differs from the entry ID
-    //    (connectEntry creates with entry.id then replaces via replaceSessionId).
-    //    Reset the ID back to entry.id so connectEntry's addSession deduplicates
-    //    in-place and replaceSessionId updates the same slot.
-    let trackingId = sessionId;
-    if (sessionId !== entryId) {
-      sessionStore.replaceSessionId(sessionId, entryId, { status: "connecting" });
-      trackingId = entryId;
-    }
+    // 4. Bail if session was closed by user during the wait
+    if (!useSessionStore.getState().sessions.find((s) => s.id === sessionId)) return;
 
-    // 5. Bail if session was closed by user during the wait
-    if (!useSessionStore.getState().sessions.find((s) => s.id === trackingId)) return;
-
-    // 6. Reconnect via openEntry (addSession deduplicates by ID, so session updates in-place)
-    try {
-      await get().openEntry(entryId, sessionVault);
-    } catch (err) {
-      const msg = errorText(err, "Reconnection failed");
-      useSessionStore.getState().updateSessionStatus(trackingId, "disconnected", msg);
-    } finally {
-      // Clear reconnecting flag — find by entryId since ID may have changed again
-      const current = useSessionStore.getState().sessions.find((s) => s.entryId === entryId);
-      if (current) {
-        useSessionStore.getState().updateSessionMetadata(current.id, { reconnecting: false });
-      }
-    }
+    // 5. Connect again in the same tab: another tab of the entry may hold the entry id, or be reconnecting too.
+    const { entries } = sessionVault === undefined ? get() : listsOf(sessionVault);
+    const entry = entries.find((e) => e.id === entryId);
+    const tabId = entry && entry.entry_type !== "credential" ? await connectInTab(entry, sessionVault, sessionId) : sessionId;
+    useSessionStore.getState().updateSessionMetadata(tabId, { reconnecting: false });
   },
 
   reconnectRdpSession: async (entryId) => {
