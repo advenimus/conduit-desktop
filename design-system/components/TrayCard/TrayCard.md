@@ -25,6 +25,8 @@ A quiet gray tray that holds a title, with a crisp sheet on top that holds the c
 - `tone="waiting"` is amber. Keep it for something that needs the person, and say so in words. Its title wraps, so a question is always read whole.
 - The title is a third level heading, and it names the section for screen readers.
 - When the title line needs more than this, build it from `Tray`, a head of your own and `TraySheet`. Keep the head 36 or 52px high.
+- Words in the title line that say what to do or what comes next, not a fact, take `wrap` on `TrayHead`: in a narrow tray the second line wraps and the `meta` goes to a line of its own.
+- A `Tray` with `tucked` lies under the box that comes next, such as the list of waiting messages under the message box. It holds no `TraySheet`: that box is the sheet. The box is `relative`, filled, at least 40px high and as wide as the tray.
 
 ```tsx
 <TrayCard

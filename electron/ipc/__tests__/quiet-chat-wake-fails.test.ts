@@ -120,7 +120,7 @@ describe('a quiet chat that cannot open again', () => {
   it('gives the window and the phone the reason each time, stays open on both, and opens once the cause is fixed', async () => {
     const a = app();
     a.host.start('codex');
-    await a.host.send(CHAT_ID, 'Check the backups');
+    await a.host.send(CHAT_ID, a.host.typed('Check the backups'));
     a.providers[0].finish();
     await settle();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);

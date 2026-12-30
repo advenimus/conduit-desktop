@@ -2,7 +2,8 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
 import { Button, EmptyState, IconSlot, ListRow, ScrollArea, SearchInput } from "@conduit/design-system";
 import { useAuthStore } from "../../stores/authStore";
 import { listenForChatListChanges, useChatListStore } from "../../stores/chatListStore";
-import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
+import { useChatStore } from "../../stores/chatStore";
+import { useRunningHere } from "../../stores/chatsRunning";
 import { useTerminalChatStore } from "../../stores/terminalChatStore";
 import { groupChats, type ChatGroup, type ChatListEntry } from "../../lib/chatGroups";
 import { chatListEntries } from "../../lib/chatListEntries";
@@ -179,7 +180,7 @@ export default function ChatList() {
   const matches = useChatListStore((s) => s.matches);
   const snippets = useChatListStore((s) => s.snippets);
   const query = useChatListStore((s) => s.query);
-  const runningHere = useChatStore(selectRunningHere);
+  const runningHere = useRunningHere();
   const openChatId = useChatStore((s) => s.chatId);
   const terminals = useTerminalChatStore((s) => s.chats);
   const shownTerminal = useTerminalChatStore((s) => s.openId);
@@ -196,7 +197,7 @@ export default function ChatList() {
   const scheduledView = useScheduledView(viewId);
 
   const searching = matches !== null && text.trim() !== "";
-  const entries = chatListEntries(items, parseRunningHere(runningHere), terminals, searching ? { query, matches, snippets } : null, waitingChatIds(questions), new Map(scheduled.map((s) => [s.id, s.name])));
+  const entries = chatListEntries(items, runningHere, terminals, searching ? { query, matches, snippets } : null, waitingChatIds(questions), new Map(scheduled.map((s) => [s.id, s.name])));
   const today = useToday();
   const groups = groupChats(entries, today);
   const archivedCount = items.filter((i) => i.archived).length;

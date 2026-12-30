@@ -11,9 +11,11 @@ export const CLAUDE_TAPES_DIR = path.join(HERE, 'tapes');
 
 /**
  * Steps the stand-in acts on. `hostQuits` is where a constructed recording has the host quit while a
- * call waits: the process stops with the host, as at a `kill`, and that is no divergence.
+ * call waits: the process stops with the host, as at a `kill`, and that is no divergence. `push` is a
+ * message the host sent while a turn ran; `interrupt` and `cancel` are the host's requests to stop the
+ * turn and to take such a message back, each with the answer Claude Code gave.
  */
-const REPLAYED = new Set(['sdk', 'canUseTool', 'canUseToolAnswer', 'hook', 'kill', 'hostQuits']);
+const REPLAYED = new Set(['sdk', 'canUseTool', 'canUseToolAnswer', 'hook', 'hookAnswer', 'push', 'interrupt', 'interruptAnswer', 'cancel', 'cancelAnswer', 'kill', 'hostQuits']);
 /** Notes the recording script wrote; kept for people reading the tape, never replayed. */
 const NOTES = new Set(['process', 'closeInputAfterWait', 'tick', 'state', 'run', 'summary', 'accountInfo', 'done', 'thrown']);
 
@@ -26,6 +28,19 @@ export const REFERENCE_ONLY = {
   'defer-resume-with-message': 'it shows the defer hook, which Conduit does not build on',
   'defer-resume-input-closed': 'it shows the defer hook, which Conduit does not build on',
   'resume-session-at-in-place': 'it resumes a session recorded in another run, to show why resumeSessionAt without a fork is not used',
+};
+
+/**
+ * Recordings made with a later Claude Code than the pinned one: what they show was recorded once the
+ * recorder's own had moved on. They join the others when everything is recorded again.
+ */
+export const RECORDED_LATER = {
+  'waiting-read-mid-reply': '2.1.358',
+  'waiting-runs-after-reply': '2.1.358',
+  'stop-with-waiting': '2.1.358',
+  'killed-with-waiting': '2.1.358',
+  'stop-then-replies': '2.1.358',
+  'restart-with-waiting': '2.1.358',
 };
 
 export function claudeTapePath(nameOrPath) {
@@ -51,10 +66,11 @@ export function loadClaudeTape(nameOrPath, { versions = pinnedVersions().claude 
   const [first, ...steps] = records;
   if (first?.kind !== 'header') throw new StandInError(`Claude recording "${name}" has no header line`);
   const header = first.data;
-  if (header.claudeCodeVersion !== versions.claudeCodeVersion || header.agentSdkVersion !== versions.agentSdkVersion) {
+  const claudeCodeVersion = RECORDED_LATER[name] ?? versions.claudeCodeVersion;
+  if (header.claudeCodeVersion !== claudeCodeVersion || header.agentSdkVersion !== versions.agentSdkVersion) {
     throw new StandInError(
       `Claude recording "${name}" was made with Claude Code ${header.claudeCodeVersion} and Agent SDK ${header.agentSdkVersion}, ` +
-        `but the stand-ins are pinned to Claude Code ${versions.claudeCodeVersion} and Agent SDK ${versions.agentSdkVersion}. ` +
+        `but the stand-ins are pinned to Claude Code ${claudeCodeVersion} and Agent SDK ${versions.agentSdkVersion}. ` +
         'Re-record it (docs/PROVIDER_STAND_INS.md).',
     );
   }
@@ -70,7 +86,7 @@ export function loadClaudeTape(nameOrPath, { versions = pinnedVersions().claude 
 }
 
 const isResult = (step) => step.kind === 'sdk' && step.data.type === 'result';
-const isTail = (step) => step.kind === 'sdk' && step.data.type === 'command_lifecycle' && step.data.state === 'completed';
+const isTail = (step) => step.kind === 'sdk' && step.data.type === 'command_lifecycle' && (step.data.state === 'completed' || step.data.state === 'cancelled');
 
 /**
  * One provider process per segment: a new segment starts at a `process` note, where the recording

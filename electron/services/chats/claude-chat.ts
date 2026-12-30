@@ -14,11 +14,13 @@ import { ClaudeStartupSignIn } from '../ai/providers/claude-startup-sign-in.js';
 import { signInLabel, type SignIn } from '../ai/providers/sign-in.js';
 import type { ChatEvent, ModelChoice } from './chat-events.js';
 import { effortsFor, EFFORT_LEVELS, readEffort, type ChatEffort } from './chat-effort.js';
+import { answered, CLAUDE_CLOSE_LIMIT_MS, CLAUDE_STOP_LIMIT_MS, ClaudeHandovers } from './claude-handover.js';
 import { ClaudeStream } from './claude-stream.js';
 import { InputQueue } from './input-queue.js';
 import { RowsBeforeQuestions } from './rows-before-questions.js';
-import type { ProviderChat } from './chat-host.js';
+import type { Handover, ProviderChat } from './provider-chat.js';
 import { NO_TOOLS_MESSAGE } from './conduit-tools.js';
+import { unlessStopped } from './provider-waits.js';
 
 export interface ClaudeChatDeps {
   query: (args: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => Query;
@@ -42,6 +44,10 @@ export interface ClaudeChatDeps {
   model?: string | null;
   /** The effort to start at; absent or null leaves the choice to Claude Code. */
   effort?: ChatEffort | null;
+  /** Asked as a step of a reply ends for what waits in the chat; absent: nothing is handed over while a reply runs. */
+  beginHandover?(): Handover | null;
+  /** Told whether the running Claude Code can take what waits during a reply. */
+  takesMidReply?(able: boolean): void;
   /** A saved chat carrying on: the sessions its lines are on, and its first message. */
   resume?: ClaudeChatResume;
 }
@@ -86,13 +92,32 @@ interface Running {
   launch: AgentLaunchToken;
   approval: ChatToolApproval;
   order: RowsBeforeQuestions;
+  handovers: ClaudeHandovers;
+  /** Settles once the process ended and everything it said is told. */
+  finished: Promise<void>;
+}
+
+interface Reply {
+  /** The message whose turn ends the reply: the user's, until a handed over one runs as a turn of its own. */
+  prompt: string;
+  /** Set by a Stop: when it runs out, the process goes. */
+  stopLimit: ReturnType<typeof setTimeout> | null;
+  /** Settles once the reply is over. */
+  readonly over: Promise<void>;
+  readonly markOver: () => void;
+}
+
+function newReply(prompt: string): Reply {
+  let markOver = () => {};
+  const over = new Promise<void>((resolve) => (markOver = resolve));
+  return { prompt, stopLimit: null, over, markOver };
 }
 
 export class ClaudeChat implements ProviderChat {
   private process: Running | null = null;
   /** The process being started, so messages that arrive meanwhile share it. */
   private starting: Promise<Running> | null = null;
-  private turnRunning = false;
+  private reply: Reply | null = null;
   private ended = false;
   private closing = false;
   private firstMessage: string | null = null;
@@ -133,30 +158,35 @@ export class ClaudeChat implements ProviderChat {
 
   /** Stops the Claude process of a chat with no reply running; the next message resumes the same session. */
   suspend(): void {
-    if (this.ended || this.turnRunning) return;
+    if (this.ended || this.reply) return;
     this.stopProcess();
   }
 
   /** A turn is in flight. */
   get running(): boolean {
-    return this.turnRunning;
+    return this.reply !== null;
   }
 
-  async send(text: string, ownWords: string = text): Promise<void> {
+  async send(text: string, ownWords: string = text, stopped?: AbortSignal): Promise<void> {
     if (this.ended) throw new Error(ENDED);
-    if (this.turnRunning) throw new Error(REPLY_RUNNING);
-    const running = await this.started();
-    if (this.turnRunning) throw new Error(REPLY_RUNNING);
-    this.turnRunning = true;
+    if (this.reply) throw new Error(REPLY_RUNNING);
+    const running = await unlessStopped(this.started(), stopped);
+    stopped?.throwIfAborted();
+    if (this.reply) throw new Error(REPLY_RUNNING);
+    // Claude Code keeps the id given here for the message, so a rewind can find it.
+    const id = randomUUID();
+    this.reply = newReply(id);
     try {
-      await this.applyPending(running);
+      await unlessStopped(this.applyPending(running), stopped);
+      stopped?.throwIfAborted();
+      if (this.ended) throw new Error(ENDED);
     } catch (err) {
-      this.turnRunning = false;
+      this.endReply();
+      // It may never take the change; the next message starts one with it.
+      if (stopped?.aborted && running === this.process && (this.pending.model || this.pending.effort)) this.stopProcess();
       throw err;
     }
     this.firstMessage ??= ownWords;
-    // Claude Code keeps the id given here for the message, so a rewind can find it.
-    const id = randomUUID();
     this.line.ids.set(id, id);
     running.input.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, uuid: id } as SDKUserMessage);
     this.emit({ type: 'user_message', text, id });
@@ -194,7 +224,7 @@ export class ClaudeChat implements ProviderChat {
 
   private ready(): void {
     if (this.ended) throw new Error(ENDED);
-    if (this.turnRunning) throw new Error(BUSY);
+    if (this.reply) throw new Error(BUSY);
   }
 
   /** A fork of the session ending with `kept`; its messages have new ids, matched to Conduit's by position. */
@@ -262,7 +292,7 @@ export class ClaudeChat implements ProviderChat {
   /** Tells the running process a change now, or before the next message while a reply runs; a stopped process starts with it. */
   private async change(what: 'model' | 'effort', tell: () => Promise<void>): Promise<void> {
     if (!this.process) return;
-    if (this.turnRunning) this.pending = { ...this.pending, [what]: true };
+    if (this.reply) this.pending = { ...this.pending, [what]: true };
     else await tell();
   }
 
@@ -281,7 +311,45 @@ export class ClaudeChat implements ProviderChat {
   }
 
   async interrupt(): Promise<void> {
-    if (this.process && this.turnRunning) await this.process.query.interrupt();
+    const { process: running, reply } = this;
+    if (!running || !reply) return;
+    reply.stopLimit ??= setTimeout(() => void this.giveUp(running), CLAUDE_STOP_LIMIT_MS);
+    const stopped = await Promise.race([running.handovers.stop(() => reply.prompt), reply.over.then(() => true)]);
+    if (!stopped && this.reply === reply) await this.giveUp(running);
+  }
+
+  private endReply(): void {
+    const { reply } = this;
+    if (!reply) return;
+    this.reply = null;
+    if (reply.stopLimit) clearTimeout(reply.stopLimit);
+    reply.markOver();
+  }
+
+  /**
+   * Claude Code may still run something of a reply that is to end: its process goes, `end` is told, and
+   * the next message resumes the conversation in a new one.
+   */
+  private async giveUp(running: Running, end: ChatEvent = { type: 'turn_ended', outcome: 'done' }): Promise<void> {
+    if (running !== this.process) return;
+    this.stopProcess();
+    const { sessionId } = this.line;
+    const kept = await answered(async () => {
+      await running.finished;
+      return sessionId === null ? null : this.deps.sessions.messages(sessionId);
+    }, CLAUDE_CLOSE_LIMIT_MS);
+    running.handovers.giveUp();
+    if (this.ended) return;
+    // A process that went before it saved anything leaves a session nobody can resume.
+    if (kept?.value?.length === 0) this.line = { sessionId: null, ids: new Map() };
+    this.endReply();
+    this.emit(end);
+  }
+
+  /** Whether Claude Code's session holds the message with this id, as it does once the agent has it. */
+  async holdsMessage(id: string): Promise<boolean> {
+    const { sessionId } = this.line;
+    return sessionId !== null && (await this.deps.sessions.messages(sessionId)).some((m) => m.uuid === id);
   }
 
   close(): void {
@@ -324,11 +392,23 @@ export class ClaudeChat implements ProviderChat {
       const order = new RowsBeforeQuestions(this.emit);
       approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), (event) => order.approval(event));
       const input = new InputQueue<SDKUserMessage>();
-      const query = this.deps.query({ prompt: input, options: this.options(install, server, approval) });
+      // The new process may be another version, which says what it can do with its first message.
+      this.deps.takesMidReply?.(false);
+      const handovers = new ClaudeHandovers({
+        begin: () => (running === this.process ? (this.deps.beginHandover?.() ?? null) : null),
+        able: (able) => {
+          if (running === this.process) this.deps.takesMidReply?.(able);
+        },
+        input,
+        query: () => running.query,
+        lost: () => void this.giveUp(running),
+        saved: (id) => this.holdsMessage(id),
+      });
+      const query = this.deps.query({ prompt: input, options: this.options(install, server, approval, handovers) });
       this.pending = { model: false, effort: false };
-      const running = { input, query, launch, approval, order };
+      const running: Running = { input, query, launch, approval, order, handovers, finished: Promise.resolve() };
       this.process = running;
-      void this.consume(running);
+      running.finished = this.consume(running);
       return running;
     } catch (err) {
       approval?.end('process_ended');
@@ -337,7 +417,7 @@ export class ClaudeChat implements ProviderChat {
     }
   }
 
-  private options(install: { path: string | null; env: Record<string, string> }, server: McpStdioServerConfig, approval: ChatToolApproval): Options {
+  private options(install: { path: string | null; env: Record<string, string> }, server: McpStdioServerConfig, approval: ChatToolApproval, handovers: ClaudeHandovers): Options {
     return {
       pathToClaudeCodeExecutable: install.path!,
       env: install.env,
@@ -349,6 +429,7 @@ export class ClaudeChat implements ProviderChat {
       mcpServers: { [CONDUIT_SERVER]: { ...server, alwaysLoad: true } },
       permissionMode: 'default',
       canUseTool: approval.canUseTool,
+      ...(this.deps.beginHandover ? { hooks: { PostToolBatch: [{ hooks: [handovers.batchEnded] }] } } : {}),
       includePartialMessages: true,
       systemPrompt: this.deps.instructions,
       ...(this.model !== null ? { model: this.model } : {}),
@@ -386,20 +467,26 @@ export class ClaudeChat implements ProviderChat {
           this.recordConversation();
         }
         showSignIn(signIn.observe(msg as unknown as { type: string }));
+        if (running.handovers.observe(msg, this.reply?.prompt ?? null)) {
+          void this.giveUp(running);
+          continue;
+        }
         for (const event of stream.events(msg)) {
           if (event.type === 'tool_result') running.approval.toolResult(event.id);
           if (event.type === 'turn_ended') {
             running.approval.turnEnded();
-            this.turnRunning = false;
             lastTurnFailed = event.outcome === 'error';
+            if (!(await this.replyEnded(running, msg, event))) continue;
           }
           running.order.stream(event);
         }
       }
       running.order.end();
+      await running.handovers.settleFromSession();
       if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : STOPPED);
     } catch (err) {
       running.order.end();
+      await running.handovers.settleFromSession();
       const reason = err instanceof Error ? err.message : String(err);
       if (running === this.process) this.finish(this.closing || lastTurnFailed ? undefined : isSignInFailure(reason) ? signedOutChatMessage('claude') : STOPPED, reason);
     } finally {
@@ -408,6 +495,19 @@ export class ClaudeChat implements ProviderChat {
       running.input.close();
       running.launch.release();
     }
+  }
+
+  /** Whether the reply is over with this result, and its end can be told. */
+  private async replyEnded(running: Running, result: SDKMessage, end: ChatEvent): Promise<boolean> {
+    const what = await running.handovers.replyEnded(result);
+    if (running !== this.process) return false;
+    if (what === 'over') {
+      this.endReply();
+      return true;
+    }
+    if (what === 'lost') void this.giveUp(running, end);
+    else if (this.reply) this.reply.prompt = what.runs;
+    return false;
   }
 
   /** Records the session the agent remembers now, its model and effort as the chat's conversation, when any changed, so a saved chat continues on them. */
@@ -422,7 +522,7 @@ export class ClaudeChat implements ProviderChat {
   private finish(message: string | undefined, detail?: string): void {
     if (this.ended) return;
     this.ended = true;
-    this.turnRunning = false;
+    this.endReply();
     this.emit(message ? { type: 'ended', message, ...(detail ? { detail } : {}) } : { type: 'ended' });
   }
 }

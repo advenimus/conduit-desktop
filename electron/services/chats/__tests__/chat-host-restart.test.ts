@@ -141,7 +141,7 @@ describe('continuing a chat that was working when Conduit closed', () => {
     expect(told.endsWith('\n\nUse port 51820 instead.')).toBe(true);
     expect(told).not.toContain('Carry on where you left off.');
     expect(ownWords).toBe('Use port 51820 instead.');
-    expect(shown()).toEqual([{ type: 'user_message', text: 'Use port 51820 instead.', context: 'Conduit told the agent it restarted' }]);
+    expect(shown()).toEqual([{ type: 'user_message', text: 'Use port 51820 instead.', context: 'Conduit told the agent it restarted', waitingIds: [expect.any(String)] }]);
   });
 
   it('asks the waiting question again first, naming the chat, and tells the agent only once the user answered', async () => {
@@ -171,7 +171,7 @@ describe('continuing a chat that was working when Conduit closed', () => {
     const { h, chats, asked } = setUp();
     await h.resume('chat-1', 'claude', POINT, WAITING);
     await settle();
-    await expect(h.send('chat-1', 'hello?')).rejects.toThrow('Answer the question in this chat first. The chat carries on once you do.');
+    await expect(h.send('chat-1', h.typed('hello?'))).rejects.toThrow('Answer the question in this chat first. The chat carries on once you do.');
     await expect(h.rewind('chat-1', 'm1', { closeSessions: false })).rejects.toThrow('Answer the question in this chat first. The chat carries on once you do.');
     h.close('chat-1');
     expect(asked[0].signal.aborted).toBe(true);
@@ -185,7 +185,7 @@ describe('continuing a chat that was working when Conduit closed', () => {
     await settle();
     expect(chats[0].sent).toEqual([]);
     expect(asked).toEqual([]);
-    await h.send('chat-1', 'next');
+    await h.send('chat-1', h.typed('next'));
     expect(chats[0].sent).toEqual([['next', 'next']]);
   });
 });
@@ -194,13 +194,13 @@ describe("an idle chat's provider process", () => {
   it(`stops after ${CHAT_IDLE_STOP_MS / 60_000} minutes with no reply running; the next message starts it again`, async () => {
     const { h, chats } = setUp();
     await h.resume('chat-1', 'claude', POINT, IDLE);
-    await h.send('chat-1', 'one');
+    await h.send('chat-1', h.typed('one'));
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS * 2);
     expect(chats[0].suspended).toBe(0);
     chats[0].finishTurn();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS - 1);
     expect(chats[0].suspended).toBe(0);
-    await h.send('chat-1', 'two');
+    await h.send('chat-1', h.typed('two'));
     chats[0].finishTurn();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS - 1);
     expect(chats[0].suspended).toBe(0);
@@ -212,7 +212,7 @@ describe("an idle chat's provider process", () => {
   it('is not stopped once the chat closed', async () => {
     const { h, chats } = setUp();
     await h.resume('chat-1', 'claude', POINT, IDLE);
-    await h.send('chat-1', 'one');
+    await h.send('chat-1', h.typed('one'));
     chats[0].finishTurn();
     h.close('chat-1');
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);

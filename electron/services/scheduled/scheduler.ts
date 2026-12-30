@@ -18,6 +18,7 @@ import type { RunWaiting, ScheduledChat, ScheduledChatSetup, ScheduledChatView, 
 import { runGate, type RunGate } from './scheduled-run-gate.js';
 import { ranLate, waitsOnUnlock } from './run-notes.js';
 import { SCHEDULED_PLAN_MESSAGE } from './scheduled-plan-gate.js';
+import { mustStillBeWanted } from '../request-caller.js';
 import type { SealedStoreStatus } from '../secure-store/sealed-store.js';
 
 export type { RunWaiting, ScheduledChatView };
@@ -41,7 +42,7 @@ export interface ScheduledChatsStore {
 
 export interface SchedulerDeps {
   readonly store: ScheduledChatsStore;
-  readonly host: Pick<ChatHost, 'start' | 'send' | 'fail' | 'isWorking' | 'firstEvent'>;
+  readonly host: Pick<ChatHost, 'start' | 'typed' | 'send' | 'fail' | 'isWorking' | 'firstEvent'>;
   now(): number;
   newId(): string;
   /** The account signed in now; null in local mode. */
@@ -169,6 +170,7 @@ export class Scheduler {
 
   async remove(id: string): Promise<void> {
     await this.serial(async () => {
+      mustStillBeWanted();
       this.own(id);
       await this.save(this.chats.filter((c) => c.id !== id));
     });
@@ -260,6 +262,7 @@ export class Scheduler {
   }
 
   private async fire(chat: ScheduledChat, due: number, since: number): Promise<{ chatId: string; sent: Promise<void> }> {
+    const instructions = this.deps.host.typed(chat.instructions);
     const chatId = this.deps.host.start(chat.provider, {
       model: chat.model,
       effort: chat.effort,
@@ -282,10 +285,11 @@ export class Scheduler {
     }
     // Not awaited: a reply can wait on the user for as long as it takes. A run that could not start
     // ends with the reason, so it shows as a failed run like one that failed later.
-    const sent = this.deps.host.send(chatId, chat.instructions);
+    const sent = this.deps.host.send(chatId, instructions);
     sent.catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
-      console.warn(`${LOG} a run did not take its instructions`, { message });
+      // The message may quote the instructions; the run shows it.
+      console.warn(`${LOG} a run did not take its instructions`, { name: err instanceof Error ? err.name : 'Error' });
       this.deps.host.fail(chatId, message);
     });
     return { chatId, sent };
@@ -372,7 +376,10 @@ export class Scheduler {
 
   /** Applies a change, saves, tells the window and checks for due runs; resolves to the changed chat. */
   private async change(apply: () => Promise<string>): Promise<ScheduledChatView> {
-    const id = await this.serial(apply);
+    const id = await this.serial(() => {
+      mustStillBeWanted();
+      return apply();
+    });
     this.deps.changed();
     await this.check();
     const view = this.list().find((c) => c.id === id);

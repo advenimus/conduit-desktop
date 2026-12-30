@@ -21,6 +21,35 @@ export type ChatProvider = 'claude' | 'codex';
 
 export const CHAT_EVENT_CHANNEL = 'chat:event';
 
+/** Tells the window a chat's waiting messages, as a WaitingListEnvelope, each time they change. */
+export const CHAT_QUEUE_CHANNEL = 'chat:queue';
+
+/** Why nobody can act on a waiting message any more: another screen, or the agent, was first. */
+export const WAITING_GONE = 'That message is not waiting any more.';
+export const WAITING_ON_ITS_WAY = 'That message is already being sent.';
+
+/** A message the user sent while a reply ran, which the agent has not read as far as Conduit knows. */
+export interface WaitingMessage {
+  readonly id: string;
+  readonly text: string;
+  /** 'sending': on its way to the agent, so nobody can change it. 'unsure': the agent may already have read it, so only the user sends it again, by itself. */
+  readonly state: 'waiting' | 'sending' | 'unsure';
+  /** Kept from before a restart with a secret taken out of its words, so it goes nowhere until the user edited it. */
+  readonly needsEdit?: true;
+}
+
+/** A chat's waiting messages, oldest first. `held`: none goes out until the user says so. */
+export interface WaitingList {
+  readonly held: boolean;
+  readonly messages: readonly WaitingMessage[];
+  /** The agent can read them during the reply that runs, after its current step; absent: only once the reply ended. */
+  readonly midReply?: true;
+}
+
+export interface WaitingListEnvelope extends WaitingList {
+  readonly chatId: string;
+}
+
 /** A model the chat can change to, as its provider names it. */
 export interface ModelChoice {
   value: string;
@@ -42,8 +71,10 @@ export type ChatEvent =
   /**
    * The user's message reached the provider; a turn starts. `context` labels what Conduit told the chat
    * ahead of it. `id` names the message for a rewind; absent where the provider cannot rewind.
+   * `midReply`: the agent read it during the reply that runs, so no turn starts; it has no `id`, and
+   * `waitingIds` names the waiting messages it was.
    */
-  | { type: 'user_message'; text: string; context?: string; id?: string }
+  | { type: 'user_message'; text: string; context?: string; id?: string; midReply?: true; waitingIds?: readonly string[] }
   /** More of the agent's reply text, in order. */
   | { type: 'text_delta'; text: string }
   /** The agent started thinking. */
@@ -181,6 +212,8 @@ export const isSavedEvent = (event: LiveChatEvent): event is ChatEvent => event.
 export interface ChatEventEnvelope {
   chatId: string;
   event: LiveChatEvent;
+  /** What is saved in the event's place, and so shown everywhere but in this window: its words as they were scrubbed when they were typed. */
+  saveAs?: ChatEvent;
   /** The event's number in its chat, counted over this run of the app, as the window is sent it. */
   seq?: number;
 }
@@ -297,21 +330,28 @@ function finishTool(blocks: AgentBlock[], { id, output, isError, images }: Extra
   return blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, status: isError ? 'error' : 'done', output, ...pictures } : b));
 }
 
-/** A result finishes its call in the message that holds it: a note added after the call (a memory note) must not hide the call from it. */
-function withToolResult(t: ChatTranscript, event: Extract<ChatEvent, { type: 'tool_result' }>): ChatTranscript {
-  let at = -1;
-  t.messages.forEach((m, i) => {
-    if (m.role === 'agent' && m.blocks.some((b) => b.kind === 'tool' && b.id === event.id)) at = i;
-  });
-  if (at === -1) return withAgentBlocks(t, (blocks) => finishTool(blocks, event));
-  return { ...t, messages: t.messages.map((m, i) => (i === at && m.role === 'agent' ? { ...m, blocks: finishTool(m.blocks, event) } : m)) };
+/** Where the agent message holding the call `id` is, -1 when none does: a note or a message the agent read meanwhile can follow it. */
+function messageOfCall(t: ChatTranscript, id: string): number {
+  return t.messages.reduce((at, m, i) => (m.role === 'agent' && m.blocks.some((b) => b.kind === 'tool' && b.id === id) ? i : at), -1);
 }
 
-/** The tool call `id` in the current agent message, changed; the transcript as it is when that call is not there. */
+/** The transcript with the blocks of the agent message at `at` changed. */
+function withBlocksAt(t: ChatTranscript, at: number, change: (blocks: AgentBlock[]) => AgentBlock[]): ChatTranscript {
+  return { ...t, messages: t.messages.map((m, i) => (i === at && m.role === 'agent' ? { ...m, blocks: change(m.blocks) } : m)) };
+}
+
+/** A result finishes its call in the message that holds it. */
+function withToolResult(t: ChatTranscript, event: Extract<ChatEvent, { type: 'tool_result' }>): ChatTranscript {
+  const at = messageOfCall(t, event.id);
+  if (at === -1) return withAgentBlocks(t, (blocks) => finishTool(blocks, event));
+  return withBlocksAt(t, at, (blocks) => finishTool(blocks, event));
+}
+
+/** The tool call `id`, changed; the transcript as it is when that call is not there. */
 function withTool(t: ChatTranscript, id: string, change: Partial<Extract<AgentBlock, { kind: 'tool' }>>): ChatTranscript {
-  const last = t.messages[t.messages.length - 1];
-  if (last?.role !== 'agent' || !last.blocks.some((b) => b.kind === 'tool' && b.id === id)) return t;
-  return withAgentBlocks(t, (blocks) => blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, ...change } : b)));
+  const at = messageOfCall(t, id);
+  if (at === -1) return t;
+  return withBlocksAt(t, at, (blocks) => blocks.map((b) => (b.kind === 'tool' && b.id === id ? { ...b, ...change } : b)));
 }
 
 const STOPPED: QuestionOutcome = { choice: 'stopped', note: null, by: null };
@@ -347,7 +387,7 @@ function foldEvent(t: ChatTranscript, event: LiveChatEvent): ChatTranscript {
     case 'user_message':
       return {
         ...withMessage(t, { role: 'user', text: event.text, ...(event.context ? { context: event.context } : {}), ...(event.id ? { messageId: event.id } : {}) }),
-        running: true,
+        running: event.midReply ? t.running : true,
       };
     case 'text_delta':
       return withAgentBlocks(t, (blocks) => appendText(blocks, event.text));

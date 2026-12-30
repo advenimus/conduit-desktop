@@ -22,6 +22,7 @@ import { chatOpenedSessionsStayInChat } from '../lib/chat-own-sessions-scenario.
 import { WRAP_WIDTHS, measureTranscript } from '../lib/chat-wrap.mjs';
 import { chatsNamedAfterFirstMessage } from '../lib/chat-names-scenario.mjs';
 import { chatStaysFast } from '../lib/chat-stays-fast-scenario.mjs';
+import { changeWaiting, lockHoldsWaiting, maybeReadStaysBehind, sendNowOne, stopHoldsWaiting, waitingKeptAfterKill, waitingKeptAfterQuit, waitingReadMidReply } from '../lib/chat-waiting-scenarios.mjs';
 
 const PASSWORD = 'verify-chats-password-1';
 const PROVIDER_ROW = (program) => `[data-cv-settings] [data-cv-provider="${program}"]`;
@@ -1083,20 +1084,12 @@ const WORK_LOCK = `[data-cv-vault-section][data-cv-vault-name="Work"] [data-cv-v
 const UNLOCK_PASSWORD = 'input[placeholder="Enter master password"]';
 const UNLOCK_SUBMIT = '[data-dialog-content] form button[type=submit]';
 
-/**
- * Two vaults open, a Claude chat limited to Work waits on a question about Work. Locking Work from the
- * Vaults panel warns first and names the chat; Cancel keeps it open. Going ahead pauses the chat: the
- * question goes, the chat says Work is locked and offers Unlock, the list shows it Paused, and its
- * Claude process stops. Unlocking Work from the chat offers Continue, which tells the agent the vault
- * was locked and is open again; the agent calls again, is asked, and the call runs.
- */
-async function lockVaultInUse(ctx) {
-  const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
-  const device = await ctx.launchDevice('ch15', { env: standIns.env });
+/** The Chat tab of a new device with the vaults Work and Clinic open, its new chat limited to Work and asking about every call. */
+async function chatOnWork(ctx, name, standIns) {
+  const dir = path.dirname(vaultAt(ctx, name));
+  const device = await ctx.launchDevice(name, { env: standIns.env });
   await ctx.flows.enterLocalMode(device);
-  const dir = path.dirname(vaultAt(ctx, 'ch15'));
-  const workFile = path.join(dir, 'Work.conduit');
-  await ctx.flows.createVault(device, workFile, PASSWORD);
+  await ctx.flows.createVault(device, path.join(dir, 'Work.conduit'), PASSWORD);
   await ctx.ui.invoke(device, 'vault_create', { filePath: path.join(dir, 'Clinic.conduit'), masterPassword: PASSWORD });
   await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
   await ctx.ui.waitForText(device, 'Chat with Claude');
@@ -1106,6 +1099,44 @@ async function lockVaultInUse(ctx) {
   await device.page.keyboard.press('Escape');
   await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
   await selectChatMode(device, 'ask');
+  return device;
+}
+
+/** Locks Work past the warning; resolves with what the chat paused by it says. */
+async function lockWork(ctx, device) {
+  await ctx.ui.clickSelector(device, WORK_LOCK);
+  await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning before Work locks' });
+  await ctx.ui.clickText(device, 'Lock and pause 1 chat', { exact: true, selector: `${DIALOG} button` });
+  return ctx.ui.waitFor(async () => {
+    const text = await textOf(device, PAUSED);
+    return text?.includes('Paused because Work is locked') ? text : null;
+  }, { label: 'the chat paused because Work is locked' });
+}
+
+/** Unlocks Work from the paused chat; resolves with what the chat says then. */
+async function unlockWork(ctx, device) {
+  await ctx.ui.clickText(device, 'Unlock Work', { exact: true, selector: `${PAUSED} button` });
+  await ctx.ui.waitForText(device, 'Unlock vault');
+  await ctx.ui.typeInto(device, UNLOCK_PASSWORD, PASSWORD);
+  await ctx.ui.clickSelector(device, UNLOCK_SUBMIT);
+  await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.some((v) => v.displayName === 'Work'), { label: 'Work open again' });
+  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
+  return ctx.ui.waitFor(async () => {
+    const text = await textOf(device, PAUSED);
+    return text?.includes('Work is open again.') ? text : null;
+  }, { label: 'the paused chat seeing Work open again' });
+}
+
+/**
+ * Two vaults open, a Claude chat limited to Work waits on a question about Work. Locking Work from the
+ * Vaults panel warns first and names the chat; Cancel keeps it open. Going ahead pauses the chat: the
+ * question goes, the chat says Work is locked and offers Unlock, the list shows it Paused, and its
+ * Claude process stops. Unlocking Work from the chat offers Continue, which tells the agent the vault
+ * was locked and is open again; the agent calls again, is asked, and the call runs.
+ */
+async function lockVaultInUse(ctx) {
+  const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
+  const device = await chatOnWork(ctx, 'ch15', standIns);
 
   const first = await sendAndWaitForQuestion(ctx, device, ECHO);
   ctx.check(/Vault\s+Work/.test(first.text), `the question names Work: ${JSON.stringify(first.text)}`);
@@ -1121,13 +1152,7 @@ async function lockVaultInUse(ctx) {
   ctx.checkEqual(stillOpen.sort(), ['Clinic', 'Work'], 'Cancel left Work open');
   ctx.check((await questionCard(device)) !== null, 'Cancel left the question waiting');
 
-  await ctx.ui.clickSelector(device, WORK_LOCK);
-  await ctx.ui.waitFor(() => textOf(device, '[data-cv-lock-warning]'), { label: 'the warning again' });
-  await ctx.ui.clickText(device, 'Lock and pause 1 chat', { exact: true, selector: `${DIALOG} button` });
-  const banner = await ctx.ui.waitFor(async () => {
-    const text = await textOf(device, PAUSED);
-    return text?.includes('Paused because Work is locked') ? text : null;
-  }, { label: 'the chat paused because Work is locked' });
+  const banner = await lockWork(ctx, device);
   ctx.check(banner.includes('Unlock Work to carry on.'), `the paused chat says how to carry on: ${JSON.stringify(banner)}`);
   ctx.checkEqual((await ctx.ui.invoke(device, 'open_vaults_list')).vaults.map((v) => v.displayName), ['Clinic'], 'Work locked; Clinic stays open');
   ctx.checkEqual(await questionCard(device), null, 'the question about Work was taken down');
@@ -1143,16 +1168,7 @@ async function lockVaultInUse(ctx) {
   ctx.checkEqual(standIns.claude.state().log.filter((l) => l.kind === 'hostQuits').length, 1, 'the chat\'s Claude process stopped with the pause');
   await ctx.shot(device, 'chat-paused-vault-locked');
 
-  await ctx.ui.clickText(device, 'Unlock Work', { exact: true, selector: `${PAUSED} button` });
-  await ctx.ui.waitForText(device, 'Unlock vault');
-  await ctx.ui.typeInto(device, UNLOCK_PASSWORD, PASSWORD);
-  await ctx.ui.clickSelector(device, UNLOCK_SUBMIT);
-  await ctx.ui.waitFor(async () => (await ctx.ui.invoke(device, 'open_vaults_list')).vaults.some((v) => v.displayName === 'Work'), { label: 'Work open again' });
-  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
-  const reopened = await ctx.ui.waitFor(async () => {
-    const text = await textOf(device, PAUSED);
-    return text?.includes('Work is open again.') ? text : null;
-  }, { label: 'the paused chat seeing Work open again' });
+  const reopened = await unlockWork(ctx, device);
   ctx.check(reopened.includes('Paused because Work was locked'), `the banner says Work was locked: ${JSON.stringify(reopened)}`);
   ctx.checkEqual(launches().length, 1, 'nothing carried on by itself after the unlock');
   await ctx.shot(device, 'chat-paused-vault-open-again');
@@ -1218,19 +1234,7 @@ const menuItemEnabled = (ctx, device, menu, item) => ctx.ui.mainEval(device, ({ 
  */
 async function lockAllVaultsInUse(ctx) {
   const standIns = ctx.providerStandIns({ claude: ['restart-mid-approval'] });
-  const device = await ctx.launchDevice('ch44', { env: standIns.env });
-  await ctx.flows.enterLocalMode(device);
-  const dir = path.dirname(vaultAt(ctx, 'ch44'));
-  await ctx.flows.createVault(device, path.join(dir, 'Work.conduit'), PASSWORD);
-  await ctx.ui.invoke(device, 'vault_create', { filePath: path.join(dir, 'Clinic.conduit'), masterPassword: PASSWORD });
-  await ctx.ui.clickSelector(device, '[data-tabbar] [data-cv-tab="__chat__"]');
-  await ctx.ui.waitForText(device, 'Chat with Claude');
-  await ctx.ui.clickSelector(device, `${CHAT} [data-cv-chat-controls] button[data-cv-chat-reach]`);
-  await setCheckbox(device, 'All open vaults', false, { scope: REACH_PICKER });
-  await setCheckbox(device, 'Clinic', false, { scope: REACH_PICKER });
-  await device.page.keyboard.press('Escape');
-  await ctx.ui.waitFor(async () => !(await device.page.evaluate((css) => !!document.querySelector(css), REACH_PICKER)), { label: 'the reach list closing' });
-  await selectChatMode(device, 'ask');
+  const device = await chatOnWork(ctx, 'ch44', standIns);
   await sendAndWaitForQuestion(ctx, device, ECHO);
 
   ctx.checkEqual(await menuItemEnabled(ctx, device, 'File', 'Lock all vaults'), true, 'Lock all vaults is on while vaults are open');
@@ -1462,6 +1466,72 @@ export default {
       title: 'While the chat\'s agent prints 400 lines into a shell out of sight the window answers within 100 ms, a long chat stays where the user left it as words arrive, and an opened tool row stays open when the reply ends',
       needsBackend: false,
       run: onProviderStandIns((ctx) => chatStaysFast(ctx, PASSWORD)),
+    },
+    {
+      id: 'waiting-read-mid-reply',
+      title: 'Two messages sent while Claude works wait over the message box and are read together after its step, in the same reply',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => waitingReadMidReply(ctx, { device: 'ch71', provider: 'Claude', password: PASSWORD })),
+    },
+    {
+      id: 'codex-waiting-read-mid-reply',
+      title: 'The same in a Codex chat',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => waitingReadMidReply(ctx, { device: 'ch61', provider: 'Codex', password: PASSWORD })),
+    },
+    {
+      id: 'stop-holds-waiting',
+      title: 'Stop in a Claude chat, with a message on its way to the agent, holds what waits and starts nothing; the next message takes the held ones along',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => stopHoldsWaiting(ctx, { device: 'ch62', provider: 'Claude', password: PASSWORD })),
+    },
+    {
+      id: 'codex-stop-holds-waiting',
+      title: 'The same in a Codex chat',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => stopHoldsWaiting(ctx, { device: 'ch63', provider: 'Codex', password: PASSWORD })),
+    },
+    {
+      id: 'send-now',
+      title: 'Send now on one waiting message stops Claude\'s reply and sends that one alone; the others stay and follow',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => sendNowOne(ctx, { device: 'ch64', provider: 'Claude', password: PASSWORD })),
+    },
+    {
+      id: 'codex-send-now',
+      title: 'The same in a Codex chat',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => sendNowOne(ctx, { device: 'ch65', provider: 'Codex', password: PASSWORD })),
+    },
+    {
+      id: 'change-waiting',
+      title: 'Edit, Up and Remove take a message off the list, the 21st is refused with its text kept, and Cmd or Ctrl+Enter sends what was typed now',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => changeWaiting(ctx, { device: 'ch66', password: PASSWORD })),
+    },
+    {
+      id: 'waiting-kept-after-quit',
+      title: 'Waiting messages come back held after a quit, Continue leaves them held, and deleting the chat deletes their file',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => waitingKeptAfterQuit(ctx, { device: 'ch67', password: PASSWORD })),
+    },
+    {
+      id: 'waiting-kept-after-kill',
+      title: 'A message handed over as Conduit is killed comes back held and marked as maybe read, and only its own Send now sends it',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => waitingKeptAfterKill(ctx, { device: 'ch68', password: PASSWORD })),
+    },
+    {
+      id: 'maybe-read-stays-behind',
+      title: 'After a kill a new message takes the held messages along, but leaves the one the agent may already have read on the list',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => maybeReadStaysBehind(ctx, { device: 'ch72', password: PASSWORD })),
+    },
+    {
+      id: 'lock-holds-waiting',
+      title: 'Locking a vault the chat uses holds its waiting messages; unlocking and Continue send none of them',
+      needsBackend: false,
+      run: onProviderStandIns((ctx) => lockHoldsWaiting(ctx, { device: 'ch69', chatOnWork, lockWork, unlockWork })),
     },
     ...PENDING.map(([id, title, pending]) => ({ id, title, pending })),
   ],

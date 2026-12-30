@@ -1,6 +1,6 @@
 // Desktop notifications for the two things a chat tells the user when the window is closed or behind
-// other apps: "Your agent replied" (a chat written to from this computer finished its reply; the
-// name of the chat and the start of the reply) and "Your agent is done" (a scheduled chat finished a
+// other apps: "Your agent replied" (a chat written to from this computer finished its reply, and no
+// message goes out right after it; the name of the chat and the start of the reply) and "Your agent is done" (a scheduled chat finished a
 // run; its name and how it ended). The events are the saved ones, so the text is already scrubbed of
 // secrets; names are cleaned the same way. A click opens the chat.
 
@@ -21,6 +21,8 @@ export interface ReplyNoticeDeps {
   chatName(chatId: string): Promise<string>;
   /** The scheduled chat's name; null when it is gone. */
   scheduleName(scheduleId: string): string | null;
+  /** Another message goes out in this chat right after the reply that ends now. */
+  goesOn(chatId: string): boolean;
   /** Masks secrets in a text the user wrote. */
   clean(text: string): string;
   open(target: TrayOpen): void;
@@ -107,8 +109,12 @@ export function replyNotices(deps: ReplyNoticeDeps): ReplyNotices {
 
   return {
     sentFromHere(chatId) {
+      // A reply already running keeps its notice when a later message does not go.
+      const marked = sent.has(chatId);
       sent.set(chatId, true);
-      return () => sent.delete(chatId);
+      return () => {
+        if (!marked) sent.delete(chatId);
+      };
     },
     chatEvent(chatId, event) {
       if (event.type === 'scheduled_run') {
@@ -126,7 +132,7 @@ export function replyNotices(deps: ReplyNoticeDeps): ReplyNotices {
       if (event.type !== 'turn_ended') return;
       const text = lastText.take(chatId);
       const scheduleId = runs.take(chatId);
-      const kind: ReplyNoticeKind | null = scheduleId !== undefined ? 'done' : sent.take(chatId) ? 'replied' : null;
+      const kind: ReplyNoticeKind | null = scheduleId !== undefined ? 'done' : !deps.goesOn(chatId) && sent.take(chatId) ? 'replied' : null;
       if (kind === null || deps.windowInFront() || !deps.wants(kind)) return;
       try {
         if (scheduleId !== undefined) finished(chatId, scheduleId, event.outcome);

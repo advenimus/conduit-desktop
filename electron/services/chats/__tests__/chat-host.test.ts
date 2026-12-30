@@ -65,8 +65,8 @@ describe('the chats the host runs', () => {
     const { h, made, published } = host();
     const a = h.start('claude');
     const b = h.start('claude');
-    await h.send(a, 'to a');
-    await h.send(b, 'to b');
+    await h.send(a, h.typed('to a'));
+    await h.send(b, h.typed('to b'));
     expect(made.map((c) => [c.chatId, c.sent])).toEqual([['chat-1', ['to a']], ['chat-2', ['to b']]]);
     expect(published).toEqual([
       { chatId: 'chat-1', event: { type: 'user_message', text: 'to a' } },
@@ -79,8 +79,8 @@ describe('the chats the host runs', () => {
     const a = h.start('claude');
     h.start('codex');
     const c = h.start('codex');
-    await h.send(a, 'Why is nas-01 slow');
-    await h.send(c, '   ');
+    await h.send(a, h.typed('Why is nas-01 slow'));
+    await h.send(c, h.typed('   '));
     expect(h.workingChats()).toEqual([
       { id: a, name: 'Why is nas-01 slow' },
       { id: c, name: 'Codex chat' },
@@ -91,7 +91,7 @@ describe('the chats the host runs', () => {
     const { h } = host();
     const a = h.start('claude');
     h.start('claude');
-    await h.send(a, 'hi');
+    await h.send(a, h.typed('hi'));
     expect(h.runningTurns()).toBe(1);
   });
 
@@ -99,7 +99,7 @@ describe('the chats the host runs', () => {
     const { h } = host();
     const a = h.start('claude');
     const b = h.start('codex');
-    await h.send(a, 'hi');
+    await h.send(a, h.typed('hi'));
     expect([h.isRunning(a), h.isRunning(b), h.isRunning('gone')]).toEqual([true, false, false]);
   });
 
@@ -109,7 +109,7 @@ describe('the chats the host runs', () => {
     h.start('claude');
     h.close(a);
     expect(made[0].closed).toBe(true);
-    await expect(h.send(a, 'hi')).rejects.toThrow(/not open/);
+    await expect(h.send(a, h.typed('hi'))).rejects.toThrow(/not open/);
     h.closeAll();
     expect(made[1].closed).toBe(true);
   });
@@ -150,7 +150,7 @@ describe('a chat started with a context', () => {
   it("gives the provider the context ahead of the first message and shows the user their own words with the context's label", async () => {
     const { h, made, published } = host();
     const id = h.start('claude', { context: NAS });
-    await h.send(id, 'Why is the pool degraded?');
+    await h.send(id, h.typed('Why is the pool degraded?'));
     expect(made[0].sent).toEqual([withContext(NAS, 'Why is the pool degraded?')]);
     expect(published).toEqual([
       { chatId: id, event: { type: 'user_message', text: 'Why is the pool degraded?', context: 'About nas-01 in Personal' } },
@@ -160,16 +160,18 @@ describe('a chat started with a context', () => {
   it("hands the provider chat the user's own words beside the message it sends", async () => {
     const { h, made } = host();
     const id = h.start('claude', { context: NAS });
-    await h.send(id, 'Why is the pool degraded?');
-    await h.send(id, 'And now?');
+    await h.send(id, h.typed('Why is the pool degraded?'));
+    made[0].running = false;
+    await h.send(id, h.typed('And now?'));
     expect(made[0].ownWords).toEqual(['Why is the pool degraded?', 'And now?']);
   });
 
   it('tells only the first message', async () => {
     const { h, made, published } = host();
     const id = h.start('claude', { context: NAS });
-    await h.send(id, 'first');
-    await h.send(id, 'second');
+    await h.send(id, h.typed('first'));
+    made[0].running = false;
+    await h.send(id, h.typed('second'));
     expect(made[0].sent[1]).toBe('second');
     expect(published[1].event).toEqual({ type: 'user_message', text: 'second' });
   });
@@ -178,8 +180,8 @@ describe('a chat started with a context', () => {
     const { h, made } = host();
     const id = h.start('claude', { context: NAS });
     made[0].failNext = new Error('Claude Code is not installed.');
-    await expect(h.send(id, 'first')).rejects.toThrow(/not installed/);
-    await h.send(id, 'again');
+    await expect(h.send(id, h.typed('first'))).rejects.toThrow(/not installed/);
+    await h.send(id, h.typed('again'));
     expect(made[0].sent.at(-1)).toBe(withContext(NAS, 'again'));
   });
 });
@@ -229,13 +231,13 @@ describe('the effort of a chat', () => {
     const { h, published } = host();
     const id = h.start('claude', { effort: 'xhigh' });
     expect(published).toEqual([]);
-    await h.send(id, 'hello');
+    await h.send(id, h.typed('hello'));
     expect(published.map((p) => p.event)).toEqual([{ type: 'effort', current: 'xhigh' }, { type: 'user_message', text: 'hello' }]);
   });
 
   it('records nothing for a chat on the default effort', async () => {
     const { h, published } = host();
-    await h.send(h.start('claude'), 'hello');
+    await h.send(h.start('claude'), h.typed('hello'));
     expect(published.map((p) => p.event.type)).toEqual(['user_message']);
   });
 
@@ -281,7 +283,7 @@ describe('the approval mode of a chat', () => {
     const id = h.start('claude', { approvalMode: 'full_auto' });
     expect(rules.modeOf(id)).toBe('full_auto');
     expect(published).toEqual([]);
-    await h.send(id, 'hello');
+    await h.send(id, h.typed('hello'));
     expect(published.map((p) => p.event)).toEqual([{ type: 'approval_mode', mode: 'full_auto' }, { type: 'user_message', text: 'hello' }]);
   });
 
@@ -300,7 +302,7 @@ describe('the approval mode of a chat', () => {
   it('changes the mode of an open chat and records the change', async () => {
     const { h, rules, published } = withRules();
     const id = h.start('claude', { approvalMode: 'ask' });
-    await h.send(id, 'hello');
+    await h.send(id, h.typed('hello'));
     await h.setApprovalMode(id, 'ask_for_changes');
     expect(rules.modeOf(id)).toBe('ask_for_changes');
     expect(published.at(-1)).toEqual({ chatId: id, event: { type: 'approval_mode', mode: 'ask_for_changes' } });
@@ -371,7 +373,7 @@ describe('continuing a saved chat', () => {
     expect(started).toEqual([]);
     expect(h.isOpen('saved-chat')).toBe(true);
     expect(h.providerOf('saved-chat')).toBe('codex');
-    await h.send('saved-chat', 'carry on');
+    await h.send('saved-chat', h.typed('carry on'));
     expect(published).toEqual([
       { chatId: 'saved-chat', event: { type: 'continued' } },
       { chatId: 'saved-chat', event: { type: 'user_message', text: 'carry on' } },
@@ -388,7 +390,7 @@ describe('continuing a saved chat', () => {
     await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null });
     await h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null });
     expect(opened[0].closed).toBe(true);
-    await h.send('saved-chat', 'busy now');
+    await h.send('saved-chat', h.typed('busy now'));
     await expect(h.resume('saved-chat', 'codex', { conversationId: 'thread-1', model: null })).rejects.toThrow('A reply is still running in this chat.');
     expect(opened).toHaveLength(2);
   });

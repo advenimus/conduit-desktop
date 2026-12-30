@@ -5,6 +5,7 @@
  * session never close this way.
  */
 
+import type { LiveChatEvent } from './chats/chat-events.js';
 import type { SessionRecord } from './session-record.js';
 
 export const AGENT_DONE_CLOSE_MS = 30 * 60_000;
@@ -42,6 +43,15 @@ export class ChatSessionIdle {
     this.waitMs = deps.waitMs ?? AGENT_DONE_CLOSE_MS;
     deps.records.onChange(() => this.follow());
     deps.drivers.onChange(() => this.follow());
+  }
+
+  /** Follows a chat's own event; whether it started or ended the agent's work. */
+  heard(chatId: string, event: LiveChatEvent): boolean {
+    // One read mid-reply starts no work, and may be told after its reply was over.
+    if (event.type === 'user_message' && !event.midReply) this.agentWorking(chatId);
+    else if (event.type === 'turn_ended' || event.type === 'ended' || event.type === 'paused') this.agentDone(chatId);
+    else return false;
+    return true;
   }
 
   agentWorking(chatId: string): void {

@@ -6,6 +6,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Answer, QuestionInput, QuestionVault } from '../services/approval-queue.js';
+import { mustStillBeWanted } from '../services/request-caller.js';
 import { NEW_SERVER } from '../services/chats/question-words.js';
 import { identityNoun, identityPlace, type AgentTrustQuestion, type HostTrust, type IdentityCheck, type ServerIdentity } from '../services/host-trust/host-trust.js';
 import { summaryCut } from './request-detail.js';
@@ -66,7 +67,14 @@ export function askUserToTrust(deps: AgentTrustDeps): AgentTrustQuestion {
         AbortSignal.any(signals),
       ),
     );
-    if (answer.choice !== 'deny') return { allowed: true };
+    if (answer.choice !== 'deny') {
+      try {
+        inRequest(() => mustStillBeWanted());
+      } catch {
+        return { allowed: false, message: 'The agent no longer waits for this connection, so Conduit did not connect.' };
+      }
+      return { allowed: true };
+    }
     const said = answer.note ? ` Their note: ${answer.note}.` : '';
     return {
       allowed: false,

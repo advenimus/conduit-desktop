@@ -34,7 +34,7 @@ const VAULT_KINDS = ['personal', 'team'] as const;
 
 /** Codes for a request Conduit's own rules stopped before it ran. */
 const REFUSED_CODES = new Set([
-  'EXTERNAL_AGENTS_OFF', 'TIER_RESTRICTED', 'VAULT_LOCKED', 'SESSION_IN_USE', 'SESSION_TAKEN_OVER', 'DESTINATION_CHANGED', 'CALLER_GONE',
+  'EXTERNAL_AGENTS_OFF', 'TIER_RESTRICTED', 'VAULT_LOCKED', 'SESSION_IN_USE', 'SESSION_TAKEN_OVER', 'DESTINATION_CHANGED', 'CALLER_GONE', 'CHAT_ENDED',
   'INVALID_REQUEST',
 ]);
 const DENIED_CODE = 'APPROVAL_DENIED';
@@ -127,7 +127,9 @@ function resultOf(outcome: ActionFacts['outcome']): { result: ActionResult; erro
   if (outcome.type === 'Success') return { result: 'ran', error_code: null };
   const code = codeOf(outcome.payload);
   if (code === DENIED_CODE) return { result: 'denied', error_code: code };
-  return { result: REFUSED_CODES.has(code) ? 'refused' : 'failed', error_code: code };
+  // A text its caller left in the middle of was not stopped before it ran.
+  const partTyped = (outcome.payload as { typed?: unknown } | null)?.typed !== undefined;
+  return { result: REFUSED_CODES.has(code) && !partTyped ? 'refused' : 'failed', error_code: code };
 }
 
 /** What let a request through, as its record names it. */

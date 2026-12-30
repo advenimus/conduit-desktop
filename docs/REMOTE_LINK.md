@@ -132,8 +132,9 @@ Every request is one of three kinds when it comes again under its id (vectors:
 `electron/services/remote/__vectors__/remote-requests.json`; host `REQUEST_KINDS`, phone `LinkRequest`):
 
 - **Acts:** `chat.send`, `chat.stop`, `chat.start`, `chat.continue`, `chat.mark`, `chat.switch_back`,
-  `chat.rewind`, the four `chat.set_*` requests, `question.answer`, `scheduled.set_paused`,
-  `scheduled.run_now`, `memory.undo`, `memory.keep` and `memory.offer_decline`. Sent again under the
+  `chat.rewind`, `chat.queue_remove`, `chat.queue_send_now`, the four `chat.set_*` requests,
+  `question.answer`, `scheduled.set_paused`, `scheduled.run_now`, `memory.undo`, `memory.keep` and
+  `memory.offer_decline`. Sent again under the
   same id, in the same session or a later one, they are not acted on twice: the host answers with the
   first answer. It remembers the last 200 such ids per link, in the memory the run id names
   (Sessions, above), and forgets them when that memory starts over.
@@ -170,6 +171,7 @@ what is still on its way.
 ```json
 {"v":1,"t":"chats.changed"}
 {"v":1,"t":"chat.event","chatId":"<chat>","index":<n>,"event":{...}}
+{"v":1,"t":"chat.queue","chatId":"<chat>","held":false,"midReply":true,"messages":[...]}
 {"v":1,"t":"session.picture","chatId":"<chat>","sessionId":"<session>","picture":{...}}
 {"v":1,"t":"session.picture","chatId":"<chat>","sessionId":"<session>","ended":true}
 ```
@@ -179,6 +181,7 @@ what is still on its way.
   scheduled chat changed, started a run or started or stopped waiting; the phone lists again (and
   asks `scheduled.list` again while it shows Scheduled). Changes that come together are told once.
 - `chat.event`: an event of a watched chat, numbered by its place in the chat (0 is the first).
+- `chat.queue`: the waiting messages of a chat watched with `queue` (Waiting messages, below).
 - `session.picture`: a picture of a watched session (`session.watch`, below), or that the session
   left the chat and is no longer watched.
 - `host.changed`: a vault opened or locked on the host, or a provider check changed what
@@ -466,7 +469,8 @@ computer." and the session goes on.
 
 ### `chat.watch` and `chat.unwatch`
 
-Arguments: `chatId`, and for `chat.watch` `from` (an index). The answer is `{"total":<n>}`; then every
+Arguments: `chatId`, and for `chat.watch` `from` (an index) and optional `queue` (Waiting messages,
+below). The answer is `{"total":<n>}`; then every
 event from `from` to `total` comes as a `chat.event` push, then each new one as it is saved, in order
 and once. `from` may be at most `total`, and at most 200 behind it (read first, then watch from the
 end). Up to 4 chats are watched at once per session; watching a chat again replaces its watch.
@@ -476,9 +480,76 @@ watch once it is set up. Every watch ends with the link's session.
 
 ### `chat.send`
 
-Arguments: `chatId`, `text`. A chat open on the host gets the message as one typed in its window. A
-saved chat that is not open (after a restart, or paused) continues with it, as Continue does at the
-desktop. Answers `{}` once the chat took it; the reply comes as events.
+Arguments: `chatId`, `text`, and optional `queue` (Waiting messages, below). Without `queue`: a chat
+open on the host gets the message by itself, and refuses it (`failed`) while a reply runs. A saved chat
+that is not open (after a restart, or paused) continues with it, as Continue does at the desktop. What
+was held in the chat stays held. Answers `{}` once the chat took it; the reply comes as events.
+
+### Waiting messages
+
+A message the user sends while a reply runs waits on the host and goes to the agent after its current
+step, or once the reply ended. The desktop and every phone that shows the list see and change the same
+one. Vectors, shared with the phone: `electron/services/remote/__vectors__/remote-queue.json` (pushes,
+requests and answers).
+
+A phone that shows the list says so with `"queue":true`, in two places. An older host ignores it.
+
+**`chat.watch` with `queue`.** Right after the answer and the events up to `total`, and then on every
+change until the watch ends, the host pushes the whole list, also when it is empty:
+
+```json
+{"v":1,"t":"chat.queue","chatId":"…","held":false,"midReply":true,"messages":[
+  {"id":"…","text":"Skip web-02","state":"waiting","needsEdit":false,"editable":true}]}
+```
+
+- `held`: nothing goes out until the user sends something or picks Send now (after a Stop, an error, a
+  lock or a restart). Also true when no message on the list could go by itself: each is `unsure` or
+  `needsEdit`, and none is `sending`.
+- `midReply`: true, the agent reads them after its current step; false, only after this reply.
+- `messages`: oldest first, at most 20. `state` is `waiting`, `sending` (on its way to the agent: no
+  Edit, Remove or Send now) or `unsure` (it may already have been read; it goes again only by its own
+  Send now or an edit).
+- `needsEdit`: a password was taken out of it when it was kept, so it goes nowhere until it is edited.
+- `text` is scrubbed as every text is (What events carry, below). One that cannot be checked is
+  `"[not shown: could not be checked for secrets]"`, and texts too long for one push are cut as a long
+  event is.
+- `editable`: false while `sending`, and when `text` is not the message's own, because it was scrubbed,
+  withheld or cut. Such a message can be edited only on the computer.
+
+The first push of a watch is how a phone learns that its host can hold messages. It forgets that with
+the link's session. Until then, and with an older host, it shows Stop as before. Watching a chat again
+in the same session pushes the list again.
+
+A message that was sent or read leaves the list only after its `user_message` event, which names it in
+`waitingIds`: in one session the `chat.event` push comes before the `chat.queue` without it. So when the
+answer to an Edit's `chat.queue_remove` is lost, a phone keeps the text; if the next list lacks the
+message and no loaded `user_message` names it, the text goes in the box. A list says nothing of who took
+a message off it: one the user removed or edited on another screen is gone from it the same way.
+
+Later hosts may add states. A row with a `state` the phone does not know shows with its actions off. A
+list the phone cannot read at all, with a field missing or changed, counts as no list: the phone shows
+Stop alone, and the session goes on.
+
+**`chat.send` with `queue`.** The host does what its own window does: it sends the message, or adds it
+to those waiting while the chat works. Held messages go along, ahead of it, also in a chat that is not
+open. The answer says which: `{"outcome":"sent"}` or `{"outcome":"waiting"}`. A phone whose chat screen shows
+the list sends `queue` always: an older host ignores it, refuses the message while a reply runs and
+otherwise answers `{}`, which means sent. A 21st message, or one
+that makes them too long together, is `failed` with the desktop's words, and its text stays in the
+phone's box.
+
+**`chat.queue_remove`** (`chatId`, `id`) takes a message off the list. Answers `{}`.
+
+**`chat.queue_send_now`** (`chatId`, `id`) stops the reply, if one runs, and sends that message by itself
+next; the others stay as they were. A chat that is not open opens for it. Answers an `outcome` as
+above: `waiting` when a reply still has to stop.
+
+A message that is gone, already on its way or needs an edit is `failed`: "That message is not waiting
+any more.", "That message is already being sent." or "A password was removed from this message. Edit it
+before sending.".
+
+**Edit** has no request of its own: for an `editable` message the phone sends `chat.queue_remove` and,
+once that is answered, puts the text in its box, ahead of what is typed there.
 
 ### `chat.stop`
 
@@ -1109,6 +1180,8 @@ either app ships it. A dash means that side has no such control.
 | Running | spinner | `ProgressView` | Over the message box and in the chat list; the desktop's header says Running in words |
 | Needs you | `hand` | `needsYou`: `hand.raised` | |
 | Paused | `pauseCircle` | `paused`: `pause.circle` | A paused chat, run or scheduled chat |
+| Messages waiting | `clock` | `waiting`: `clock` | The head of the waiting list, over the message box; the shape of a scheduled run, which never stands there |
+| Messages on hold | `pauseCircle` | `onHold`: `pause.circle` | The same head while the list is held; the shape of Paused |
 | Paused by a locked vault | `lock` | `vaultLocked`: `lock.fill` | |
 | Chat, Chats | `message` (MessageSquare) | `chat`, `chatFilled`: `bubble.left`, `bubble.left.fill` | |
 | New chat | `compose` (SquarePen) | `newChat`: `square.and.pencil` | |

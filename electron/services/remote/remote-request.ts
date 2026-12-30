@@ -69,9 +69,9 @@ export type RemoteRequest =
   | { readonly id: string; readonly t: 'host.info'; readonly recheck: boolean }
   | { readonly id: string; readonly t: 'chats.list' }
   | { readonly id: string; readonly t: 'chat.read'; readonly chatId: string; readonly before: number | null; readonly limit: number }
-  | { readonly id: string; readonly t: 'chat.watch'; readonly chatId: string; readonly from: number }
+  | { readonly id: string; readonly t: 'chat.watch'; readonly chatId: string; readonly from: number; readonly queue?: true }
   | { readonly id: string; readonly t: 'chat.unwatch'; readonly chatId: string }
-  | { readonly id: string; readonly t: 'chat.send'; readonly chatId: string; readonly text: string }
+  | { readonly id: string; readonly t: 'chat.send'; readonly chatId: string; readonly text: string; readonly queue?: true }
   | { readonly id: string; readonly t: 'chat.stop'; readonly chatId: string }
   | { readonly id: string; readonly t: 'chat.start'; readonly start: RemoteChatStart; readonly text: string }
   | { readonly id: string; readonly t: 'question.get'; readonly requestId: string }
@@ -81,6 +81,7 @@ export type RemoteRequest =
   | HostStateRequest
   | ChatSettingsRequest
   | ChatActionRequest
+  | QueueRequest
   | MemoryRequest;
 
 /** What the desktop's chat list and chat pane do to a chat: continue it, name, pin or archive it, switch back, search. */
@@ -89,6 +90,9 @@ export type ChatActionRequest =
   | { readonly id: string; readonly t: 'chat.mark'; readonly chatId: string; readonly mark: RemoteChatMark }
   | { readonly id: string; readonly t: 'chat.switch_back'; readonly chatId: string; readonly part: string }
   | { readonly id: string; readonly t: 'chats.search'; readonly query: string };
+
+/** What the user does to one waiting message, from the list a phone shows. */
+export type QueueRequest = { readonly id: string; readonly t: 'chat.queue_remove' | 'chat.queue_send_now'; readonly chatId: string; readonly messageId: string };
 
 /** The answers to a chat's memory notes and its offer card, as the desktop's chat gives them. */
 export type MemoryRequest =
@@ -142,6 +146,12 @@ function textOf(args: Args): string {
   const text = args.text;
   if (typeof text !== 'string' || text.trim() === '') throw new BadRequest('The message is empty.');
   return text;
+}
+
+/** The phone shows the waiting messages; one that does not say gets what phones got before there were any. */
+function queueOf(args: Args): { queue?: true } {
+  if (args.queue !== undefined && typeof args.queue !== 'boolean') throw new BadRequest('Say whether the phone shows what waits.');
+  return args.queue === true ? { queue: true } : {};
 }
 
 function limitOf(args: Args): number {
@@ -306,6 +316,13 @@ const CHAT_ACTION_READERS: Record<ChatActionRequest['t'], (id: string, args: Arg
   'chats.search': (id, a) => ({ id, t: 'chats.search', query: queryOf(a) }),
 };
 
+const waitingIdOf = (args: Args) => itemIdOf(args, 'id', 'No message was named.');
+
+const QUEUE_READERS: Record<QueueRequest['t'], (id: string, args: Args) => RemoteRequest> = {
+  'chat.queue_remove': (id, a) => ({ id, t: 'chat.queue_remove', chatId: chatIdOf(a), messageId: waitingIdOf(a) }),
+  'chat.queue_send_now': (id, a) => ({ id, t: 'chat.queue_send_now', chatId: chatIdOf(a), messageId: waitingIdOf(a) }),
+};
+
 const noteIdOf = (args: Args) => itemIdOf(args, 'noteId', 'No memory note was named.');
 
 const MEMORY_READERS: Record<MemoryRequest['t'], (id: string, args: Args) => RemoteRequest> = {
@@ -346,6 +363,7 @@ const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteReque
   ...SETTINGS_READERS,
   ...SCHEDULED_READERS,
   ...CHAT_ACTION_READERS,
+  ...QUEUE_READERS,
   ...MEMORY_READERS,
   'host.info': (id, a) => ({ id, t: 'host.info', recheck: recheckOf(a) }),
   'chats.list': (id) => ({ id, t: 'chats.list' }),
@@ -356,9 +374,9 @@ const READERS: Record<RemoteRequestType, (id: string, args: Args) => RemoteReque
     before: a.before === undefined ? null : countOf(a, 'before', 'Say where to read up to.'),
     limit: limitOf(a),
   }),
-  'chat.watch': (id, a) => ({ id, t: 'chat.watch', chatId: chatIdOf(a), from: countOf(a, 'from', 'Say where to watch from.') }),
+  'chat.watch': (id, a) => ({ id, t: 'chat.watch', chatId: chatIdOf(a), from: countOf(a, 'from', 'Say where to watch from.'), ...queueOf(a) }),
   'chat.unwatch': (id, a) => ({ id, t: 'chat.unwatch', chatId: chatIdOf(a) }),
-  'chat.send': (id, a) => ({ id, t: 'chat.send', chatId: chatIdOf(a), text: textOf(a) }),
+  'chat.send': (id, a) => ({ id, t: 'chat.send', chatId: chatIdOf(a), text: textOf(a), ...queueOf(a) }),
   'chat.stop': (id, a) => ({ id, t: 'chat.stop', chatId: chatIdOf(a) }),
   'chat.start': (id, a) => ({ id, t: 'chat.start', start: startOf(a), text: textOf(a) }),
   'question.get': (id, a) => ({ id, t: 'question.get', requestId: requestIdOf(a) }),
@@ -396,6 +414,8 @@ export const REQUEST_KINDS: Readonly<Record<RemoteRequestType, RequestKind>> = {
   'chat.continue': 'acts',
   'chat.mark': 'acts',
   'chat.switch_back': 'acts',
+  'chat.queue_remove': 'acts',
+  'chat.queue_send_now': 'acts',
   'chat.rewind': 'acts',
   'chat.set_model': 'acts',
   'chat.set_effort': 'acts',

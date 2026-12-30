@@ -4,7 +4,7 @@
  * what the prompt already held and what Tab fills in are not seen.
  */
 
-import { endsInRef, hasRefs, replaceRefs } from '../services/secrets/secret-refs.js';
+import { anyRefRegex, endsInRef, hasRefs, replaceRefs } from '../services/secrets/secret-refs.js';
 import { sessionKey } from '../services/session-record.js';
 import { RDP_INPUT } from './rdp-input-turns.js';
 import { secretUseOf } from './typed-secrets.js';
@@ -282,6 +282,20 @@ function readingOf(request: TypingRequest, line: TypedLine): Reading | null {
   return readKeys(keys, line, elsewhere, sendsRefs(request, keys) ? true : line.refsAsTyped);
 }
 
+/**
+ * The request as far as it was typed when its caller left in the middle of its text (caller-left.ts);
+ * null for every other answer. What went out of a filled in secret is not known, and neither is what
+ * came after it.
+ */
+function typedPartOf(request: TypingRequest, response: Answered | undefined): TypingRequest | null {
+  const typed = (response?.payload as { typed?: unknown } | undefined)?.typed;
+  const text = request.payload?.text;
+  if (response?.type !== 'Error' || typeof typed !== 'number' || typeof text !== 'string') return null;
+  const beforeRef = hasRefs(text) && !sendsRefs(request, text) ? [...text.slice(0, anyRefRegex().exec(text)?.index)].length : Infinity;
+  const known = [...text].slice(0, Math.min(typed, beforeRef)).join('');
+  return { ...request, payload: { ...request.payload, text: typed > beforeRef ? `${known}${UNSURE}` : known } };
+}
+
 /** What the request runs when `line` was typed before it; null when it runs nothing. */
 export function runOf(request: TypingRequest, line: TypedLine): TypedLine | null {
   return readingOf(request, line)?.run ?? null;
@@ -310,7 +324,7 @@ function pressesKeys(request: TypingRequest): boolean {
 }
 
 /** Answers that say nothing went out. After any other error a part of the input may have. */
-const NOT_SENT: ReadonlySet<unknown> = new Set(['COMMAND_CHANGED', 'SESSION_BUSY', 'SCREEN_BUSY', 'UNSUPPORTED_SHELL', 'INVALID_ARGUMENT', 'SESSION_NOT_FOUND', 'NOT_FOUND', 'NOT_CONNECTED']);
+const NOT_SENT: ReadonlySet<unknown> = new Set(['CHAT_ENDED', 'CALLER_GONE', 'COMMAND_CHANGED', 'SESSION_BUSY', 'SCREEN_BUSY', 'UNSUPPORTED_SHELL', 'INVALID_ARGUMENT', 'SESSION_NOT_FOUND', 'NOT_FOUND', 'NOT_CONNECTED']);
 
 const VNC_INPUT = ['VncType', 'VncSendKey', 'VncClick', 'VncMouseMove', 'VncMouseDrag', 'VncMouseScroll'];
 
@@ -406,6 +420,13 @@ class SessionLine {
     }
   }
 
+  /** Only a part of the input went out, and it stays on the line: `read` gives the line after that part. */
+  partSent(input: Going, read: Going['read'], wentOutLater: boolean): void {
+    input.read = read;
+    this.readAgainFrom(this.going.indexOf(input));
+    this.answered(input, { type: 'Success' }, null, wentOutLater);
+  }
+
   private readAgainFrom(at: number): void {
     let line = this.going[at - 1]?.after ?? this.settled;
     for (const input of this.going.slice(at)) line = input.after = input.read(line);
@@ -457,14 +478,17 @@ export class TypedLines {
     if (!session || !AGENT_INPUT.has(request.type)) return send();
     const line = this.lineOf(session);
     const isCommand = request.type === 'TerminalExecute';
-    const read = (before: TypedLine): TypedLine => readingOf(request, { ...before, inProgram })?.rest ?? before;
+    const readOf = (typed: TypingRequest) => (before: TypedLine): TypedLine => readingOf(typed, { ...before, inProgram })?.rest ?? before;
+    const read = readOf(request);
     const input = line.add(isCommand ? (before) => before : read, isCommand);
     let response: R | undefined;
     try {
       response = await send();
       return response;
     } finally {
-      line.answered(input, response, isCommand ? read : null, goesOutLater(request.type));
+      const part = typedPartOf(request, response);
+      if (part) line.partSent(input, readOf(part), goesOutLater(request.type));
+      else line.answered(input, response, isCommand ? read : null, goesOutLater(request.type));
     }
   }
 }

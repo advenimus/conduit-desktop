@@ -54,7 +54,7 @@ function readClosed(raw: unknown): PausedSession[] {
 function lockPauseAtEnd(events: readonly ChatEvent[]): { pause: VaultPause; closed: PausedSession[] } | null {
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const event = events[i];
-    if (event.type === 'user_message') return null;
+    if (event.type === 'user_message' && !event.midReply) return null;
     if (event.type !== 'paused') continue;
     const vault = readVault(event.vault);
     if (vault === null) return null;
@@ -85,7 +85,10 @@ const REPLY_OVER: ReadonlySet<ChatEvent['type']> = new Set(['turn_ended', 'ended
 function runningReplyStart(events: readonly ChatEvent[]): number {
   let working = false;
   for (let i = events.length - 1; i >= 0; i -= 1) {
-    const type = events[i].type;
+    const event = events[i];
+    const { type } = event;
+    // One found read as its chat opened again is told after the reply it was read in.
+    if (event.type === 'user_message' && event.midReply) continue;
     if (REPLY_OVER.has(type)) return working ? i + 1 : -1;
     if (IN_REPLY.has(type)) working = true;
   }

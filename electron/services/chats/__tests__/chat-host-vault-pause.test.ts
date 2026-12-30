@@ -58,7 +58,7 @@ describe('pausing a chat because a vault it uses locked', () => {
   it('records why, stops the chat and its provider, and leaves it closed here', async () => {
     const { h, chats, published } = setUp();
     const chatId = h.start('claude');
-    await h.send(chatId, 'Patch the domain controller');
+    await h.send(chatId, h.typed('Patch the domain controller'));
     expect(h.isWorking(chatId)).toBe(true);
     expect(h.openChats()).toEqual([chatId]);
 
@@ -75,7 +75,7 @@ describe('pausing a chat because a vault it uses locked', () => {
   it('records that the question it was waiting on went away', async () => {
     const { h, chats, published } = setUp();
     const chatId = h.start('claude');
-    await h.send(chatId, 'Patch the domain controller');
+    await h.send(chatId, h.typed('Patch the domain controller'));
     chats[0].asking = 't1';
     h.pause(chatId, { vault: WORK, cause: 'locked', closed: [] });
     await settle();

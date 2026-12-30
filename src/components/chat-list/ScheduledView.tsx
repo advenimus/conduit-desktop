@@ -10,7 +10,8 @@ import { waitingChatIds } from "../../lib/needsYou";
 import { useScheduledChatsStore, type ScheduledChat } from "../../stores/scheduledChatsStore";
 import { useChatListUiStore } from "../../stores/chatListUiStore";
 import { useChatListStore } from "../../stores/chatListStore";
-import { parseRunningHere, selectRunningHere, useChatStore } from "../../stores/chatStore";
+import { useChatStore } from "../../stores/chatStore";
+import { useRunningHere } from "../../stores/chatsRunning";
 import { useNeedsYouStore } from "../../stores/needsYouStore";
 import { useAuthStore } from "../../stores/authStore";
 import { canAccessFeature } from "../../lib/tier";
@@ -45,7 +46,7 @@ export interface ScheduledViewProps {
 export default function ScheduledView({ id, open, onClose, onExited, openRun }: ScheduledViewProps) {
   const items = useScheduledChatsStore((s) => s.items);
   const chats = useChatListStore((s) => s.items);
-  const runningHere = parseRunningHere(useChatStore(selectRunningHere));
+  const runningHere = useRunningHere();
   const openChatId = useChatStore((s) => s.chatId);
   const waiting = waitingChatIds(useNeedsYouStore((s) => s.questions));
   const openDialog = useChatListUiStore((s) => s.open);

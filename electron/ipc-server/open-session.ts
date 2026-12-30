@@ -14,6 +14,7 @@ import { AppState } from '../services/state.js';
 import { SESSION_CLOSED_EVENT } from '../services/session-closed-event.js';
 import type { SshAuth } from '../services/ssh/client.js';
 import type { SessionOrigin } from '../services/session-record.js';
+import { mustStillBeWanted } from '../services/request-caller.js';
 import { refuseIfLocked } from '../services/vault-lock-scope.js';
 import { AGENT_TAB_EVENT, agentTabEvent } from './agent-tab-event.js';
 import type { RdpEngineConfig } from '../services/rdp/engine.js';
@@ -81,6 +82,28 @@ function registerMcpConnection(
   });
 }
 
+/**
+ * The end of a connect. Until `record` puts the session on record nothing else can close it, so it is closed
+ * here when its vault locked or its caller left meanwhile; `record` runs in the turn of the last check.
+ */
+async function keepUnlessLeft(state: AppState, vault: SessionOrigin['vault'], close: () => void | Promise<void>, record: () => void): Promise<void> {
+  const closed = async () => {
+    try {
+      await close();
+    } catch (err) {
+      console.warn('[ipc-server] a connection nobody waits for could not be closed', { name: err instanceof Error ? err.name : 'Error' });
+    }
+  };
+  await refuseIfLocked(state, vault, closed);
+  try {
+    mustStillBeWanted();
+  } catch (err) {
+    await closed();
+    throw err;
+  }
+  record();
+}
+
 /** Open an SSH terminal session and wire it into the MCP registry + UI. */
 export async function openSshSession(
   state: AppState,
@@ -92,11 +115,11 @@ export async function openSshSession(
     auth: opts.auth,
     checkIdentity: opts.checkIdentity,
   });
-  await refuseIfLocked(state, opts.origin.vault, () => state.terminalManager.close(sessionId));
-  state.terminalManager.startReading(sessionId);
-
-  registerMcpConnection(state, sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
-  notifyRendererTab(sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
+  await keepUnlessLeft(state, opts.origin.vault, () => state.terminalManager.close(sessionId), () => {
+    state.terminalManager.startReading(sessionId);
+    registerMcpConnection(state, sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
+    notifyRendererTab(sessionId, 'ssh', opts.name, opts.host, opts.port, opts.origin);
+  });
 
   return {
     session_id: sessionId,
@@ -114,16 +137,22 @@ export async function openRdpSession(
 ): Promise<OpenedSession> {
   // Ensure FreeRDP helper binary is available (auto-builds if missing)
   await ensureFreeRdpReady();
+  mustStillBeWanted();
 
   const sessionId = randomUUID();
   const session = state.rdpManager.create(sessionId, { ...opts.config, checkIdentity: opts.checkIdentity });
-  await session.connect();
-  await refuseIfLocked(state, opts.origin.vault, () => state.rdpManager.remove(sessionId));
+  try {
+    await session.connect();
+  } catch (err) {
+    await state.rdpManager.remove(sessionId);
+    throw err;
+  }
 
-  const host = opts.config.host;
-  const port = opts.config.port;
-  registerMcpConnection(state, sessionId, 'rdp', opts.name, host, port, opts.origin, opts.gatewayId);
-  notifyRendererTab(sessionId, 'rdp', opts.name, host, port, opts.origin);
+  const { host, port } = opts.config;
+  await keepUnlessLeft(state, opts.origin.vault, () => state.rdpManager.remove(sessionId), () => {
+    registerMcpConnection(state, sessionId, 'rdp', opts.name, host, port, opts.origin, opts.gatewayId);
+    notifyRendererTab(sessionId, 'rdp', opts.name, host, port, opts.origin);
+  });
 
   const dims = session.getDimensions();
   return {
@@ -150,10 +179,10 @@ export async function openVncSession(
     username: opts.username,
   });
   await state.vncManager.connect(sessionId);
-  await refuseIfLocked(state, opts.origin.vault, () => state.vncManager.disconnect(sessionId));
-
-  registerMcpConnection(state, sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
-  notifyRendererTab(sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
+  await keepUnlessLeft(state, opts.origin.vault, () => state.vncManager.disconnect(sessionId), () => {
+    registerMcpConnection(state, sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
+    notifyRendererTab(sessionId, 'vnc', opts.name, opts.host, opts.port, opts.origin);
+  });
 
   const dims = state.vncManager.getOrThrow(sessionId).getDimensions();
   return {

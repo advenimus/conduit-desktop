@@ -80,9 +80,9 @@ function host(rules?: ChatApprovals) {
 async function threeMessages() {
   const t = host();
   const chatId = t.h.start('claude');
-  await t.h.send(chatId, 'open s-1');
-  await t.h.send(chatId, 'open s-2');
-  await t.h.send(chatId, 'open s-3');
+  await t.h.send(chatId, t.h.typed('open s-1'));
+  await t.h.send(chatId, t.h.typed('open s-2'));
+  await t.h.send(chatId, t.h.typed('open s-3'));
   return { ...t, chatId };
 }
 
@@ -114,7 +114,7 @@ describe('rewinding a chat', () => {
     made[0].running = true;
     await expect(h.rewind(chatId, 'msg-1', { closeSessions: false })).rejects.toThrow('Wait for the reply to finish, then rewind.');
     const codex = h.start('codex');
-    await h.send(codex, 'hi');
+    await h.send(codex, h.typed('hi'));
     await expect(h.rewind(codex, 'msg-1', { closeSessions: false })).rejects.toThrow('Codex chats cannot be rewound in this version of Conduit.');
     expect(published.filter((p) => p.event.type === 'rewound')).toHaveLength(1);
   });
@@ -132,15 +132,15 @@ describe('rewinding a chat', () => {
   it('tells the chat its context again with the next message after a rewind to before the first message', async () => {
     const { h, made, published } = host();
     const chatId = h.start('claude', { context: { kind: 'asset', asset: { id: 'e-1', name: 'web-01', type: 'ssh' }, vault: { id: 'v-1', name: 'Personal' } } });
-    await h.send(chatId, 'go on');
-    await h.send(chatId, 'and then');
+    await h.send(chatId, h.typed('go on'));
+    await h.send(chatId, h.typed('and then'));
     await h.rewind(chatId, 'msg-2', { closeSessions: false });
-    await h.send(chatId, 'instead');
+    await h.send(chatId, h.typed('instead'));
     expect(published.map((p) => p.event).filter((e) => e.type === 'user_message').map((e) => [e.text, 'context' in e])).toEqual([
       ['go on', true], ['and then', false], ['instead', false],
     ]);
     await h.rewind(chatId, 'msg-1', { closeSessions: false });
-    await h.send(chatId, 'start over');
+    await h.send(chatId, h.typed('start over'));
     const last = published.map((p) => p.event).filter((e) => e.type === 'user_message').at(-1);
     expect(last).toMatchObject({ text: 'start over', context: 'About web-01 in Personal' });
     expect(made[0].rewinds.map(([m]) => m)).toEqual(['msg-2', 'msg-1']);
@@ -172,7 +172,7 @@ describe('rewinding a chat', () => {
     made[0].failRewind = new Error('Claude could not go back.');
     await expect(h.rewind(chatId, 'msg-2', { closeSessions: false })).rejects.toThrow('Claude could not go back.');
     expect(published.at(-1)?.event).toEqual({ type: 'notice', text: 'tried' });
-    await h.send(chatId, 'after');
+    await h.send(chatId, h.typed('after'));
     expect(published.at(-1)?.event.type).toBe('turn_ended');
   });
 });
@@ -206,8 +206,8 @@ describe('the approval rules through a rewind', () => {
     const rules = new ChatApprovals(() => true);
     const t = host(rules);
     const chatId = t.h.start('claude', { approvalMode: 'ask' });
-    await t.h.send(chatId, 'open s-1');
-    await t.h.send(chatId, 'open s-2');
+    await t.h.send(chatId, t.h.typed('open s-1'));
+    await t.h.send(chatId, t.h.typed('open s-2'));
     rules.allowAsset(chatId, { vaultId: 'vault-a', assetId: 'entry:web-01', toolClass: 'act' });
     await t.h.setApprovalMode(chatId, 'full_auto');
     return { ...t, rules, chatId };

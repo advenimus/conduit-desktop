@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Tray, TrayCard, TraySheet } from "../..";
+import { Tray, TrayCard, TrayHead, TraySheet } from "../..";
 import { ownFocusLook, pageFocusLook } from "../../test/focusRing";
 
 afterEach(cleanup);
@@ -84,6 +84,41 @@ describe("TrayCard", () => {
     expect(screen.getByRole("region").classList).toContain("bg-waiting");
     expect(sheet(container)?.classList).toContain("border-waiting-line");
     expect(screen.getByText("Run a command?").classList).not.toContain("truncate");
+  });
+
+  it("cuts a second line that is a fact, and wraps one that says what to do", () => {
+    render(
+      <>
+        <TrayHead title="Acme Infrastructure" description="19 entries, 2 open" />
+        <TrayHead title="2 messages on hold" description="Not sent. Press Send now on one." wrap />
+      </>,
+    );
+    expect(screen.getByText("19 entries, 2 open")).toHaveClass("truncate");
+    expect(screen.getByText("Not sent. Press Send now on one.")).not.toHaveClass("truncate");
+  });
+
+  it("gives the words on the right a line of their own with wrap, when there is no room beside the title", () => {
+    render(
+      <>
+        <TrayHead title="Agent activity" meta="12 today" />
+        <TrayHead title="2 messages waiting" meta="Claude reads them after this step" wrap leading={<svg />} />
+      </>,
+    );
+    expect(screen.getByText("12 today").parentElement).not.toHaveClass("flex-wrap");
+    expect(screen.getByText("Claude reads them after this step").parentElement).toHaveClass("flex-wrap");
+    expect(screen.getByText("Claude reads them after this step")).toHaveClass("pl-6");
+  });
+
+  it("runs under the next box with tucked, so its round corners do not show", () => {
+    render(
+      <>
+        <Tray data-testid="tucked" tucked>Waiting</Tray>
+        <Tray data-testid="plain">Alone</Tray>
+      </>,
+    );
+    expect(screen.getByTestId("tucked")).toHaveClass("-mb-6.25", "pb-6");
+    expect(screen.getByTestId("plain").className).not.toMatch(/mb-|pb-/);
+    expect(screen.getByTestId("tucked")).not.toHaveAttribute("tucked");
   });
 
   it("the two layers also work alone, under a head of the screen's own", () => {

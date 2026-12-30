@@ -72,6 +72,12 @@
     "message",
     "updatedInput"
   ],
+  "claude cancel": [
+    "uuid"
+  ],
+  "claude cancelAnswer": [
+    "cancelled"
+  ],
   "claude command_lifecycle": [
     "command_uuid",
     "idle",
@@ -83,12 +89,25 @@
   ],
   "claude hook": [
     "decision",
+    "event",
     "note",
     "tool",
-    "tool_use_id"
+    "tool_use_id",
+    "tool_use_ids"
+  ],
+  "claude interrupt": [
+    "cancelQueued"
+  ],
+  "claude interruptAnswer": [
+    "cancelled",
+    "still_queued"
   ],
   "claude kill": [
     "signal"
+  ],
+  "claude push": [
+    "text",
+    "uuid"
   ],
   "claude rate_limit_event": [
     "rate_limit_info",
@@ -98,21 +117,33 @@
     "written_at"
   ],
   "claude result/error_during_execution": [
+    "begun_message_ids",
+    "credential_expires_at",
     "duration_api_ms",
     "duration_ms",
     "errors",
+    "fast_mode_disabled_reason",
+    "fast_mode_state",
     "is_error",
     "modelUsage",
+    "model_usage_since_last_result",
     "num_turns",
     "permission_denials",
+    "queued_turn_count",
     "result_index",
+    "safety_stops",
     "session_id",
     "stop_reason",
+    "subagent_stats",
     "subtype",
+    "terminal_reason",
     "total_cost_usd",
     "type",
     "usage",
-    "uuid"
+    "user_message_uuid",
+    "user_message_uuids",
+    "uuid",
+    "written_at"
   ],
   "claude result/success": [
     "api_error_status",
@@ -130,6 +161,7 @@
     "modelUsage",
     "model_usage_since_last_result",
     "num_turns",
+    "origin",
     "permission_denials",
     "queued_turn_count",
     "request_sent_wall_ms",
@@ -155,11 +187,14 @@
   "claude stream_event": [
     "api_message_id",
     "event",
+    "owed_rows",
     "parent_tool_use_id",
     "session_id",
     "thinking_display",
     "ttft_ms",
     "type",
+    "user_message_uuid",
+    "user_message_uuids",
     "uuid"
   ],
   "claude stream_event content_block_delta": [
@@ -185,6 +220,10 @@
     "stop_details",
     "stop_reason",
     "stop_sequence"
+  ],
+  "claude stream_event delta signature_delta": [
+    "signature",
+    "type"
   ],
   "claude stream_event delta text_delta": [
     "text",
@@ -267,6 +306,7 @@
     "session_id",
     "subtype",
     "type",
+    "user_message_uuid",
     "uuid"
   ],
   "claude user": [
@@ -278,6 +318,10 @@
     "tool_use_result",
     "type",
     "uuid"
+  ],
+  "claude user block text": [
+    "text",
+    "type"
   ],
   "claude user block tool_result": [
     "content",
@@ -512,6 +556,9 @@
   "codex in result turn/start": [
     "turn"
   ],
+  "codex in result turn/steer": [
+    "turnId"
+  ],
   "codex item agentMessage": [
     "completedAtMs",
     "delivery",
@@ -610,6 +657,8 @@
     "sandbox"
   ],
   "codex out request thread/turns/list": [
+    "itemsView",
+    "limit",
     "threadId"
   ],
   "codex out request turn/interrupt": [
@@ -618,6 +667,12 @@
   ],
   "codex out request turn/start": [
     "effort",
+    "input",
+    "threadId"
+  ],
+  "codex out request turn/steer": [
+    "clientUserMessageId",
+    "expectedTurnId",
     "input",
     "threadId"
   ],

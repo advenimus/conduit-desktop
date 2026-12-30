@@ -5,6 +5,7 @@
  * to be busy until the command really finishes.
  */
 
+import { wantedNow, type Wanted } from '../request-caller.js';
 import { HIDE_NOTHING } from '../secrets/hide-secrets.js';
 import { AnsiStripper } from './ansi.js';
 import { OutputCapture } from './output-capture.js';
@@ -58,6 +59,7 @@ export class CommandExecution {
   private hide = HIDE_NOTHING;
   private settle: ((result: ExecResult) => void) | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private mustBeWanted: Wanted = () => {};
   private cleanups: Array<() => void> = [];
 
   constructor(
@@ -86,8 +88,10 @@ export class CommandExecution {
     return this.phase === 'detached';
   }
 
+  /** Rejects, or ends as if its session had closed, when the caller leaves before the last of the command is typed. */
   run(input: CommandInput, timeoutMs: number, hide = HIDE_NOTHING): Promise<ExecResult> {
     if (this.phase !== 'pending') throw new Error('CommandExecution.run called twice');
+    this.mustBeWanted = wantedNow();
     this.input = input;
     this.hide = hide;
     return new Promise((resolve, reject) => {
@@ -107,6 +111,7 @@ export class CommandExecution {
 
   /** Types the next prelude line, or the final line once every prelude is acknowledged. */
   private typeNextLine(): void {
+    this.mustBeWanted();
     const prelude = this.input.preludes[this.preludeIndex];
     if (prelude) {
       this.phase = 'prelude';

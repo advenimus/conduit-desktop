@@ -3,6 +3,7 @@ import { cx } from "../shared/cx";
 import { SHEET } from "../shared/surfaces";
 import { Force, Labeled, Row, type ForcedState, type Show } from "../../catalogue/show";
 import { ChevronDownIcon, DesktopIcon, FileTextIcon, GlobeIcon, KeyIcon, ServerAltIcon, TerminalIcon } from "../../icons";
+import { Button } from "../Button/Button";
 import { Card } from "../Card/Card";
 import { EntryChip } from "../EntryChip/EntryChip";
 import { IconButton } from "../IconButton/IconButton";
@@ -179,6 +180,49 @@ function FurtherLine() {
   );
 }
 
+function InSight() {
+  const actions = (off = false) => (
+    <>
+      <Button size="sm" variant="ghost" disabled={off}>Send now</Button>
+      <IconButton size="sm" icon="pencil" label="Edit" disabled={off} />
+      <IconButton size="sm" icon="trash" label="Remove" disabled={off} />
+    </>
+  );
+  return (
+    <List className="w-120">
+      <ListRow nested trailingVisible trailing={actions()}>Check the free space on nas-01 too</ListRow>
+      <ListRow nested trailingVisible trailing={actions()}>Do not restart anything on web-01 before 22:00, the sale is still on, and tell me first</ListRow>
+      <ListRow leading="clock" detail="Being sent" trailingVisible trailing={actions(true)}>Is the backup job running right now?</ListRow>
+    </List>
+  );
+}
+
+function Wrapping() {
+  const actions = (off = false) => ({
+    trailingVisible: true,
+    trailingWraps: true,
+    trailing: (
+      <>
+        <Button size="sm" variant="ghost" disabled={off}>Send now</Button>
+        <IconButton size="sm" icon="pencil" label="Edit" disabled={off} />
+        <IconButton size="sm" icon="trash" label="Remove" disabled={off} />
+      </>
+    ),
+  });
+  const rows = (
+    <>
+      <ListRow {...actions()} nested>Check the free space on nas-01 too</ListRow>
+      <ListRow {...actions(true)} leading="clock" detail="Being sent">Do not restart web-01</ListRow>
+    </>
+  );
+  return (
+    <Row className="items-start gap-8">
+      <Labeled label="288px"><List className="w-72">{rows}</List></Labeled>
+      <Labeled label="176px"><List className="w-44">{rows}</List></Labeled>
+    </Row>
+  );
+}
+
 function Nested() {
   const fold = <span className="flex h-4 w-chip shrink-0 items-center justify-center text-ink-muted"><ChevronDownIcon size={12} /></span>;
   return (
@@ -284,6 +328,8 @@ const show: Show = {
     { title: "In a side pane", note: "30px high. Actions wait until the pointer or the keyboard is on the row.", on: "canvas", render: SidePane },
     { title: "The chosen one", note: "In a side pane the name says it too: ink, weight 500.", on: ["canvas", "overlay"], render: ChatRows },
     { title: "With a further line", note: "It runs to the row's right edge. The drawing, the time and the actions stay beside the name.", on: "canvas", render: FurtherLine },
+    { title: "Actions always in sight", note: "For a short list that is there for its actions. They stand on the line of the name.", on: ["tray", "sheet"], render: InSight },
+    { title: "Actions under the words", note: "With trailingWraps, in a row under 256px.", on: "tray", render: Wrapping },
     { title: "Under the row it belongs to", note: "What it starts with stands under the first word of that row.", on: "canvas", render: Nested },
     { title: "In a page", note: "38px with one line, 44px with two. Names are ink at weight 500.", render: ContentList },
     { title: "One line or two, by the room", note: "The row takes the height its words need.", render: OneOrTwoLines },

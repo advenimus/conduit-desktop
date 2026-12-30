@@ -13,6 +13,7 @@ const { computeShapes, readShapes, diffShapes } = (await import('../provider-sta
 };
 const { pinnedVersions } = (await import('../provider-stand-ins/errors.mjs' as string)) as { pinnedVersions(): Versions };
 const claudeTapes = (await import('../provider-stand-ins/claude/tape.mjs' as string)) as {
+  RECORDED_LATER: Record<string, string>;
   listClaudeTapes(): string[];
   loadClaudeTape(name: string): { header: Record<string, unknown>; constructed: boolean };
   segmentTape(tape: unknown): Array<{ turns: unknown[][] }>;
@@ -50,12 +51,16 @@ describe('provider recordings', () => {
   it('are stamped with the Claude Code and Agent SDK versions the installed SDK pins', () => {
     const sdk = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'node_modules', '@anthropic-ai', 'claude-agent-sdk', 'package.json'), 'utf8')) as { version: string; claudeCodeVersion: string };
     expect(pinnedVersions().claude).toEqual({ agentSdkVersion: sdk.version, claudeCodeVersion: sdk.claudeCodeVersion });
-    for (const name of claudeTapes.listClaudeTapes()) expect(claudeTapes.loadClaudeTape(name).header.claudeCodeVersion).toBe(sdk.claudeCodeVersion);
+    const later = claudeTapes.RECORDED_LATER;
+    for (const name of claudeTapes.listClaudeTapes()) expect([name, claudeTapes.loadClaudeTape(name).header.claudeCodeVersion]).toEqual([name, later[name] ?? sdk.claudeCodeVersion]);
+    expect(Object.keys(later).sort()).toEqual(['killed-with-waiting', 'restart-with-waiting', 'stop-then-replies', 'stop-with-waiting', 'waiting-read-mid-reply', 'waiting-runs-after-reply']);
   });
 
   it('fail loudly when a recording carries another version stamp', () => {
     const claude = copyWithHeader(tapeFile('claude', 'mode-ask'), (h) => (h.data.claudeCodeVersion = '2.1.400'));
     expect(() => claudeTapes.loadClaudeTape(claude)).toThrow('was made with Claude Code 2.1.400 and Agent SDK 0.3.335, but the stand-ins are pinned to Claude Code 2.1.335');
+    const later = copyWithHeader(tapeFile('claude', 'stop-with-waiting'), (h) => (h.data.claudeCodeVersion = '2.1.335'));
+    expect(() => claudeTapes.loadClaudeTape(later)).toThrow('was made with Claude Code 2.1.335 and Agent SDK 0.3.335, but the stand-ins are pinned to Claude Code 2.1.358');
     const codex = copyWithHeader(tapeFile('codex', 'stream-reply'), (h) => (h.codex = 'codex-cli 0.180.0'));
     expect(() => codexTapes.loadCodexTape(codex)).toThrow('was made with codex-cli 0.180.0, but the stand-ins are pinned to codex-cli 0.173.0');
   });
@@ -96,6 +101,8 @@ describe('provider recordings', () => {
     expect(claudeTapes.loadClaudeTape('error-result').constructed).toBe(true);
     expect(claudeTapes.loadClaudeTape('signed-out').constructed).toBe(true);
     expect(claudeTapes.loadClaudeTape('restart-mid-approval').constructed).toBe(true);
+    expect(claudeTapes.loadClaudeTape('stop-then-replies').constructed).toBe(true);
+    expect(claudeTapes.loadClaudeTape('restart-with-waiting').constructed).toBe(true);
     expect(claudeTapes.loadClaudeTape('mode-ask').constructed).toBe(false);
   });
 });

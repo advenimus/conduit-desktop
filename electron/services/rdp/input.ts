@@ -7,6 +7,8 @@
  * Mouse input is handled directly by RdpSession via the RDP engine.
  */
 
+import { mustStillBeWanted } from '../request-caller.js';
+
 export type MouseButton = 'left' | 'right' | 'middle';
 
 /** Interface for objects that can send raw scancode key events */
@@ -63,7 +65,11 @@ export async function sendText(
   text: string,
   delayMs: number = 20,
 ): Promise<void> {
+  let typed = 0;
   for (const char of text) {
+    // The rest of a text its caller no longer wants stays untyped.
+    mustStillBeWanted(typed);
+    typed += 1;
     const { scancode, extended, shift } = charToScancode(char);
 
     if (shift) {

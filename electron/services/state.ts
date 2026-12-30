@@ -30,6 +30,7 @@ import { McpServerPath } from './ai/mcp-server-path.js';
 import { appCodexChats } from './ai/codex/app-codex-chats.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
+import { savedWaiting } from './chats/chat-queue-file.js';
 import { chatApprovals } from './chats/chat-approvals.js';
 import type { DeniedChatCall } from './chats/chat-tool-approval.js';
 import { chatDenialRecord } from './action-log/chat-denial.js';
@@ -43,7 +44,7 @@ import { claudeChatFactory, claudeChatResumer } from './chats/claude-chat-factor
 import { askAgain } from './chats/restart-question.js';
 import { restartAnswers } from './chats/restart-answers.js';
 import { callAsksItself, describeToolCall } from '../ipc-server/tool-call-question.js';
-import { CHAT_EVENT_CHANNEL } from './chats/chat-events.js';
+import { CHAT_EVENT_CHANNEL, CHAT_QUEUE_CHANNEL, type WaitingListEnvelope } from './chats/chat-events.js';
 import { chatRecorder, type ChatRecorder } from './chats/chat-recorder.js';
 import { chatMemories } from './memory/memory-store.js';
 import { appMemoryPorts } from './memory/app-memory.js';
@@ -283,7 +284,7 @@ export class AppState {
         const seq = recorder.record(envelope);
         this.followChatAgent(envelope);
         const win = getMainWindow();
-        if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, { ...envelope, seq });
+        if (win && !win.isDestroyed()) win.webContents.send(CHAT_EVENT_CHANNEL, { chatId: envelope.chatId, event: envelope.event, seq });
       },
       randomUUID,
       (chatId, provider) => {
@@ -299,6 +300,8 @@ export class AppState {
         isVaultOpen: (vaultId) => isVaultOpenIn(this.openVaults, vaultId),
         memories: (chatId) => chatMemories(appMemoryPorts(this.openVaults, chatReaches.of(chatId), settingsMemoryHome, appMemoryUses(), appTeamMemory())),
         memoryOn: settingsUseMemory,
+        workChanged: () => this.chatWorkChanged(),
+        waiting: savedWaiting({ store: () => appSavedChatsTap().store, scrub: () => openVaultsScrub(this.openVaults) }),
         reopen: (chatId) => savedResume(appSavedChatsTap().store, chatId, this.authService.getAuthState().user?.id ?? null),
         ended: (chatId) => {
           namer.ended(chatId);
@@ -317,6 +320,11 @@ export class AppState {
       },
       chatApprovals,
     );
+    this.chatHost.queue.onChange((chatId, list) => {
+      const envelope: WaitingListEnvelope = { chatId, ...list };
+      const win = getMainWindow();
+      if (win && !win.isDestroyed()) win.webContents.send(CHAT_QUEUE_CHANNEL, envelope);
+    });
     // Every lock tells this first, while the vault's sessions are still open: the chats using it pause.
     onVaultsLocking(({ vaults, cause }) => void pauseChatsUsing(appVaultLockPause(this), vaults, cause));
 
@@ -420,10 +428,7 @@ export class AppState {
 
   /** Whether each chat's agent is working, which its sessions' idle close waits on. */
   private followChatAgent({ chatId, event }: ChatEventEnvelope): void {
-    if (event.type === 'user_message') this.chatSessionIdle.agentWorking(chatId);
-    else if (event.type === 'turn_ended' || event.type === 'ended' || event.type === 'paused') this.chatSessionIdle.agentDone(chatId);
-    else return;
-    this.chatWorkChanged();
+    if (this.chatSessionIdle.heard(chatId, event)) this.chatWorkChanged();
   }
 
   /** Told when a chat starts or stops working, or closes. */
