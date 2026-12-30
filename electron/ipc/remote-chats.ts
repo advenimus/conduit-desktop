@@ -390,7 +390,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     async stop(chatId) {
       await mustSee(chatId);
-      if (chat.host.isOpen(chatId)) await stopChat(chat, { chatId });
+      if (chat.host.isOpen(chatId) || chat.host.isContinuing(chatId)) await stopChat(chat, { chatId });
     },
 
     start(start, text) {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openSavedThrough } from './open-saved-fake.js';
 import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { FakeIpc } from './sync-fakes.js';
 
@@ -48,6 +49,7 @@ function setup(opts: { usable?: boolean; fullAutoAllowed?: boolean; restartOf?: 
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
   };
+  const chatHost = { ...host, openSaved: openSavedThrough(host) };
   const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
   const secureStore = opts.restartOf?.secureStore ?? fakeSecureStore();
@@ -63,7 +65,7 @@ function setup(opts: { usable?: boolean; fullAutoAllowed?: boolean; restartOf?: 
   const ipc = new FakeIpc();
   registerChatHandlers(
     {
-      host,
+      host: chatHost,
       saved,
       recorder,
       viewerId: () => viewer.id,
@@ -189,7 +191,7 @@ describe('chat IPC', () => {
     const ipc = new FakeIpc();
     const restarted = createSavedChats({ secureStore, storeUsable: async () => true, dir: () => dir, now: () => 5 });
     registerChatHandlers(
-      { host, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, fullAutoAllowed: () => true, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
+      { host: { ...host, openSaved: openSavedThrough(host) }, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, fullAutoAllowed: () => true, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
       ipc,
     );
     expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ status: 'unreadable', chat: null });

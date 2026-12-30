@@ -120,13 +120,15 @@ export function world(options: Partial<ChatHostOptions> = {}) {
     },
     { now: () => 0, closeSessions: async () => {}, ...options },
   );
+  const sees = vi.fn(async () => false);
   const saved = {
-    sees: vi.fn(async () => false),
-    read: vi.fn(async () => ({
+    sees,
+    // As the real store: a chat the account cannot see reads as none.
+    read: vi.fn(async () => (await sees()) ? {
       header: { chatId: CHAT, provider: 'claude' as const, ownerId: VIEWER, createdAt: 1 },
       events: [{ type: 'conversation' as const, id: 'session-1', model: null }, ...events()],
       skipped: 0,
-    })),
+    } : null),
     begin: vi.fn(),
     remove: vi.fn(async () => true),
   };

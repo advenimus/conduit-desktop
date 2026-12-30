@@ -108,6 +108,26 @@ interface QuietChat {
   memoryOffer: ReturnType<typeof memoryOfferOf>;
 }
 
+/** A saved chat to open: `read` reads its record for one account, and `still` says whether that account is the one here now. */
+export interface SavedChatSource {
+  read(): Promise<{ provider: ChatProvider; point: ProviderChatResume; saved: readonly ChatEvent[] }>;
+  still?(): boolean;
+}
+
+/** A saved chat on its way to open, known here before the first wait of it. */
+interface Reopening {
+  /** Why it does not open after all; null while nothing closed it. */
+  closed: string | null;
+  /** The user stopped it: it opens, and starts nothing. */
+  stopped: boolean;
+  still(): boolean;
+}
+
+/** Asked after every wait of an opening. */
+function mustStillOpen({ closed, still }: Reopening): void {
+  if (closed !== null || !still()) throw new Error(closed ?? CLOSED);
+}
+
 /** What Send now sends: a waiting message, or words just typed. */
 export type SendNow = { readonly id: string } | { readonly text: string };
 
@@ -135,7 +155,7 @@ export class ChatHost {
   /** Archiving publishes its own end. Suspending leaves the chat open. Neither needs a late provider exit. */
   private readonly detached = new WeakSet<(event: ChatEvent) => void>();
   /** Saved chats being opened again; closing one meanwhile marks it, so it closes once open. */
-  private readonly resuming = new Map<string, { closed: boolean }>();
+  private readonly resuming = new Map<string, Reopening>();
   /** What a provider says while a chat goes back or switches, published after the marker. */
   private readonly held = new Map<string, ChatEvent[]>();
   /** Chats carrying on after a restart: asking a question again, then telling the agent. */
@@ -202,55 +222,62 @@ export class ChatHost {
    * waiting, then tells the agent Conduit restarted, with `ownWords` when the user typed any.
    */
   async resume(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[] = [], ownWords: string | null = null): Promise<void> {
-    if (!this.queue.isLoaded(chatId)) await this.queue.load(chatId);
-    this.mustBeFree(chatId);
-    try {
-      await this.reopenChat(chatId, provider, point, saved, ownWords, null);
-    } catch (err) {
-      this.queue.hold(chatId);
-      throw err;
-    }
+    await this.openSaved(chatId, { read: async () => ({ provider, point, saved }) }, ownWords === null ? null : { alone: ownWords });
   }
 
   /**
-   * As `resume`, for a chat with held messages: `message` goes with them, as a message to an open chat
-   * does; a Send now goes by itself.
+   * As `resume`, reading the chat as a step of its opening: the opening is known here from this call
+   * on, so whatever closes or stops the chat while it is read, or at any wait after, wins. `alone` goes
+   * by itself, as an older phone's message does; `message` takes the held ones along, as a message to an
+   * open chat does; a Send now goes by itself.
    */
-  async resumeWith(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[], words: { message: string } | { now: SendNow }): Promise<Submitted> {
-    if (!this.queue.isLoaded(chatId)) await this.queue.load(chatId);
-    this.mustBeFree(chatId);
-    const batch = 'message' in words ? this.queue.claimWith(chatId, words.message) : this.claimNow(chatId, words.now, true);
-    this.outbox.setNext(chatId, batch);
+  async openSaved(chatId: string, source: SavedChatSource, words: { alone: string } | { message: string } | { now: SendNow } | null): Promise<Submitted> {
+    if (this.resuming.has(chatId)) throw new Error(CONTINUING);
+    if (this.isRunning(chatId)) throw new Error(REPLY_RUNNING);
+    const opening: Reopening = { closed: null, stopped: false, still: source.still ?? (() => true) };
+    this.resuming.set(chatId, opening);
+    let batch: Batch | null = null;
     try {
-      return { outcome: (await this.reopenChat(chatId, provider, point, saved, batch, null)) ? 'sent' : 'waiting' };
+      const { provider, point, saved } = await source.read();
+      mustStillOpen(opening);
+      if (!this.queue.isLoaded(chatId)) await this.queue.load(chatId);
+      mustStillOpen(opening);
+      if (words !== null && !('alone' in words)) batch = this.claimToOpen(chatId, words, opening.stopped);
+      if (batch) this.outbox.setNext(chatId, batch);
+      const alone = words !== null && 'alone' in words ? words.alone : null;
+      return { outcome: (await this.reopenChat(chatId, provider, point, saved, alone ?? batch, null, opening)) ? 'sent' : 'waiting' };
     } catch (err) {
-      if (this.outbox.takeNext(chatId, batch)) {
-        this.queue.hold(chatId);
-        batch.refused();
-      }
+      if (this.resuming.get(chatId) === opening) this.resuming.delete(chatId);
+      this.queue.hold(chatId);
+      if (batch && this.outbox.takeNext(chatId, batch)) batch.refused();
       throw err;
     }
   }
 
-  private mustBeFree(chatId: string): void {
-    if (this.resuming.has(chatId)) throw new Error(CONTINUING);
-    if (this.isRunning(chatId)) throw new Error(REPLY_RUNNING);
+  /** What goes first in a chat that opens; stopped already, it waits there, held, and nothing goes. */
+  private claimToOpen(chatId: string, words: { message: string } | { now: SendNow }, stopped: boolean): Batch | null {
+    if (!stopped) return 'message' in words ? this.queue.claimWith(chatId, words.message) : this.claimNow(chatId, words.now, true);
+    const text = 'message' in words ? words.message : 'text' in words.now ? words.now.text : null;
+    if (text !== null) this.queue.add(chatId, text);
+    this.queue.hold(chatId);
+    return null;
   }
 
   /**
    * Opens a saved chat again; a quiet chat that cannot open stays quiet, so its next message or change
    * tries again. `words` go once it is open; true when they went.
    */
-  private async reopenChat(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[], words: Batch | string | null, quiet: QuietChat | null): Promise<boolean> {
+  private async reopenChat(chatId: string, provider: ChatProvider, point: ProviderChatResume, saved: readonly ChatEvent[], words: Batch | string | null, quiet: QuietChat | null, opening: Reopening = { closed: null, stopped: false, still: () => true }): Promise<boolean> {
     const resumer = this.resumers[provider];
     if (!resumer) throw new Error(`${PROVIDER_NAMES[provider]} chats cannot continue after a restart yet. Start a new chat to carry on.`);
-    if (this.resuming.has(chatId)) throw new Error(CONTINUING);
+    // What is left here of the chat closes, not the chat that opens.
+    this.resuming.delete(chatId);
     this.closeHere(chatId);
     const batch = typeof words === 'string' ? null : words;
-    const state = { closed: false };
-    this.resuming.set(chatId, state);
+    this.resuming.set(chatId, opening);
     let paused: PausedChat | null = null;
     let found = false;
+    let stopped = false;
     try {
       const emit = this.emitter(chatId, applyChatEvents(newTranscript(provider), saved.map(withoutPictures)), chatLines(saved));
       const rules = savedRules(saved);
@@ -260,30 +287,41 @@ export class ChatHost {
       if (savedMemoryOff(saved)) this.memoryOffChats.add(chatId);
       const firstMessage = saved.find((e): e is Extract<ChatEvent, { type: 'user_message' }> => e.type === 'user_message')?.text ?? null;
       const chat = await resumer(chatId, emit, { ...point, lines: chatLines(saved), firstMessage }, this.portsFor(chatId, emit));
-      if (state.closed) {
+      try {
+        mustStillOpen(opening);
+      } catch (err) {
         chat.close();
-        throw new Error(CLOSED);
+        throw err;
       }
       this.providers.set(chatId, provider);
       this.chats.set(chatId, chat);
       if (!quiet) this.publish({ chatId, event: { type: 'continued' } });
       if (quiet) this.ahead.restore(chatId, quiet.ahead);
       if (this.queue.doubts(chatId).length > 0) await this.outbox.lookUp(chatId, chat);
-      if (state.closed) throw new Error(CLOSED);
+      mustStillOpen(opening);
       // What was to go was found read instead; one the user stopped meanwhile is no longer next.
       found = batch !== null && batch.gone && this.outbox.takeNext(chatId, batch);
       paused = pausedChat(saved);
-      if (paused) void this.carryOn(chatId, provider, { id: chatId, name: chatTitleNow(chatId, chatName(provider, firstMessage)) }, paused, found ? null : words);
+      stopped = opening.stopped;
+      if (stopped) {
+        if (paused) emit({ type: 'notice', text: STOPPED_NOTE });
+        this.idleFrom(chatId);
+      } else if (paused) void this.carryOn(chatId, provider, { id: chatId, name: chatTitleNow(chatId, chatName(provider, firstMessage)) }, paused, found ? null : words);
       else this.idleFrom(chatId);
     } catch (err) {
       this.forget(chatId);
-      if (quiet && !state.closed) {
+      if (quiet && opening.closed === null) {
         this.options.reaches?.begin(chatId, savedReach(saved));
         this.quiet.set(chatId, quiet);
       }
       throw err;
     } finally {
       this.resuming.delete(chatId);
+    }
+    if (stopped) {
+      this.outbox.advance(chatId);
+      if (typeof words === 'string') throw new Error(STOPPED_FIRST);
+      return found;
     }
     if (paused !== null) return found;
     if (typeof words === 'string') {
@@ -381,6 +419,7 @@ export class ChatHost {
       try {
         const { point, saved } = await reopen(chatId);
         if (this.quiet.get(chatId) !== quiet) throw new Error(CLOSED);
+        if (this.resuming.has(chatId)) throw new Error(CONTINUING);
         await this.reopenChat(chatId, quiet.provider, point, saved, null, quiet);
       } catch (err) {
         throw opening.stopped === null ? err : new Error(opening.stopped);
@@ -540,7 +579,7 @@ export class ChatHost {
   /** The chat takes messages here: running, waiting for one, or quiet and opened again by its next one. */
   isOpen(chatId: string): boolean {
     // One closed while it opens again is in `waking` until its provider answers, but takes no more messages.
-    return this.chats.has(chatId) || this.quiet.has(chatId) || (this.waking.has(chatId) && this.resuming.get(chatId)?.closed === false);
+    return this.chats.has(chatId) || this.quiet.has(chatId) || (this.waking.has(chatId) && this.resuming.get(chatId)?.closed === null);
   }
 
   /** A reply is in flight in this chat, or a message is on its way to start one; one still opening, or going back to an earlier point, takes none yet. */
@@ -555,7 +594,7 @@ export class ChatHost {
 
   /** A saved chat is being opened again by Continue, and takes messages once it is. */
   isContinuing(chatId: string): boolean {
-    return this.resuming.get(chatId)?.closed === false && !this.waking.has(chatId);
+    return this.resuming.get(chatId)?.closed === null && !this.waking.has(chatId);
   }
 
   /** Read as a reply's end is published: another message goes out right after it. */
@@ -566,16 +605,16 @@ export class ChatHost {
   /** The chats working now, each by its current name. */
   workingChats(): ChatRef[] {
     return this.openChats()
-      .filter((chatId) => this.isWorking(chatId))
+      .filter((chatId) => this.isWorking(chatId) && this.providers.has(chatId))
       .map((chatId) => {
         const first = this.transcripts.get(chatId)?.messages.find((m) => m.role === 'user');
         return { id: chatId, name: chatTitleNow(chatId, chatName(this.providers.get(chatId)!, first?.role === 'user' ? first.text : null)) };
       });
   }
 
-  /** The chats open here, quiet ones included. */
+  /** The chats open here, quiet ones and those on their way to open included. */
   openChats(): string[] {
-    return [...new Set([...this.chats.keys(), ...this.quiet.keys(), ...this.waking.keys()])].filter((chatId) => this.isOpen(chatId));
+    return [...new Set([...this.chats.keys(), ...this.quiet.keys(), ...this.waking.keys(), ...this.resuming.keys()])].filter((chatId) => this.isOpen(chatId) || this.isContinuing(chatId));
   }
 
   /**
@@ -585,8 +624,10 @@ export class ChatHost {
   pause(chatId: string, why: VaultLockPause): boolean {
     // A quiet chat, or one opening again: the lock wins, so it never opens on a vault that locked meanwhile.
     const opening = this.waking.get(chatId);
-    if (!this.chats.has(chatId) && (opening || this.quiet.has(chatId))) {
+    const reopening = this.resuming.get(chatId);
+    if (!this.chats.has(chatId) && (opening || reopening || this.quiet.has(chatId))) {
       if (opening) opening.stopped = lockedWords(why);
+      if (reopening) reopening.closed ??= lockedWords(why);
       this.close(chatId);
       this.publish({ chatId, event: { type: 'paused', reason: 'vault_locked', ...why } });
       return true;
@@ -653,6 +694,11 @@ export class ChatHost {
 
   /** Sends the user's message with any held ones ahead of it, or adds it to those waiting while the chat works. */
   async submit(chatId: string, text: string): Promise<Submitted> {
+    const opening = this.isContinuing(chatId) ? this.resuming.get(chatId) : undefined;
+    if (opening && !this.queue.isLoaded(chatId)) {
+      await this.queue.load(chatId);
+      mustStillOpen(opening);
+    }
     if (this.isWorking(chatId) || this.isContinuing(chatId)) {
       this.queue.add(chatId, text);
       return { outcome: 'waiting' };
@@ -736,6 +782,8 @@ export class ChatHost {
    */
   async interrupt(chatId: string): Promise<void> {
     this.outbox.hold(chatId);
+    const opening = this.resuming.get(chatId);
+    if (opening) opening.stopped = true;
     // A chat that is closed is refused; one quiet, or only opening, has no reply to stop.
     if (!this.isRunning(chatId) && !this.isOpen(chatId) && !this.isContinuing(chatId)) this.open(chatId);
     await this.outbox.stop(chatId);
@@ -764,7 +812,7 @@ export class ChatHost {
     }
     const chat = this.chats.get(chatId);
     const resuming = this.resuming.get(chatId);
-    if (resuming) resuming.closed = true;
+    if (resuming) resuming.closed ??= CLOSED;
     this.carrying.get(chatId)?.abort();
     this.forget(chatId, { detach: reason === 'archive' });
     chat?.close();

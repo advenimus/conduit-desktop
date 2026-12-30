@@ -9,6 +9,7 @@ import type { RewindPlan } from '../../services/chats/rewind-plan.js';
 import type { HostUnlockState } from '../../services/remote/host-state.js';
 import { NO_CHAT_DEFAULTS, readChatDefaults, type ChatDefaults } from '../../services/chats/chat-defaults.js';
 import { CUT_MARKER, PAGE_EVENTS_MAX_BYTES } from '../../services/remote/phone-sized.js';
+import { openSavedThrough } from './open-saved-fake.js';
 import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { PHONE_MESSAGE_MAX_BYTES } from '../../services/remote/remote-wire.js';
 
@@ -74,6 +75,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
   };
+  const chatHost = { ...host, openSaved: openSavedThrough(host) };
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-remote-chats-')), 'saved');
   let clock = 1000;
   const saved = createSavedChats({ secureStore: fakeSecureStore(), storeUsable: async () => true, dir: () => dir, now: () => (clock += 1) });
@@ -95,7 +97,7 @@ function setup(opts: { queue?: InstanceType<typeof ApprovalQueue>; extra?: Parti
   const hostState = { value: { needsUnlock: false, lockedVaults: [] } as HostUnlockState };
   const scrub = { fn: ((text: string) => text.replaceAll('hunter2', '[secret]')) as ((text: string) => string) | null };
   const chat = {
-    host,
+    host: chatHost,
     saved: tap.store,
     viewerId: () => 'user-1',
     search: createChatSearch(saved),

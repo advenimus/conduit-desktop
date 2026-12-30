@@ -33,8 +33,10 @@ export function removeFolders(): void {
 
 /** A provider that can look a message up in its own history, as Claude and Codex can. */
 class SavedProvider extends FakeProvider {
+  lookUp = async (has: boolean): Promise<boolean> => has;
+
   async holdsMessage(id: string): Promise<boolean> {
-    return this.history.has(id);
+    return this.lookUp(await this.history.has(id));
   }
 }
 
@@ -63,9 +65,15 @@ export function app(options: AppOptions = {}) {
   const tap = savedEventTap(saved);
   const recorder = chatRecorder({ store: () => tap.store, ownerId: () => viewer.id, scrub: () => scrub.fn(), now: () => clock });
   const providers: FakeProvider[] = [];
+  /** The provider's own waits as a saved chat opens, for a test to hold. */
+  const opener = {
+    open: async (): Promise<void> => {},
+    lookUp: async (has: boolean): Promise<boolean> => has,
+  };
   const make = (emit: (event: ChatEvent) => void, ports?: ProviderChatPorts): ProviderChat => {
     const provider = new SavedProvider(emit, ports?.beginHandover, ports?.takesMidReply);
     provider.history = options.history ?? new Set();
+    provider.lookUp = (has) => opener.lookUp(has);
     providers.push(provider);
     return provider;
   };
@@ -84,6 +92,7 @@ export function app(options: AppOptions = {}) {
     {
       [name]: async (_id: string, emit: (event: ChatEvent) => void, _resume: unknown, ports?: ProviderChatPorts) => {
         await options.opens;
+        await opener.open();
         const provider = make(emit, ports);
         providers[providers.length - 1].refusal = options.sendRefusal ?? null;
         return provider;
@@ -113,6 +122,7 @@ export function app(options: AppOptions = {}) {
     viewer,
     scrub,
     providers,
+    opener,
     provider: () => providers[providers.length - 1],
     ask,
     says,

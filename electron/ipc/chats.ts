@@ -6,7 +6,7 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import type { ChatHost, ChatStartOptions, Submitted } from '../services/chats/chat-host.js';
+import type { ChatHost, ChatStartOptions, SavedChatSource, Submitted } from '../services/chats/chat-host.js';
 import type { RewindPlan } from '../services/chats/rewind-plan.js';
 import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider, WaitingList } from '../services/chats/chat-events.js';
@@ -21,7 +21,7 @@ import { chatListChanged } from '../services/chats/chat-list-changes.js';
 import { autoDeleteDays, expiredChats } from '../services/chats/chat-auto-delete.js';
 import { redactChatEvent } from '../services/chats/chat-redaction.js';
 import { removeChatWorkFolder } from '../services/chats/chat-work-folder.js';
-import { CHAT_NOT_FOUND, savedResume, type SavedResume } from '../services/chats/saved-resume.js';
+import { CHAT_NOT_FOUND, savedResume } from '../services/chats/saved-resume.js';
 import { chosenReach, type VaultReach } from '../services/chats/vault-reach.js';
 import { chatReaches } from '../services/chats/chat-reach.js';
 import { vaultNameOf } from '../services/vault-name.js';
@@ -35,7 +35,7 @@ import { FULL_AUTO_LOCKED, modeUnderLock } from '../services/ai/full-auto-lock.j
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isContinuing' | 'isRunning' | 'resume' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow' | 'resumeWith'>;
+  host: Pick<ChatHost, 'start' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isContinuing' | 'isRunning' | 'openSaved' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'sees' | 'read' | 'readNamed' | 'picture' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** What a running chat has not saved yet; absent, a read holds what is saved so far. */
   recorder?: Pick<ChatRecorder, 'unsaved' | 'forget'>;
@@ -288,7 +288,7 @@ export async function listChats(deps: ChatIpcDeps): Promise<ChatListAnswer> {
   const viewer = deps.viewerId();
   const { chats, damaged } = await deps.saved.list(viewer);
   const aging = chats.map((c) => ({ chatId: c.header.chatId, updatedAt: c.updatedAt, pinned: c.marks.pinned }));
-  const expired = new Set(expiredChats(aging, deps.now(), deps.autoDeleteDays(), (id) => deps.host.isOpen(id)));
+  const expired = new Set(expiredChats(aging, deps.now(), deps.autoDeleteDays(), (id) => deps.host.isOpen(id) || deps.host.isContinuing(id)));
   for (const chatId of expired) await removeSavedChat(deps, chatId, viewer);
   const items = chats
     .filter((c) => !expired.has(c.header.chatId))
@@ -327,7 +327,7 @@ export async function markChat(deps: ChatIpcDeps, raw: unknown): Promise<ChatMar
   const marks = await deps.saved.mark(chatId, deps.viewerId(), change);
   if (!marks) throw new Error(NOT_FOUND);
   // An archived chat is put away: whatever it was doing stops.
-  if (change.archived === true && deps.host.isOpen(chatId)) deps.host.close(chatId, 'archive');
+  if (change.archived === true && (deps.host.isOpen(chatId) || deps.host.isContinuing(chatId))) deps.host.close(chatId, 'archive');
   if (change.archived === true) await deps.sessions?.end(chatId, closeSessions);
   return marks;
 }
@@ -337,17 +337,21 @@ async function deleteChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const closeSessions = closeSessionsOf(raw);
   const viewer = deps.viewerId();
   if (!(await deps.saved.sees(chatId, viewer))) throw new Error(NOT_FOUND);
-  if (deps.host.isOpen(chatId)) deps.host.close(chatId);
+  if (deps.host.isOpen(chatId) || deps.host.isContinuing(chatId)) deps.host.close(chatId);
   await deps.sessions?.end(chatId, closeSessions);
   await removeSavedChat(deps, chatId, viewer);
 }
 
-/** The viewer's saved chat to open again; refused when the account changed while it was read. */
-async function viewersChat(deps: ChatIpcDeps, chatId: string): Promise<SavedResume> {
+/** The viewer's saved chat to open again, for as long as they are the one signed in. */
+function viewersChat(deps: ChatIpcDeps, chatId: string): SavedChatSource {
   const viewer = deps.viewerId();
-  const chat = await savedResume(deps.saved, chatId, viewer);
-  if (deps.viewerId() !== viewer) throw new Error(NOT_FOUND);
-  return chat;
+  const still = () => deps.viewerId() === viewer;
+  const read = async () => {
+    const chat = await savedResume(deps.saved, chatId, viewer);
+    if (!still()) throw new Error(NOT_FOUND);
+    return chat;
+  };
+  return { read, still };
 }
 
 /**
@@ -357,20 +361,15 @@ async function viewersChat(deps: ChatIpcDeps, chatId: string): Promise<SavedResu
 export async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const text = field(raw, 'text') === undefined ? null : textOf(raw);
-  const { provider, point, saved } = await viewersChat(deps, chatId);
-  await deps.host.resume(chatId, provider, point, saved, text);
+  await deps.host.openSaved(chatId, viewersChat(deps, chatId), text === null ? null : { alone: text });
 }
 
 /** As `continueChat`, from the window: the words the user typed take the held messages along, and Continue alone leaves them held. */
 async function continueFromWindow(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   if (field(raw, 'text') === undefined) return continueChat(deps, raw);
   const message = textOf(raw);
-  await reopenWith(deps, chatIdOf(raw), { message });
-}
-
-async function reopenWith(deps: ChatIpcDeps, chatId: string, words: Parameters<ChatHost['resumeWith']>[4]): Promise<Submitted> {
-  const { provider, point, saved } = await viewersChat(deps, chatId);
-  return deps.host.resumeWith(chatId, provider, point, saved, words);
+  const chatId = chatIdOf(raw);
+  await deps.host.openSaved(chatId, viewersChat(deps, chatId), { message });
 }
 
 /**
@@ -443,35 +442,35 @@ export async function submitToChat(deps: ChatIpcDeps, raw: unknown): Promise<Sub
 export async function submitOrContinue(deps: ChatIpcDeps, raw: unknown): Promise<Submitted> {
   const chatId = chatIdOf(raw);
   if (deps.host.isOpen(chatId) || deps.host.isContinuing(chatId)) return submitToChat(deps, raw);
-  return reopenWith(deps, chatId, { message: textOf(raw) });
+  return deps.host.openSaved(chatId, viewersChat(deps, chatId), { message: textOf(raw) });
 }
 
-/** The queue, with what waits in the chat read in. Refuses a chat the viewer cannot see; one open here is theirs, saved yet or not. */
-async function queueOf(deps: ChatIpcDeps, chatId: string): Promise<ChatHost['queue']> {
+/** Runs `act` on the queue once what waits in the chat is read in, in the same step as the last check of the account. Refuses a chat the viewer cannot see; one open here is theirs, saved yet or not. */
+async function withQueue<T>(deps: ChatIpcDeps, chatId: string, act: (queue: ChatHost['queue']) => T): Promise<T> {
   const viewer = deps.viewerId();
   if (!deps.host.isOpen(chatId) && !(await deps.saved.sees(chatId, viewer))) throw new Error(NOT_FOUND);
   await deps.host.queue.load(chatId);
   if (deps.viewerId() !== viewer) throw new Error(NOT_FOUND);
-  return deps.host.queue;
+  return act(deps.host.queue);
 }
 
 /** The messages waiting in a chat. */
 export async function waitingInChat(deps: ChatIpcDeps, raw: unknown): Promise<WaitingList> {
   const chatId = chatIdOf(raw);
-  return (await queueOf(deps, chatId)).list(chatId);
+  return withQueue(deps, chatId, (queue) => queue.list(chatId));
 }
 
 /** Takes a waiting message off the list, back into the box. */
 export async function takeWaiting(deps: ChatIpcDeps, raw: unknown): Promise<{ text: string }> {
   const chatId = chatIdOf(raw);
   const id = waitingIdOf(raw);
-  return { text: (await queueOf(deps, chatId)).take(chatId, id) };
+  return withQueue(deps, chatId, (queue) => ({ text: queue.take(chatId, id) }));
 }
 
 export async function removeWaiting(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const id = waitingIdOf(raw);
-  (await queueOf(deps, chatId)).remove(chatId, id);
+  await withQueue(deps, chatId, (queue) => queue.remove(chatId, id));
 }
 
 /** Stops the reply, if one runs, and sends a waiting message, or words just typed, by itself. */
@@ -480,8 +479,7 @@ export async function sendNowToChat(deps: ChatIpcDeps, raw: unknown): Promise<Su
   const named = field(raw, 'id') !== undefined;
   if (named && field(raw, 'text') !== undefined) throw new Error('Name a waiting message or write one, not both.');
   const what = named ? { id: waitingIdOf(raw) } : { text: textOf(raw) };
-  await queueOf(deps, chatId);
-  return deps.host.isOpen(chatId) ? deps.host.sendNow(chatId, what) : reopenWith(deps, chatId, { now: what });
+  return deps.host.isOpen(chatId) ? deps.host.sendNow(chatId, what) : deps.host.openSaved(chatId, viewersChat(deps, chatId), { now: what });
 }
 
 /** Stops the reply running in a chat open here; a chat with no reply running is left as it is. */

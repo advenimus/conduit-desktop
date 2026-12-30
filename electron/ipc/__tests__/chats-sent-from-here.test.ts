@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { openSavedThrough } from './open-saved-fake.js';
 import { FakeIpc } from './sync-fakes.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -28,7 +29,7 @@ function setup(sendFails = false) {
     begin: vi.fn(),
   };
   const ipc = new FakeIpc();
-  registerChatHandlers({ host, saved, viewerId: () => null, sentFromHere } as never, ipc);
+  registerChatHandlers({ host: { ...host, openSaved: openSavedThrough(host) }, saved, viewerId: () => null, sentFromHere } as never, ipc);
   return { ipc, host, sentFromHere, takeBack };
 }
 

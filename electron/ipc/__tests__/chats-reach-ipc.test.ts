@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { openSavedThrough } from './open-saved-fake.js';
 import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { FakeIpc } from './sync-fakes.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
@@ -49,7 +50,8 @@ function setup() {
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: unknown, _saved?: readonly unknown[]) => {}),
   };
-  const { ipc, saved } = registered(host, (chatId) => reaches.get(chatId) ?? null);
+  const chatHost = { ...host, openSaved: openSavedThrough(host) };
+  const { ipc, saved } = registered(chatHost, (chatId) => reaches.get(chatId) ?? null);
   return { host, ipc, saved, reaches };
 }
 
