@@ -83,6 +83,17 @@ describe('ConnectionList (pinned before the session record change)', () => {
     ]);
   });
 
+  it('names a web page with no title by its host, not by an address that could carry a secret', async () => {
+    state.web.push(
+      { id: 'web-1', url: 'https://router.lan:8443/login?token=abc', title: '', state: 'connected' },
+      { id: 'web-2', url: 'about:blank', title: '', state: 'connected' },
+    );
+
+    const listed = await list();
+
+    expect(listed.filter((c) => c.connection_type === 'web' && c.status === 'connected').map((c) => c.name)).toEqual(['router.lan', 'about:blank']);
+  });
+
   it('lists a session that ended as its saved entry, since an ended session has left the session record', async () => {
     expect((await list()).map((c) => [c.id, c.status])).toEqual([
       ['e-ssh', 'disconnected'],

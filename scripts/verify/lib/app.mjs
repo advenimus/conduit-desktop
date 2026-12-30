@@ -18,6 +18,8 @@ const require = createRequire(import.meta.url);
 const APP_VERSION = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version;
 const LAUNCH_TIMEOUT_MS = 90_000;
 const QUIT_TIMEOUT_MS = 25_000;
+// macOS asks whether to reopen the windows of an app that crashed, which would hold up the next launch.
+const NO_WINDOW_RESTORE = process.platform === 'darwin' ? ['-ApplePersistenceIgnoreState', 'YES'] : [];
 const BASE_ENV_KEYS = ['PATH', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TERM'];
 
 /** Devices that are still running, for failure screenshots and cleanup. */
@@ -186,7 +188,7 @@ export async function launchDevice(run, env, name, opts = {}) {
   const { _electron: electron } = require('playwright-core');
   const app = await electron.launch({
     executablePath: electronBinary(),
-    args: ['--use-mock-keychain', ...(opts.args ?? []), launcher],
+    args: ['--use-mock-keychain', ...(opts.args ?? []), launcher, ...NO_WINDOW_RESTORE],
     cwd: root,
     env: launchEnv(run, env, name, { home, appData, mainLog, extra: opts.env }),
     timeout: LAUNCH_TIMEOUT_MS,

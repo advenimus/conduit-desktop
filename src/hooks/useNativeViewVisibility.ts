@@ -21,7 +21,7 @@ interface UseNativeViewVisibilityOptions {
   sessionId: string;
   /** Whether this session is the active tab in its pane */
   isActive: boolean;
-  /** Whether the underlying WebContentsView has been created */
+  /** Whether there is a page to show, live or as a picture: created, and with no warning up in its place */
   webviewReady: boolean;
   /** Re-sync the native view's position/size to match the container */
   syncBounds: () => Promise<void>;
@@ -67,7 +67,10 @@ export function useNativeViewVisibility({
 
   // ── Single transition effect ───────────────────────────────────
   useEffect(() => {
-    if (!webviewReady) return;
+    if (!webviewReady) {
+      setFrozenScreenshot(null);
+      return;
+    }
 
     let cancelled = false;
 
