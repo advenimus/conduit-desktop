@@ -176,6 +176,28 @@ describe('saved scheduled chats', () => {
     scheduler.stop();
   });
 
+  it('keeps what a provider said about refused instructions out of the log, and shows it in the run', async () => {
+    const w = world();
+    const reason = 'Codex could not start this reply (invalid input: use hunter2)\n\nDetails: Check the backups with hunter2';
+    const failed = vi.fn(() => true);
+    w.deps.host.send = async () => Promise.reject(new Error(reason));
+    w.deps.host.fail = failed;
+    const logged = (['log', 'warn', 'error', 'info', 'debug'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
+    try {
+      const scheduler = await running(w);
+      const { id } = await scheduler.create(setup());
+      await expect(scheduler.runNow(id)).resolves.toBeTypeOf('string');
+      await pass(0);
+      scheduler.stop();
+      const text = JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
+      expect(text).toContain('did not take its instructions');
+      expect(text).not.toContain('hunter2');
+      expect(failed).toHaveBeenCalledWith(expect.any(String), reason);
+    } finally {
+      for (const spy of logged) spy.mockRestore();
+    }
+  });
+
   it('does not send instructions until it can persist the run, and retries only on the next timer', async () => {
     const w = world();
     const scheduler = await running(w);

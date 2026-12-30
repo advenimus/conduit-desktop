@@ -19,6 +19,8 @@ import { LineReader } from './agent-link/line-reader.js';
 
 /** How long a request waits for the app's answer, unless the app says the user is being asked. */
 export const REQUEST_TIMEOUT_MS = 30_000;
+/** A slow server may take longer than that to let a login in, and the app closes a connection its caller gave up on. */
+const OPEN_TIMEOUT_MS = 120_000;
 
 // ---------- IPC Protocol Types ----------
 
@@ -495,10 +497,13 @@ export class ConduitClient {
     sshAuthMethod: string | null = null,
     vault?: unknown,
   ): Promise<Record<string, unknown>> {
-    return this.sendRequest({
-      type: 'ConnectionOpen',
-      payload: { connection_type: connectionType, host, port, credential_id: credentialId, username, password, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) },
-    });
+    return this.sendRequestWithTimeout(
+      {
+        type: 'ConnectionOpen',
+        payload: { connection_type: connectionType, host, port, credential_id: credentialId, username, password, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) },
+      },
+      OPEN_TIMEOUT_MS,
+    );
   }
 
   async connectionOpenEntry(
@@ -506,10 +511,7 @@ export class ConduitClient {
     sshAuthMethod: string | null = null,
     vault?: unknown,
   ): Promise<Record<string, unknown>> {
-    return this.sendRequest({
-      type: 'ConnectionOpenEntry',
-      payload: { entry_id: entryId, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) },
-    });
+    return this.sendRequestWithTimeout({ type: 'ConnectionOpenEntry', payload: { entry_id: entryId, ssh_auth_method: sshAuthMethod, ...vaultArg({ vault }) } }, OPEN_TIMEOUT_MS);
   }
 
   async connectionClose(id: string): Promise<void> {

@@ -288,7 +288,8 @@ export class Scheduler {
     const sent = this.deps.host.send(chatId, instructions);
     sent.catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
-      console.warn(`${LOG} a run did not take its instructions`, { message });
+      // The message may quote the instructions; the run shows it.
+      console.warn(`${LOG} a run did not take its instructions`, { name: err instanceof Error ? err.name : 'Error' });
       this.deps.host.fail(chatId, message);
     });
     return { chatId, sent };
