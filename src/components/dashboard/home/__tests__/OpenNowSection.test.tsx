@@ -5,7 +5,7 @@ import { copyEntryPassword } from "../../../../lib/entryLogin";
 import { useSessionStore } from "../../../../stores/sessionStore";
 import { entry } from "../../__tests__/fixtures";
 import OpenNowSection from "../OpenNowSection";
-import { showOpenSession } from "../openNow";
+import { showOpenSession } from "../../../../lib/showSession";
 import { seedHomeStores } from "./homeTestStores";
 
 vi.hoisted(() => {
@@ -15,7 +15,7 @@ vi.mock("../../../chat/SessionPreview", () => ({
   default: (props: { sessionId: string; connectionType: string; form: string; connecting: boolean }) => <i data-testid="picture">{JSON.stringify(props)}</i>,
 }));
 vi.mock("../../../../lib/entryLogin", async (original) => ({ ...(await original<typeof import("../../../../lib/entryLogin")>()), copyEntryPassword: vi.fn() }));
-vi.mock("../openNow", async (original) => ({ ...(await original<typeof import("../openNow")>()), showOpenSession: vi.fn() }));
+vi.mock("../../../../lib/showSession", async (original) => ({ ...(await original<typeof import("../../../../lib/showSession")>()), showOpenSession: vi.fn() }));
 
 const ENTRIES = Array.from({ length: 6 }, (_, i) => entry({ id: `e${i}`, name: `host-${i}`, entry_type: "ssh" }));
 const opened = (n: number, over: Partial<OpenSession> = {}): OpenSession => ({

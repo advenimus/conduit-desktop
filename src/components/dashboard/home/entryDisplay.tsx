@@ -10,8 +10,6 @@ import { useTierStore } from "../../../stores/tierStore";
 import { entryAddress } from "../../entries/entryAddress";
 import { useAddressOnRight } from "../../vault-panel/panelSettings";
 
-export { typeLabel } from "../../../lib/entryKind";
-
 /** An entry's address, or null for a person who hides addresses beside entries. The choice is the vault panel's. */
 export function useHomeAddress(): (entry: Parameters<typeof entryAddress>[0]) => string | null {
   const shown = useAddressOnRight();

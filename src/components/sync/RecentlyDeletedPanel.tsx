@@ -9,7 +9,7 @@ import type { RecentlyDeletedItem, SyncRowKey } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { BusyState, Button, Callout, Card, Checkbox, EmptyState, IconSlot, ListRow } from "@conduit/design-system";
 import { titleWhenCut } from "../../lib/cutTitle";
-import { typeLabel } from "../dashboard/home/entryDisplay";
+import { typeLabel } from "../../lib/entryKind";
 import EntryTypeChip from "../entries/EntryTypeChip";
 import type { EntryType } from "../../types/entry";
 import { deviceNameOr, formatAgo, plural } from "./sync-copy";

@@ -9,7 +9,8 @@ import { useOpenSessionsStore, type OpenSession } from "../../../../stores/openS
 import { useSessionStore } from "../../../../stores/sessionStore";
 import type { RecentConnection } from "../../../../types/dashboard";
 import { entry, minutesAgo } from "../../__tests__/fixtures";
-import { showOpenSession, useOpenNow, useRecentEntries, type HomeOpenSession } from "../openNow";
+import { showOpenSession } from "../../../../lib/showSession";
+import { useOpenNow, useRecentEntries, type HomeOpenSession } from "../openNow";
 import { seedHomeStores } from "./homeTestStores";
 
 vi.hoisted(() => {

@@ -7,7 +7,8 @@ import EntryTypeChip from "../../entries/EntryTypeChip";
 import { EntryRowActions } from "./entryDisplay";
 import HomeSection from "./HomeSection";
 import { useHomeVaults, vaultLabel } from "./homeVaults";
-import { showOpenSession, useOpenNow, type HomeOpenSession } from "./openNow";
+import { showOpenSession } from "../../../lib/showSession";
+import { useOpenNow, type HomeOpenSession } from "./openNow";
 
 const SHOWN = 4;
 

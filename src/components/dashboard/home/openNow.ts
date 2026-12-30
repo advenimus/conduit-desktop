@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { recordedStatus } from "../../../lib/openEntries";
 import { drivingOf } from "../../../lib/sessionDriving";
-import { showOpenSession } from "../../../lib/showSession";
 import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
 import { useSessionStore, type Session, type SessionType } from "../../../stores/sessionStore";
 import { HOME_RECENT_LIMIT } from "../../../types/dashboard";
@@ -9,8 +8,6 @@ import type { EntryMeta } from "../../../types/entry";
 import { useLoadedHistory, type VaultRecentConnection } from "./homeFeeds";
 import { useHomeVaults, type HomeVault } from "./homeVaults";
 import { selectSessions } from "./storeSelectors";
-
-export { showOpenSession };
 
 export type SessionUser = "Opened by you" | "A chat is driving" | "An agent is driving" | "You have control";
 
