@@ -21,7 +21,7 @@ export interface ReplyNoticeDeps {
   chatName(chatId: string): Promise<string>;
   /** The scheduled chat's name; null when it is gone. */
   scheduleName(scheduleId: string): string | null;
-  /** Another message goes out in this chat right after the reply that ends now; absent: never. */
+  /** Another message goes out in this chat right after the reply that ends now. */
   goesOn(chatId: string): boolean;
   /** Masks secrets in a text the user wrote. */
   clean(text: string): string;

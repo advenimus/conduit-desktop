@@ -66,7 +66,7 @@ export interface PhonePushDeps {
   /** True on success, the missed pairings on partial delivery, false on any other failure. */
   send(push: PhonePush): Promise<PushResult>;
   presence: Presence;
-  /** Another message goes out in this chat right after the reply that ends now; absent: never. */
+  /** Another message goes out in this chat right after the reply that ends now. */
   goesOn(chatId: string): boolean;
 }
 
