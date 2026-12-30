@@ -83,6 +83,8 @@ interface SshEntry extends SessionState {
   session: SshSession;
   lastError: string | null;
   personTyped: boolean;
+  /** The end of what was shown to the person, without the wrappers typed around an agent's commands. */
+  shownTail: string;
 }
 
 type SessionEntry = LocalShellEntry | SshEntry;
@@ -120,8 +122,8 @@ const POLL_MS = 50;
 const DEFAULT_IDLE_MS = 400;
 const SEND_KEYS_OUTPUT_CHARS = 16_000;
 const SCREEN_TAIL_LINES = 15;
-/** Lines of raw output searched for what the server last said; blank ones are many. */
-const REASON_SCAN_LINES = 50;
+/** Room for the server's last lines, the blank ones and escape sequences among them. */
+const SHOWN_TAIL_CHARS = 4_096;
 const CTRL_C = 0x03;
 const COMMAND_GOING_OUT =
   'Nothing was sent. A command was sent to this session and has not started yet. Send the keys again when its ' +
@@ -143,7 +145,7 @@ function delay(ms: number): Promise<void> {
 function sshEnd(entry: SshEntry, exitCode: number | null): SessionEnd {
   if (entry.lastError !== null || exitCode === null) return { error: entry.lastError, ended: false };
   if (entry.personTyped) return { error: null, ended: true };
-  return { error: serverEndedReason(exitCode, entry.rawOutput.read(REASON_SCAN_LINES)), ended: false };
+  return { error: serverEndedReason(exitCode, entry.shownTail), ended: false };
 }
 
 // ── TerminalManager ──────────────────────────────────────────────────
@@ -286,8 +288,12 @@ export class TerminalManager implements EndsSessions {
       session,
       lastError: null,
       personTyped: false,
+      shownTail: '',
       ...this.newState('posix'),
-      display: new DisplayFilter((text) => this.show(id, entry, text)),
+      display: new DisplayFilter((text) => {
+        entry.shownTail = (entry.shownTail + text).slice(-SHOWN_TAIL_CHARS);
+        this.show(id, entry, text);
+      }),
     };
 
     // Log SSH errors and capture for disconnect reporting

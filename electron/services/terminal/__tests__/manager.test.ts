@@ -496,7 +496,7 @@ describe('TerminalManager tells the window how a session ended', () => {
     expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: 'Process exited with code 1', ended: false }]);
   });
 
-  describe('the reason on the screen of a shell that failed before the person typed', () => {
+  describe('the reason on the screen of a shell that exited before the person typed', () => {
     async function fails(output: string, exitCode = 1): Promise<string | null> {
       const { id, ssh } = await openSsh();
       manager.startReading(id);
@@ -519,6 +519,21 @@ describe('TerminalManager tells the window how a session ended', () => {
       expect(await fails('Welcome\r\n\x1b[1mone\x1b[0m\r\n\r\ntwo\r\n\x1b]0;title\x07three\r\n\r\n')).toBe(
         'The server ended the session (exit code 1).\none\ntwo\nthree',
       );
+    });
+
+    it('holds what a person would see of an agent\'s command, without the wrapper typed around it', async () => {
+      const { id, ssh } = await openSsh();
+      manager.startReading(id);
+      ssh.emit('data', Buffer.from('$ '));
+      await sleep(350);
+      const running = manager.execute(id, { command: 'logout-now', timeoutMs: 5_000, shell: 'auto' });
+      const typed = await waitFor(() => ssh.written.map(String).find((w) => w.includes('START')));
+      const marker = /__CONDUIT_%s_([a-f0-9]{12})__/.exec(typed)![1];
+      ssh.emit('data', Buffer.from(`${typed}\r\n__CONDUIT_START_${marker}__\r\nGoodbye.\r\n`));
+      ssh.emit('close', 3);
+      await running;
+
+      expect(statuses.at(-1)!.error).toBe('The server ended the session (exit code 3).\n$ logout-now\nGoodbye.');
     });
 
     it('cuts a long one to its end', async () => {

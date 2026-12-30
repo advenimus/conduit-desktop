@@ -329,7 +329,7 @@ describe("mayBeLocalNetworkBlock", () => {
   });
 });
 
-/** A shell that failed before the person typed: the first line is Conduit's, the rest is whatever the server printed. */
+/** A shell that exited before the person typed: the first line is Conduit's, the rest is whatever the server printed. */
 describe("a session the server ended", () => {
   const HOW = "The server ended the session (exit code 1).";
   const raw = `${HOW}\nSession timed out: connection refused, No route to host.`;
