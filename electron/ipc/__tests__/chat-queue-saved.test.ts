@@ -200,6 +200,68 @@ describe('waiting messages after a restart', () => {
   });
 });
 
+describe('what comes while a saved chat with waiting messages opens', () => {
+  /** The app started again, with the chat's record read only once `read` is called. */
+  async function reopening(kept: string[]) {
+    const before = await waitingApp(kept);
+    before.provider().end({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish' });
+    await before.written();
+    const a = before.restart();
+    const reading = deferred();
+    const read = a.saved.read.bind(a.saved);
+    a.saved.read = async (...args) => {
+      await reading.promise;
+      return read(...args);
+    };
+    return { a, read: reading.resolve };
+  }
+
+  it('is refused when it is too much with what is kept, which stays as it was', async () => {
+    const { a, read } = await reopening(['a'.repeat(60_000)]);
+    const opened = a.ask('chat_continue', { text: 'b'.repeat(50_000) });
+    read();
+    await expect(opened).rejects.toThrow('The waiting messages are too long together.');
+    expect(a.providers).toHaveLength(0);
+    expect(await a.list()).toEqual({ held: true, messages: [['a'.repeat(60_000), 'waiting']] });
+  });
+
+  it('goes after the reply when it is too much to go along with what is kept', async () => {
+    const [kept, first, second] = ['a'.repeat(60_000), 'b'.repeat(10_000), 'c'.repeat(45_000)];
+    const { a, read } = await reopening([kept]);
+    const opened = a.ask('chat_continue', { text: first });
+    await settle();
+    const later = a.says(second);
+    read();
+    await Promise.all([opened, later]);
+    await settle();
+    expect(a.provider().sent).toEqual([`${kept}\n\n${first}`]);
+    a.provider().end();
+    await settle();
+    expect(a.provider().sent[1]).toBe(second);
+  });
+
+  it('is kept once its call is answered, though the chat is not open yet', async () => {
+    const { a } = await reopening([]);
+    void a.ask('chat_continue').catch(() => {});
+    await settle();
+    expect(await a.says('Then mail me')).toEqual({ outcome: 'waiting' });
+    await a.written();
+    expect(await a.restart().list()).toEqual({ held: true, messages: [['Then mail me', 'waiting']] });
+  });
+
+  it('leaves what is kept on hold when it is an older phone\'s message', async () => {
+    const { a, read } = await reopening(['Skip web-02']);
+    const opened = continueChat(a.deps, CHAT, a.host.typed('From the phone'));
+    read();
+    await opened;
+    await settle();
+    a.provider().end();
+    await settle();
+    expect(a.provider().sent).toEqual(['From the phone']);
+    expect(await a.list()).toEqual({ held: true, messages: [['Skip web-02', 'waiting']] });
+  });
+});
+
 describe('waiting messages when the disk fails', () => {
   it('stay kept until the chat itself holds what was sent', async () => {
     const a = await waitingApp(['Skip web-02']);
