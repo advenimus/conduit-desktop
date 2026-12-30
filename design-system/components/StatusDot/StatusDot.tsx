@@ -13,10 +13,16 @@ export interface StatusDotProps extends Omit<ComponentPropsWithRef<"span">, "chi
 // Drawn around the dot without taking room, so words beside it stand where they do for every other state.
 const SOFT_RING = "relative before:absolute before:-inset-px before:rounded-full before:bg-current before:opacity-20";
 
+// A contrast theme paints all of them one color, so there the shape says which: open has a line around the dot, and one
+// being made is a hollow circle. The ring's fill would only dim the dot under it.
+const RINGED_IN_FORCED_COLORS = "forced-colors:before:border forced-colors:before:border-[CanvasText] forced-colors:before:bg-transparent forced-colors:before:opacity-100";
+const HOLLOW_IN_FORCED_COLORS =
+  "forced-colors:relative forced-colors:[&>svg]:invisible forced-colors:before:absolute forced-colors:before:inset-0.5 forced-colors:before:rounded-full forced-colors:before:border-2 forced-colors:before:border-[CanvasText]";
+
 // Only a connection that is being made right now moves, and only an open one has the ring.
 const DOT: Readonly<Record<StatusDotState, string>> = {
-  connected: `text-(--c-state-connected) ${SOFT_RING}`,
-  connecting: "text-(--c-state-connecting) animate-pulse motion-reduce:animate-none",
+  connected: cx("text-(--c-state-connected)", SOFT_RING, RINGED_IN_FORCED_COLORS),
+  connecting: cx("text-(--c-state-connecting) animate-pulse motion-reduce:animate-none", HOLLOW_IN_FORCED_COLORS),
   disconnected: "text-(--c-state-error)",
   idle: "text-ink-muted",
 };

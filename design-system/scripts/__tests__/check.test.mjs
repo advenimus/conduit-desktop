@@ -5,11 +5,12 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { check } from "../lib/check.mjs";
+import { check, lowerCeiling } from "../lib/check.mjs";
 import { fontsLeftOut, tokensWithoutValue } from "../lib/cssClasses.mjs";
 import { DESIGN, readJson, readText } from "../lib/files.mjs";
 import { makePart, refusal } from "../lib/newPart.mjs";
 import { wordsOf } from "../lib/starter.mjs";
+import { typeProblems } from "../lib/types.mjs";
 
 const SLOW_MS = 60_000;
 const NOT_COPIED = new Set(["node_modules", "dist", "fonts"]);
@@ -31,6 +32,29 @@ const write = (file, text) => {
   fs.mkdirSync(path.dirname(path.join(elsewhere, file)), { recursive: true });
   fs.writeFileSync(path.join(elsewhere, file), text);
 };
+
+const EXCEPTIONS = "design-system/scripts/exceptions.json";
+const CEILING = "design-system/scripts/exception-ceiling.json";
+
+/** The copy's list of exceptions and the most of each rule it may hold. */
+const excuseInCopy = (exceptions, ceiling) => {
+  write(EXCEPTIONS, JSON.stringify(exceptions));
+  write(CEILING, JSON.stringify(ceiling));
+};
+
+/** Puts a screen in an app around the copy for the length of `work`. */
+async function withScreen(source, work) {
+  write("package.json", "{}");
+  write("src/Screen.tsx", source);
+  try {
+    return await work();
+  } finally {
+    fs.rmSync(path.join(elsewhere, "src"), { recursive: true });
+    excuseInCopy([], {});
+  }
+}
+
+const checkCli = (...options) => spawnSync(process.execPath, [path.join(copy, "scripts", "check.mjs"), ...options], { cwd: elsewhere, encoding: "utf8" });
 
 describe("npm run design:check", () => {
   it(
@@ -92,7 +116,7 @@ describe("npm run design:check", () => {
 
   it("reads the screens of the app around the folder, and not their tests", async () => {
     write("package.json", "{}");
-    write("design-system/scripts/exceptions.json", "[]");
+    excuseInCopy([], {});
     write("src/Screen.tsx", 'export const Screen = () => (\n  <button className="mt-2">Go</button>\n);\n');
     write("src/Screen.test.tsx", 'export const x = <button className="bg-[#fff]" />;\n');
     const problems = await check(copy);
@@ -103,16 +127,51 @@ describe("npm run design:check", () => {
 
   it("fails on anything hand-made that exceptions.json gives no reason for", async () => {
     const excuse = { path: "src/Screen.tsx", rule: "hand-made", count: 1, reason: "A color swatch." };
-    write("package.json", "{}");
-    write("design-system/scripts/exceptions.json", JSON.stringify([excuse]));
-    write("src/Screen.tsx", "export const Screen = () => <button />;\n");
-    const excused = await check(copy);
-    write("src/Screen.tsx", "export const Screen = () => (\n  <>\n    <button />\n    <button />\n  </>\n);\n");
-    const grown = await check(copy);
-    fs.rmSync(path.join(elsewhere, "src"), { recursive: true });
-    write("design-system/scripts/exceptions.json", "[]");
+    excuseInCopy([excuse], { "hand-made": 1 });
+    const [excused, grown] = await withScreen("export const Screen = () => <button />;\n", async () => {
+      const before = await check(copy);
+      write("src/Screen.tsx", "export const Screen = () => (\n  <>\n    <button />\n    <button />\n  </>\n);\n");
+      return [before, await check(copy)];
+    });
     expect(excused).toEqual([]);
     expect(grown).toEqual([expect.stringContaining("src/Screen.tsx:4  hand-made  <button>")]);
+  });
+
+  it("fails on a list of exceptions that grew, even with a reason, and says to ask the owner", async () => {
+    const excuse = { path: "src/Screen.tsx", rule: "hand-made", count: 2, reason: "A color swatch." };
+    excuseInCopy([excuse], { "hand-made": 1 });
+    const [problems, lowered, kept] = await withScreen("export const Screen = () => (\n  <>\n    <button />\n    <button />\n  </>\n);\n", async () => [
+      await check(copy),
+      lowerCeiling(copy),
+      readJson(path.join(elsewhere, CEILING)),
+    ]);
+    expect(problems).toEqual([expect.stringMatching(/excuses 2 hand-made.*allows 1\..*ask the owner.*exception-ceiling\.json/s)]);
+    expect(lowered).toEqual([]);
+    expect(kept).toEqual({ "hand-made": 1 });
+  });
+
+  it("counts a rule the ceiling does not name as allowed none", async () => {
+    const excuse = { path: "src/Screen.tsx", rule: "hand-made", count: 1, reason: "A color swatch." };
+    excuseInCopy([excuse], {});
+    const problems = await withScreen("export const Screen = () => <button />;\n", () => check(copy));
+    expect(problems).toEqual([expect.stringMatching(/excuses 1 hand-made.*allows 0\./s)]);
+  });
+
+  it("asks for the smaller number when the list got shorter, and --lower writes it", async () => {
+    const excuse = { path: "src/Screen.tsx", rule: "hand-made", count: 1, reason: "A color swatch." };
+    excuseInCopy([excuse], { "hand-made": 3, "raw-color": 2 });
+    const [before, run, written, after] = await withScreen("export const Screen = () => <button />;\n", async () => {
+      const first = await check(copy);
+      const cli = checkCli("--quick", "--lower");
+      return [first, cli, readJson(path.join(elsewhere, CEILING)), await check(copy)];
+    });
+    expect(before).toHaveLength(2);
+    expect(before[0]).toContain("npm run design:check -- --lower");
+    expect(run.status, run.stdout + run.stderr).toBe(0);
+    expect(run.stdout).toContain("hand-made 3 to 1");
+    expect(run.stdout).toContain("raw-color 2 to 0");
+    expect(written).toEqual({ "hand-made": 1 });
+    expect(after).toEqual([]);
   });
 
   it("names a package that package.json does not declare, and keeps devDependencies out of what ships", async () => {
@@ -134,6 +193,53 @@ describe("npm run design:check", () => {
     expect(problems).toMatch(/design-system\/tokens: ink-muted on canvas in modern light is 2\.\d\d to 1, and needs 4\.5 to 1\./);
     expect(problems).not.toContain("in modern dark");
   });
+});
+
+describe("the folder on its own", () => {
+  const APP_GLOBAL = 'export const vault = () => window.electron.invoke("vault_status");\n';
+
+  it(
+    "type checks without the app today",
+    async () => {
+      expect(await typeProblems(DESIGN)).toEqual([]);
+    },
+    SLOW_MS,
+  );
+
+  it(
+    "has a type check that names a part reaching for what only the app has",
+    async () => {
+      write("design-system/hooks/needsApp.ts", APP_GLOBAL);
+      const problems = await typeProblems(copy);
+      fs.rmSync(path.join(copy, "hooks", "needsApp.ts"));
+      expect(problems.join("\n")).toMatch(/hooks\/needsApp\.ts.*electron/);
+    },
+    SLOW_MS,
+  );
+
+  it(
+    "is part of npm run design:check: a line for each result, and a page that cannot be built fails it",
+    () => {
+      excuseInCopy([], {});
+      write("design-system/hooks/needsApp.ts", APP_GLOBAL);
+      write("design-system/components/Button/fromApp.ts", 'export { api } from "@/lib/api";\n');
+      write("design-system/index.ts", `${readText(path.join(DESIGN, "index.ts"))}export * from "./components/Button/fromApp";\n`);
+      const full = checkCli();
+      const quick = checkCli("--quick");
+      fs.rmSync(path.join(copy, "hooks", "needsApp.ts"));
+      fs.rmSync(path.join(copy, "components", "Button", "fromApp.ts"));
+      fs.copyFileSync(path.join(DESIGN, "index.ts"), path.join(copy, "index.ts"));
+      expect(full.status).toBe(1);
+      expect(full.stdout).toMatch(/^FAIL {2}rules/m);
+      expect(full.stdout).toMatch(/^FAIL {2}types/m);
+      expect(full.stdout).toMatch(/^FAIL {2}standalone/m);
+      expect(full.stdout).toContain("@/lib/api");
+      expect(quick.status).toBe(1);
+      expect(quick.stdout).toMatch(/^FAIL {2}rules/m);
+      expect(quick.stdout).not.toMatch(/types|standalone:/);
+    },
+    SLOW_MS,
+  );
 });
 
 describe("tokens.json", () => {

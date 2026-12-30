@@ -55,9 +55,18 @@ export interface SubTabProps extends Omit<HTMLAttributes<HTMLElement>, "onSelect
   closeLabel?: string;
   /** The full name, for a label that gets cut off. */
   title?: string;
+  /** Gets narrower as the row fills up, down to its drawing, a few letters and its close button. Then the row scrolls. */
+  shrinks?: boolean;
+  /** A dragged tab would land before this one. */
+  dropBefore?: boolean;
+  /** This tab is the one being dragged. */
+  dragging?: boolean;
 }
 
-const TAB = "relative flex h-control-sm max-w-56 shrink-0 items-center rounded-md text-body font-medium";
+const TAB = "relative flex h-control-sm items-center rounded-md text-body font-medium";
+const FULL = "max-w-56 shrink-0";
+// Room for about six letters, as in the app's own tab strip. A shorter name keeps its own width, so no tab is stretched.
+const SHRINKS = "min-w-[calc-size(max-content,min(size,7.5rem))] max-w-48";
 // The line under the chosen tab lies in the strip's bottom padding, clear of the focus ring. Only the chosen tab may
 // carry an after: class: any one of them makes the box, and an unplaced box takes a gap of its own.
 const LINE = cx("after:absolute after:-bottom-1 after:h-0.5 after:bg-(--c-tab-underline)", SELECTED_LINE);
@@ -67,7 +76,9 @@ const QUIET = "text-(--c-tab-fg) hover:bg-hover hover:text-(--c-tab-fg-hover)";
 const tone = (selected: boolean, line: string, pressed: string) => (selected ? cx("text-(--c-tab-fg-active)", line) : cx(QUIET, pressed));
 
 /** One sub-tab. Without onClose it is the tab button itself; with it, a role="tab" box holding the select and close buttons. */
-export function SubTab({ selected, onSelect, icon, label, after, onClose, closeLabel = "Close", title, className, onAuxClick, ...rest }: SubTabProps) {
+export function SubTab({ selected, onSelect, icon, label, after, onClose, closeLabel = "Close", title, shrinks = false, dropBefore = false, dragging = false, className, onAuxClick, ...rest }: SubTabProps) {
+  const box = cx(TAB, shrinks ? SHRINKS : FULL, dragging && "opacity-50");
+  const mark = dropBefore && <span data-drop-mark="" className="absolute inset-y-1 -left-px w-0.5 rounded-full bg-accent forced-colors:bg-[Highlight]" />;
   const body = (
     <>
       <RowLeading leading={icon} />
@@ -83,10 +94,11 @@ export function SubTab({ selected, onSelect, icon, label, after, onClose, closeL
         aria-selected={selected}
         title={title}
         onClick={onSelect}
-        className={cx(TAB, "gap-1.5 px-2.5 focus-ring", COLOR_TRANSITION, tone(selected, PLAIN_LINE, "active:bg-selected"), className)}
+        className={cx(box, "gap-1.5 px-2.5 focus-ring", COLOR_TRANSITION, tone(selected, PLAIN_LINE, "active:bg-selected"), className)}
         {...rest}
       >
         {body}
+        {mark}
       </button>
     );
   }
@@ -95,7 +107,7 @@ export function SubTab({ selected, onSelect, icon, label, after, onClose, closeL
       role="tab"
       aria-selected={selected}
       title={title}
-      className={cx(TAB, "pr-1", COLOR_TRANSITION, tone(selected, CLOSABLE_LINE, "has-[>button:first-child:active]:bg-selected"), className)}
+      className={cx(box, "pr-1", COLOR_TRANSITION, tone(selected, CLOSABLE_LINE, "has-[>button:first-child:active]:bg-selected"), className)}
       onAuxClick={(e: MouseEvent<HTMLElement>) => {
         onAuxClick?.(e);
         if (e.button === 1) onClose();
@@ -114,6 +126,7 @@ export function SubTab({ selected, onSelect, icon, label, after, onClose, closeL
       >
         <IconSlot icon="close" />
       </button>
+      {mark}
     </div>
   );
 }

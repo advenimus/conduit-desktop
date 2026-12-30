@@ -39,6 +39,14 @@ const MAX_MENU_ITEMS = 500;
 const MESSAGE_PREFIX = '__MENU__:';
 /** How long a menu waits for its font before it shows in the system's. */
 const FONT_WAIT_MS = 150;
+/** How the design system's Menu opens (cv-pop-in, --c-motion-open, --c-ease-out), written out like the rest of its look. */
+const MOTION = { time: '180ms', easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', from: 'scale(0.97)' } as const;
+const CORNERS = ['top left', 'top right', 'bottom left', 'bottom right'] as const;
+/** On the page's body from the moment its window is up. */
+const PLAYING = 'play';
+const PLAY_SCRIPT = `document.body.classList.add('${PLAYING}')`;
+/** A page that was never told so starts by itself, well after the longest wait for the font. */
+const PLAY_FALLBACK_MS = 500;
 
 /** The stacks of --c-font-ui per system. */
 const SYSTEM_FONTS: Readonly<Partial<Record<NodeJS.Platform, string>>> = {
@@ -111,11 +119,15 @@ export interface Rect {
   readonly height: number;
 }
 
+/** The corner a panel grows from as it opens: the one by the pointer, or by its parent row. */
+export type Corner = (typeof CORNERS)[number];
+
 export interface MenuLayout {
   /** The popup window: the visible panels grown by the shadow margin. */
   readonly window: Rect;
   readonly main: Rect;
   readonly submenus: readonly Rect[];
+  readonly corners: { readonly main: Corner; readonly submenus: readonly Corner[] };
 }
 
 const HTML_ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -333,7 +345,9 @@ export function layoutMenu(model: MenuModel, at: { x: number; y: number; anchorR
     offset += rowHeight(row);
   }
 
-  return { window: withShadow(union([main, ...submenus])), main, submenus };
+  const corner: Corner = `${main.y < at.y ? 'bottom' : 'top'} ${main.x < at.x ? 'right' : 'left'}`;
+  const corners = { main: corner, submenus: submenus.map((sub): Corner => (sub.x < main.x ? 'top right' : 'top left')) };
+  return { window: withShadow(union([main, ...submenus])), main, submenus, corners };
 }
 
 // ── Page ──
@@ -358,6 +372,10 @@ function menuCss(c: MenuColors, shadow: string, platform: NodeJS.Platform): stri
     '.ch:empty::after{content:"";width:5px;height:5px;margin-left:-3px;border-top:1.5px solid currentColor;border-right:1.5px solid currentColor;transform:rotate(45deg)}',
     `.hd{height:${MENU_METRICS.header}px;padding:0 12px;font-size:12px;font-weight:600;line-height:${MENU_METRICS.header}px;color:${c.inkMuted};overflow:hidden;white-space:nowrap;text-overflow:ellipsis}`,
     `.sep{height:1px;margin:4px 0;background:${c.divider}}`,
+    // Held at its first frame until the window is up: a hidden page would play it before anyone looks.
+    `@media (prefers-reduced-motion:no-preference){.m,.sm{animation:pop ${MOTION.time} ${MOTION.easing} backwards}body:not(.${PLAYING}) .m{animation-play-state:paused}}`,
+    `@keyframes pop{from{opacity:0;transform:${MOTION.from}}}`,
+    ...CORNERS.map((corner) => `[data-from="${corner}"]{transform-origin:${corner}}`),
     // Windows' contrast themes take every fill away.
     '@media (forced-colors:active){.i.o{outline:1px solid Highlight;outline-offset:-1px}.i.a{outline:2px solid Highlight;outline-offset:-2px}.sep{background:CanvasText}}',
   ].join('\n');
@@ -384,6 +402,7 @@ function panelHtml(rows: readonly MenuRow[], chevronSvg: string | null): string 
 const PAGE_SCRIPT = `(function () {
   var main = document.querySelector('.m');
   var active = null, openSub = null, openParent = null, hideTimer = 0;
+  setTimeout(function () { ${PLAY_SCRIPT}; }, ${PLAY_FALLBACK_MS});
   function send(value) { console.log('${MESSAGE_PREFIX}' + value); }
   function asElement(node) { return node instanceof Element ? node : null; }
   function rowsOf(panel) { return Array.prototype.filter.call(panel.children, function (el) { return el.classList.contains('i'); }); }
@@ -477,12 +496,12 @@ export function buildMenuHtml(input: { model: MenuModel; layout: MenuLayout; col
   const { model, layout, colors, shadow, chevronSvg, platform } = input;
   const at = (rect: Rect) => `left:${rect.x - layout.window.x}px;top:${rect.y - layout.window.y}px;width:${rect.width}px`;
   const submenus = model.submenus
-    .map((rows, k) => `<div class="sm" id="s${k}" role="menu" style="${at(layout.submenus[k])};display:none">${panelHtml(rows, chevronSvg)}</div>`)
+    .map((rows, k) => `<div class="sm" id="s${k}" role="menu" style="${at(layout.submenus[k])};display:none" data-from="${layout.corners.submenus[k]}">${panelHtml(rows, chevronSvg)}</div>`)
     .join('');
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><style>
 ${menuCss(colors, shadow, platform)}
 </style></head><body>
-<div class="m" role="menu" style="${at(layout.main)}">${panelHtml(model.rows, chevronSvg)}</div>${submenus}
+<div class="m" role="menu" style="${at(layout.main)}" data-from="${layout.corners.main}">${panelHtml(model.rows, chevronSvg)}</div>${submenus}
 <script>${PAGE_SCRIPT}</script>
 </body></html>`;
 }
@@ -568,7 +587,12 @@ function openPopup(parent: BrowserWindow, bounds: Rect, html: string, ids: reado
       if (selection !== undefined) done(selection);
     });
     const show = () => {
-      if (!popup.isDestroyed()) popup.show();
+      if (popup.isDestroyed()) return;
+      popup.show();
+      // Not waited for: the menu already takes keys and clicks.
+      popup.webContents.mainFrame.executeJavaScript(PLAY_SCRIPT).catch((err: unknown) => {
+        console.warn('[menu] A popup menu could not start its opening motion:', err);
+      });
     };
     const font = menuFontScript();
     if (font === null) void loadMenuFont();

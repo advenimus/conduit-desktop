@@ -16,7 +16,7 @@ Four builders implement it in parallel from the commit that adds this file. Sect
 
 1. **Getting back is one step.** Home is a pinned tab that is always there while a vault is open, with a shortcut and a menu item.
 2. **One screen, no clutter.** Home shows seven sections in a fixed order. A section with nothing to show takes no space. The user can hide any section.
-3. **Restyle, not redesign.** Reuse the primitives in `design-system/` (`Card`, `SectionHeader`, `ListRow`, `Button`, `IconButton`, `Badge`, `SearchInput`, `Select`, `Checkbox`, `Popover`, `Spinner`, `EmptyState`) and the `--c-*` tokens through the existing Tailwind classes. No new colors, radii, shadows or type sizes. The Home page keeps `bg-editor`, `max-w-4xl mx-auto p-6 space-y-6`, and two-column `grid grid-cols-1 @2xl:grid-cols-2 gap-4` rows. The page is an `@container`, so the grid follows the pane width: Home also fills split panes (3.4).
+3. **Restyle, not redesign.** Reuse the primitives in `design-system/` (`Card`, `SectionHeader`, `ListRow`, `Button`, `IconButton`, `Tag`, `SearchInput`, `Select`, `Checkbox`, `Popover`, `Spinner`, `EmptyState`) and the `--c-*` tokens through the existing Tailwind classes. No new colors, radii, shadows or type sizes. The Home page keeps `bg-sheet`, `max-w-4xl mx-auto p-6 space-y-6`, and two-column `grid grid-cols-1 @2xl:grid-cols-2 gap-4` rows. The page is an `@container`, so the grid follows the pane width: Home also fills split panes (3.4).
 4. **Plain words.** Every string is in section 8. No em dashes in any string.
 5. **Local and private.** Connection history stays on this device, outside the vault file, and stores entry ids only.
 
@@ -127,7 +127,7 @@ K = Copy password, i = View info (IconButtons shown on row hover or focus over t
 
 Layout: header row, then the quick bar (full width), then one `grid grid-cols-1 items-start @2xl:grid-cols-2 gap-4` holding the cards in order: Recently connected, Open now, Favorites, Needs attention, AI activity (`@2xl:col-span-2`), Vault status, Overview. Two columns start at a pane width of 42rem (container query), not a window width. A hidden card takes no cell; later cards move up. `items-start` keeps each card at its own height, so a short card beside a tall one leaves no empty card area.
 
-When every section is hidden in Customize, the page shows one line under the header: "All sections are hidden. Use Customize to show them." (`text-label text-ink-faint`).
+When every section is hidden in Customize, the page shows one line under the header: "All sections are hidden. Use Customize to show them." (`text-body text-ink-muted`).
 
 **Active view.** `DashboardOverview` takes `active` (default true). `PaneContent` passes `active={false}` while the Home tab is mounted behind another tab of its pane (inactive tabs stay mounted with `display: none`); an empty pane's Home is always active. Recently connected and AI activity load only for an active view (4.3, 4.7).
 
@@ -148,7 +148,7 @@ Search:
 - Keyboard: Down and Up move the active result and wrap. The first result is active after each change of the query. Enter opens the active result. Escape clears the query; a second Escape (query already empty) blurs the box. Mouse hover sets the active result; click opens it.
 - Opening: a folder calls `openFolderView(id)`; a credential calls `openDashboardForEntry(id)`; anything else calls `useEntryStore.getState().openEntry(id)` (locked entries get the existing locked toast). The query clears after opening.
 - Accessibility: the input has `role="combobox"`, `aria-expanded`, `aria-controls` and `aria-activedescendant`; the list has `role="listbox"`; rows have `role="option"` and `selected` on the active one.
-- No match: one line "No entries or folders match" (`text-label text-ink-faint`).
+- No match: one line "No entries or folders match" (`text-body text-ink-muted`).
 
 ### 4.3 Recently connected (`recent`)
 
@@ -164,7 +164,7 @@ Search:
 - Source: `useSessionStore` sessions, except Home and sessions of type `dashboard` and `document`.
 - Row: entry icon when the session has an entry that exists, else the type icon (`terminal` for ssh and local shell, `desktop` for rdp and vnc, `globe` for web, `playerPlay` for command). Label = session title. `meta` = a 12 px filled dot in the state color (same classes as the tab `StatusDot`) and the status text (8.2).
 - Row click calls `focusSession(session.id)`.
-- At most 8 rows, then "+{n} more" in `text-meta text-ink-faint`.
+- At most 8 rows, then "+{n} more" in `text-meta text-ink-muted`.
 
 ### 4.5 Favorites (`favorites`)
 
@@ -191,7 +191,7 @@ Hidden when there are no items. Items are built by a pure function (`buildAttent
 
 - A backup that is off, or never ran, is not an item.
 - `{period}`: 90 "90 days", 180 "180 days", 365 "1 year".
-- Row: `alertTriangle` icon (`text-warning` or `text-danger`), title (`text-label text-ink`), detail (`text-meta text-ink-muted`), `Button size="sm"` with the action label on the right.
+- Row: an amber `Callout` for both tones, with its own warning icon, or a red `alertCircle` when the tone is danger. Title (`text-body text-ink`), detail (`text-meta text-ink-muted`), `Button size="sm"` with the action label on the right.
 - Password list: up to `PASSWORD_AGE_LIST_LIMIT` (10) `ListRow`s, oldest first, entry icon, name, `meta` = "{age} old" (age as "3 months", "1 year", "2 years"; whole months under a year, whole years after). Row click calls `openDashboardForEntry`. More than 10: a last line "And {k} more".
 - The `device-limit` signals are dialog events and rarely remain while a vault is unlocked. No other device-limit state exists in the renderer [V: `device_cap` appears only in the displaced and session conflict events of `src/types/sync.ts`].
 - Password ages load with `dashboardApi.passwordAges()` on mount and 1 s after the entries array changes (debounced). They do not load when `passwordAgeDays` is null or the section is hidden.
@@ -210,7 +210,7 @@ What agents wrote into knowledge and memory. While articles wait for review (the
 
 ### 4.8 Vault status (`vault-status`)
 
-- **Vault status** (`VaultStatusCard`, title "Vault status"): each status row is a `ListRow` with a 12 px filled dot as `leading` (the Open now colors: connected, error, connecting; faint for off and idle) and the detail as `meta` (`text-meta text-ink-faint`, truncated at 12rem; an error's full text is also the detail of its Needs attention item). Labels in sentence case: "Device sync", "Cloud backup", "Local backup", "Team sync", "Plan usage" (with its bar under the row), "Trial".
+- **Vault status** (`VaultStatusCard`, title "Vault status"): each status row is a `ListRow` with a 12 px filled dot as `leading` (the Open now colors: connected, error, connecting; faint for off and idle) and the detail as `meta` (`text-meta text-ink-muted`, truncated at 12rem; an error's full text is also the detail of its Needs attention item). Labels in sentence case: "Device sync", "Cloud backup", "Local backup", "Team sync", "Plan usage" (with its bar under the row), "Trial".
 - **Overview** (`OverviewCard`): the shared type tiles (`TypeTiles`, order SSH, RDP, VNC, Web, Command, `grid-cols-3`) for the connection types that have entries; zero tiles are not drawn. No counts line (the header already has the counts). The card hides when no connection type has entries.
 - Both cards hide together with this one switch ("Vault status and overview").
 
@@ -218,7 +218,7 @@ What agents wrote into knowledge and memory. While articles wait for review (the
 
 - Trigger: `Button variant="ghost" size="sm" icon="settings"` "Customize", right of the heading.
 - Opens a `Popover` (placement below, right-aligned) holding:
-  - Title "Customize Home" (`text-label font-semibold text-ink`).
+  - Title "Customize Home" (`text-body font-semibold text-ink`).
   - Group label "Show on Home", then one `Checkbox` per section with the labels in `HOME_SECTION_LABELS` (the last one reads "Vault status and overview").
   - Group label "Needs attention", then `FormField` "Warn about passwords older than" with a `Select`: "90 days", "180 days", "1 year", "Never"; `FormField` "Warn about backups older than" with a `Select`: "3 days", "7 days", "14 days", "30 days".
   - A divider, then `Button variant="link" size="sm"` "Clear connection history..." which opens `ConfirmDialog` (title "Clear connection history?", message "This removes the list of past connections for this vault on this device. Your entries do not change.", confirm "Clear history", variant `danger`). On success: `toast.success("Connection history cleared")`; on failure `toast.error("Couldn't clear the connection history")`.
@@ -254,7 +254,7 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 ```
 
 - **Width**: the page content (header row, tiles, toolbar, list) sits in `mx-auto w-full max-w-4xl`, Home's width; the header's `border-b` still spans the pane.
-- **Header** (as today: `p-6 border-b border-divider`, folder icon 28, name, counts line). Right side: `Button` "Check all", `Button variant="primary"` "Open all", `IconButton icon="plus" label="New Entry"` (dispatches `conduit:new-entry` with `{ folderId }`).
+- **Header** (as today: `p-6 border-b border-hairline`, folder icon 28, name, counts line). Right side: `Button` "Check all", `Button variant="primary"` "Open all", `IconButton icon="plus" label="New Entry"` (dispatches `conduit:new-entry` with `{ folderId }`).
 - **Type tiles**: the same `TypeTiles` markup as Home's Overview, in the shared order SSH, RDP, VNC, Web, Command, Document, Credential, one tile per type present, labelled with the type labels of 4.2. The type distribution bar, "Recent Activity" and "Entry Age" blocks are removed; the list below covers them.
 - **Toolbar**: `SearchInput` placeholder "Search this folder..." (max width `max-w-sm`), and on the right the label "Sort by" with a `Select`: "Name" (A to Z), "Type" (type label, then name), "Last connected" (newest first, never last), "Status" (reachable, refused, timeout, unreachable, not found, not checked; then name).
 - **List**: every entry in the folder and all its sub-folders (the recursive rule of today's `FolderDashboard`), filtered by the search (name, host, tags; case-insensitive), in the chosen order.
@@ -262,7 +262,7 @@ P = Check if it is up, > = Open, i = View info (ListRow trailing, shown on hover
 - **Row click**: a credential opens its info tab; anything else opens (`openEntry`).
 - **Open all**: opens the listed (filtered) entries of type ssh, rdp, vnc and web that are not locked. Commands, documents and credentials are skipped. It stops before the next entry once the folder view unmounts or the vault locks. More than `OPEN_ALL_CONFIRM_THRESHOLD` (5): `ConfirmDialog` title "Open {n} connections?", message "This opens {n} sessions at once. Commands and documents are not opened.", confirm "Open {n}", cancel "Cancel". Entries open one after another (`await openEntry(id)` each). Disabled with title "Nothing to open here" when the count is 0.
 - **Check all**: checks the listed entries that can be checked (ssh, rdp, vnc, web with a host), in list order, at most `CHECK_ALL_LIMIT` (50), four at a time. While it runs the button reads "Checking {done} of {total}..." and is disabled. When the list had more than 50: `toast.info("Checked the first 50 entries", "Search or sort the list to check others.")`.
-- **Empty folder**: as today ("This folder is empty" and New Entry). **No match**: "No entries match your search" (`text-label text-ink-faint`, centered).
+- **Empty folder**: as today ("This folder is empty" and New Entry). **No match**: "No entries match your search" (`text-body text-ink-muted`, centered).
 - Results of checks are shared by every folder view and entry info tab (one store in `reachability/useReachability.ts`), so a split or a remounted tab keeps them. They are dropped when the vault locks and are never saved. A result is hidden once the entry's type, host or port differs from the one that was checked.
 - The tab of a folder view or an entry info tab has no status dot; it is a page, not a connection.
 
@@ -303,7 +303,7 @@ The header's second line is the type label of 4.2 ("SSH", "RDP", "VNC", "Web", "
 - Source: `dashboardApi.historyForEntry({ entryId, limit: 20 })`, loaded on mount and 750 ms after the session ids change.
 - The list sits at `-mx-2`, so the rows' own padding lines their icons up with the detail rows above.
 - Row: `ListRow` without `onClick`. Leading icon and label by outcome (8.2). `meta`: date and time (`toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })`), plus " · {duration}" when `durationMs` is known and the outcome is not `failed` (a failed row's time is the connection attempt). Duration: under 60 s "{s} s", under 60 min "{m} min", else "{h} h {m} min".
-- Empty: "No connections from this device yet." (`text-label text-ink-faint`).
+- Empty: "No connections from this device yet." (`text-body text-ink-muted`).
 - Load error: the section shows the empty line and logs `console.warn`.
 
 ## 7. Data design
@@ -431,7 +431,7 @@ Every user-visible string of this feature. Strings not listed here stay as they 
 | | closed, `circleCheck` in `text-(--c-state-connected)` | Connected |
 | | dropped, `alertTriangle` in `text-warning` | Disconnected with an error |
 | | failed, `circleX` in `text-danger` | Could not connect |
-| | interrupted, `clock` in `text-ink-faint` | Ended when Conduit closed |
+| | interrupted, `clock` in `text-ink-muted` | Ended when Conduit closed |
 | AI activity badge | error (`danger`) | Failed |
 | | rate_limited (`warning`) | Rate limited |
 | | access_denied (`danger`) | Denied |

@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef } from "react";
 import { cx } from "../shared/cx";
 import { IconSlot, type IconSource } from "../shared/IconSlot";
-import { PLATE } from "../shared/surfaces";
+import { FLAT_PLATE, PLATE } from "../shared/surfaces";
 
 export type EntryChipType = "ssh" | "rdp" | "vnc" | "web" | "credential" | "sshkey" | "document" | "command";
 
@@ -18,6 +18,8 @@ export interface EntryChipProps extends Omit<ComponentPropsWithRef<"span">, "chi
   size?: EntryChipSize;
   /** A session of the entry is open: a green dot on the corner. */
   live?: boolean;
+  /** Without the shadow: for a vault's tree, where hundreds scroll by and the shadow is hardly seen. */
+  flat?: boolean;
   /** A session is being opened right now: a line moves around the edge. Only the large chip shows it. */
   connecting?: boolean;
   /** What the chip says that the words beside it do not, such as "Connected". Without it, screen readers skip the chip. */
@@ -62,16 +64,16 @@ const NOTCH: Readonly<Record<EntryChipSize, string>> = {
 function ConnectingLine() {
   return (
     <span data-connecting="" className="absolute inset-0 overflow-hidden rounded-lg p-0.5 [mask:linear-gradient(black,black)_content-box_exclude,linear-gradient(black,black)] motion-reduce:hidden">
-      <span className="absolute -inset-1/2 animate-spin bg-conic from-transparent from-65% to-progress" />
+      <span className="absolute -inset-1/2 animate-spin bg-conic from-transparent from-65% to-progress forced-colors:to-[Highlight] forced-colors:forced-color-adjust-none" />
     </span>
   );
 }
 
 /** A small square with the drawing of an entry's type in its color. */
-export function EntryChip({ type, icon, color, size = "md", live = false, connecting = false, title, className, ...rest }: EntryChipProps) {
+export function EntryChip({ type, icon, color, size = "md", live = false, connecting = false, flat = false, title, className, ...rest }: EntryChipProps) {
   const look = LOOK[type ?? "none"];
   const plate = (
-    <span className={cx("flex shrink-0 items-center justify-center", BOX[size], PLATE)}>
+    <span className={cx("flex shrink-0 items-center justify-center", BOX[size], flat ? FLAT_PLATE : PLATE)}>
       <IconSlot icon={icon ?? look.icon} size={DRAWING[size]} className={color ? undefined : look.color} style={color ? { color } : undefined} />
     </span>
   );

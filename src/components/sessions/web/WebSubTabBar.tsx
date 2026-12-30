@@ -3,7 +3,7 @@ import { invoke } from "../../../lib/electron";
 import { useSessionStore } from "../../../stores/sessionStore";
 import type { WebTabInfo } from "../../../stores/webTabStore";
 import { PlusIcon } from "@conduit/design-system/icons";
-import { IconButton, IconSlot, SubTab, SubTabList, cx } from "@conduit/design-system";
+import { IconButton, IconSlot, SubTab, SubTabList } from "@conduit/design-system";
 
 interface WebSubTabBarProps {
   sessionId: string;
@@ -92,31 +92,28 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
           const name = tab.title || safeHostname(tab.url);
 
           return (
-            <div
+            <SubTab
               key={tab.id}
-              role="presentation"
+              shrinks
+              selected={tab.id === activeTabId}
+              onSelect={() => handleSwitchTab(tab.id)}
+              icon={tab.faviconImage ? <Favicon key={tab.faviconImage} image={tab.faviconImage} /> : "globe"}
+              label={name}
+              title={name}
+              onClose={() => void handleCloseTab(tab.id)}
+              closeLabel="Close tab"
               draggable
               onDragStart={(e) => handleDragStart(e, index)}
               onDragOver={(e) => handleDragOver(e, index)}
               onDragLeave={() => setDropIndex(null)}
               onDrop={(e) => handleDrop(e, index)}
               onDragEnd={handleDragEnd}
-              className={cx("relative shrink-0", isDragging && "opacity-50")}
-            >
-              <SubTab
-                selected={tab.id === activeTabId}
-                onSelect={() => handleSwitchTab(tab.id)}
-                icon={tab.faviconImage ? <Favicon key={tab.faviconImage} image={tab.faviconImage} /> : "globe"}
-                label={name}
-                title={name}
-                onClose={() => void handleCloseTab(tab.id)}
-                closeLabel="Close tab"
-                data-active={tab.id === activeTabId ? "" : undefined}
-                data-drop-target={isDropTarget ? "" : undefined}
-                data-dragging={isDragging ? "" : undefined}
-              />
-              {isDropTarget && <span className="absolute inset-y-1 -left-px w-0.5 rounded-full bg-accent" />}
-            </div>
+              dropBefore={isDropTarget}
+              dragging={isDragging}
+              data-active={tab.id === activeTabId ? "" : undefined}
+              data-drop-target={isDropTarget ? "" : undefined}
+              data-dragging={isDragging ? "" : undefined}
+            />
           );
         })}
       </SubTabList>

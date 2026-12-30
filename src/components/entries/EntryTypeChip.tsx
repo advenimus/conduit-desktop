@@ -14,7 +14,7 @@ function chipType(entry: ChipEntry): EntryChipType | undefined {
   return CHIP_TYPES.has(entry.entry_type) ? (entry.entry_type as EntryChipType) : undefined;
 }
 
-interface EntryTypeChipProps extends Pick<EntryChipProps, "size" | "live" | "className"> {
+interface EntryTypeChipProps extends Pick<EntryChipProps, "size" | "live" | "flat" | "className"> {
   entry: ChipEntry;
 }
 

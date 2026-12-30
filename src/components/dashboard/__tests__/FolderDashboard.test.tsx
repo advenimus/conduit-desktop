@@ -7,6 +7,7 @@ import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 import { resetReachabilityCache } from "../reachability/useReachability";
+import { resetPanelSettings, setAddressOnRight } from "../../vault-panel/panelSettings";
 import { toast } from "../../common/Toast";
 import type { EntryMeta, FolderData } from "../../../types/entry";
 import type { ReachabilityResult, RecentConnection } from "../../../types/dashboard";
@@ -76,6 +77,8 @@ beforeEach(() => {
   useVaultStore.setState({ isUnlocked: true });
   useOpenSessionsStore.setState({ sessions: [] });
   resetReachabilityCache();
+  resetPanelSettings();
+  setAddressOnRight(true);
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -215,6 +218,51 @@ describe("FolderDashboard list", () => {
     const badge = within(rowFor("DC-01")).getByText("Port closed");
     expect(badge).toHaveClass("text-warning");
     expect(badge).toHaveAttribute("title", "Nothing is listening on port 3389");
+  });
+});
+
+describe("FolderDashboard with addresses turned off", () => {
+  /** Every word, tooltip and spoken name the list holds. */
+  const everythingSaid = () =>
+    [list().textContent ?? "", ...[...list().querySelectorAll("*")].flatMap((el) => ["title", "aria-label", "data-vault"].map((a) => el.getAttribute(a) ?? ""))].join("\n");
+
+  const pointAtEveryCutLine = () => {
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(50);
+    for (const el of list().querySelectorAll("span")) fireEvent.pointerEnter(el);
+  };
+
+  it("shows no host in words, tooltips or spoken names, and keeps the sub-folder path without a separator", async () => {
+    setAddressOnRight(false);
+    await setup();
+    pointAtEveryCutLine();
+    expect(everythingSaid()).not.toContain("10.0.0.");
+    expect(within(rowFor("db-01")).getByText("in Databases")).toHaveTextContent(/^in Databases$/);
+    expect(rowFor("db-01").textContent).not.toContain("·");
+    expect(rowFor("DC-01").textContent).not.toContain("·");
+  });
+
+  it("gives a name with nothing left to say beside it the whole line", async () => {
+    setAddressOnRight(false);
+    await setup();
+    const name = (row: string) => rowFor(row).querySelector("[data-cv-folder-name]");
+    expect(name("DC-01")).not.toHaveClass("@xl/list:w-2/5");
+    expect(name("db-01")).toHaveClass("@xl/list:w-2/5");
+  });
+
+  it("follows the switch while the page is open", async () => {
+    await setup();
+    expect(rowFor("DC-01").textContent).toContain("10.0.0.5");
+    act(() => setAddressOnRight(false));
+    expect(rowFor("DC-01").textContent).not.toContain("10.0.0.5");
+    act(() => setAddressOnRight(true));
+    expect(rowFor("DC-01").textContent).toContain("10.0.0.5");
+  });
+
+  it("shows no host before the saved choice is read", async () => {
+    resetPanelSettings();
+    await setup();
+    expect(list().textContent).not.toContain("10.0.0.");
   });
 });
 

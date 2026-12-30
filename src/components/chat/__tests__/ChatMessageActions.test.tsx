@@ -179,6 +179,20 @@ describe("Copy on a code block", () => {
     expect(plain.querySelector("[data-cv-code-header]")).toHaveTextContent("Code");
   });
 
+  it("holds one code element, so the prose look for code in a sentence never reaches the block", () => {
+    render(<TextBlock content={"```sh\nuptime\n```\n"} />);
+    const block = document.querySelector("[data-cv-code-block]")!;
+    expect(block.querySelectorAll("code")).toHaveLength(1);
+    expect(block.querySelector("pre > code")).toHaveClass("language-sh");
+  });
+
+  it("select all inside a block takes its code alone", () => {
+    render(<TextBlock content={"Before.\n\n```sh\nuptime\n```\n\nAfter."} />);
+    const pre = document.querySelector("[data-cv-code-block] pre")!;
+    expect(fireEvent.keyDown(pre, { key: "a", metaKey: true })).toBe(false);
+    expect(window.getSelection()?.toString().trim()).toBe("uptime");
+  });
+
   it("shows the error toast when the clipboard can't be reached", async () => {
     writeText.mockRejectedValue(new Error("denied"));
     const error = vi.spyOn(toast, "error");

@@ -19,7 +19,6 @@ const TYPED_PW = 'verify-typed-new-pw-9Pd';
 const DIALOG = '[data-dialog-content]';
 
 const readClipboard = (ui, d) => ui.mainEval(d, ({ clipboard }) => clipboard.readText(), null, { label: 'read the clipboard' });
-const writeClipboard = (ui, d, text) => ui.mainEval(d, ({ clipboard }, t) => clipboard.writeText(t), text, { label: 'set the clipboard' });
 
 function clipboardHolds(ctx, d, value, label) {
   return ctx.waitFor(async () => (await readClipboard(ctx.ui, d)) === value, { timeoutMs: 10_000, label });
@@ -129,8 +128,6 @@ async function editor(ctx, device, ids) {
 export async function secretsWriteOnly(ctx) {
   const { flows, ui } = ctx;
   const device = await ctx.launchDevice('wo');
-  const before = await readClipboard(ui, device);
-  ctx.run.onCleanup('put the clipboard back', () => writeClipboard(ui, device, before).catch(() => undefined));
   await flows.enterLocalMode(device);
   await flows.createVault(device, path.join(ctx.cloudDir, 'WriteOnly.conduit'), VAULT_PASSWORD);
   const ids = await seed(ctx, device);

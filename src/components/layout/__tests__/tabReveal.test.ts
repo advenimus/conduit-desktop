@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { offsetClearOfFades, peekingAtStart, revealOffset, roomAfter, shareRoom, START_PEEK_PX, type TabSpan } from "../tabReveal";
+import { offsetClearOfFades, peekingAtStart, revealOffset, roomAfter, shareRoom, START_PEEK_PX, wordsFit, type TabSpan } from "../tabReveal";
 
 // Five 128px tabs 4px apart, after 4px of row padding. A scrolled row rests 24px before a tab's end: 108, 240, 372, 504.
 const SPANS: TabSpan[] = Array.from({ length: 5 }, (_, i) => ({ start: 4 + i * 132, end: 132 + i * 132 }));
@@ -98,5 +98,58 @@ describe("tabs the row's start edge leaves mostly hidden", () => {
   it("marks nothing at the row's start or between tabs", () => {
     expect(peekingAtStart(SPANS, 0)).toEqual([false, false, false, false, false]);
     expect(peekingAtStart(SPANS, 133)).toEqual([false, false, false, false, false]);
+  });
+});
+
+describe("the word on a failed tab", () => {
+  // Three 100px tabs edge to edge and no padding: 300px without a word. A word adds 40px to its tab.
+  const tabs = (widths: number[]): TabSpan[] => widths.map((width, i) => {
+    const start = widths.slice(0, i).reduce((sum, w) => sum + w, 0);
+    return { start, end: start + width };
+  });
+  const BARE = tabs([100, 100, 100]);
+  const WITH_ONE = tabs([100, 140, 100]);
+  const room = (viewport: number) => ({ current: 0, viewport, inset: 0 });
+  const hidden = (words: number[], cut = 0) => ({ words, cut, shown: false });
+
+  it("shows where the row has room for it, and not where it is one px short", () => {
+    expect(wordsFit(BARE, room(340), hidden([40]))).toBe(true);
+    expect(wordsFit(BARE, room(339), hidden([40]))).toBe(false);
+  });
+
+  it("is all or nothing: every failed tab needs its room", () => {
+    expect(wordsFit(BARE, room(420), hidden([40, 40, 40]))).toBe(true);
+    expect(wordsFit(BARE, room(419), hidden([40, 40, 40]))).toBe(false);
+    expect(wordsFit(BARE, room(380), hidden([40, 40, 40]))).toBe(false);
+  });
+
+  it("is not asked for with no failed tab, however much room there is", () => {
+    expect(wordsFit(BARE, room(1000), hidden([]))).toBe(false);
+  });
+
+  it("counts the names that are cut now as if they were whole", () => {
+    expect(wordsFit(BARE, room(360), hidden([40], 20))).toBe(true);
+    expect(wordsFit(BARE, room(359), hidden([40], 20))).toBe(false);
+  });
+
+  it("decides the same whether the word shows or not, so it never flips back and forth", () => {
+    for (const viewport of [300, 339, 340, 341, 500, 339.9]) {
+      const before = wordsFit(BARE, room(viewport), hidden([40]));
+      const after = wordsFit(WITH_ONE, room(viewport), { words: [40], cut: 0, shown: true });
+      expect(after, String(viewport)).toBe(before);
+    }
+  });
+
+  it("takes no notice of what layout rounds away", () => {
+    expect(wordsFit(BARE, room(339.9), hidden([40]))).toBe(true);
+    expect(wordsFit(BARE, room(339.5), hidden([40]))).toBe(false);
+  });
+
+  it("goes and comes back as the row gets narrower and wider", () => {
+    const asked = [500, 340, 339, 200, 339, 340, 500].reduce<boolean[]>((seen, viewport) => {
+      const shown = seen[seen.length - 1] ?? false;
+      return [...seen, wordsFit(shown ? WITH_ONE : BARE, room(viewport), { words: [40], cut: 0, shown })];
+    }, []);
+    expect(asked).toEqual([true, true, false, false, false, true, true]);
   });
 });

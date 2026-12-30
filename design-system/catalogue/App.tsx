@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { preloadAllIconPacks } from "../icons";
 import { applyCatalogueState, catalogueSearch, readCatalogueState, type CatalogueState } from "./catalogueState";
 import { PartPage } from "./PartPage";
 import { Rail } from "./Rail";
@@ -6,7 +7,7 @@ import { DEFAULT_PAGE, findPage } from "./registry";
 import { installStateMirror, setReducedMotion, watchStyles } from "./stateMirror";
 import { Toolbar } from "./Toolbar";
 
-/** Says on <html> that fonts, icons and forced states are in, for the script that takes the pictures. */
+/** Says on <html> that fonts, every icon set and forced states are in, for the script that takes the pictures. */
 const READY = "data-catalogue-ready";
 
 function useLook(state: CatalogueState): void {
@@ -15,7 +16,8 @@ function useLook(state: CatalogueState): void {
     const root = document.documentElement;
     root.removeAttribute(READY);
     let stale = false;
-    Promise.all([applyCatalogueState(state), document.fonts?.ready])
+    // The Icons page draws the sets side by side, so the chosen one alone is not enough.
+    Promise.all([applyCatalogueState(state), preloadAllIconPacks(), document.fonts?.ready])
       .then(() => {
         if (!stale) root.setAttribute(READY, "");
       })

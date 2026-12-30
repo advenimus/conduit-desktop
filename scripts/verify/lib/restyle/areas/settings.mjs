@@ -1,7 +1,7 @@
 // Settings: every page, from the top and, where it scrolls, further down.
 
 import { area } from '../area.mjs';
-import { closeDialog, press, pressCss, see, until } from '../steps.mjs';
+import { closeDialog, iconPacksIn, press, pressCss, see, until } from '../steps.mjs';
 import { NARROW, WIDE, openAcme, sizeWindow } from '../stage.mjs';
 import { openSettings } from '../../settings-flows.mjs';
 
@@ -58,6 +58,7 @@ export default area({
     for (const [label, name] of PAGES) {
       await s.part(name, async () => {
         if (label !== 'General') await turnTo(d, label);
+        if (name === 'appearance') await iconPacksIn(d);
         for (let n = 0; n < MOST_SCREENS; n++) {
           if (!(await d.page.evaluate(scrollPageInPage, { root: ROOT, n }))) break;
           await s.shot(`settings-${name}${n === 0 ? '' : `-${n + 1}`}`, { region: n === 0 ? 'dialog' : false });

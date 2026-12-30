@@ -73,6 +73,7 @@ function RunHistory({ chat, runs, now, openChatId, openRun }: {
     <div role="group" aria-label={`Runs of ${chat.name}`} data-cv-scheduled-history="" className="flex flex-col pl-4">
       {shown.map((run) => {
         const selected = run.chatId === openChatId;
+        // On a line of its own: beside the time there is no room next to the result, and the words would be cut off whole.
         const late = run.ranLate ? (
           <span className="block truncate" title="Started late, for a run time it missed">
             Ran late

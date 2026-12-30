@@ -475,6 +475,18 @@ describe("the Scheduled view over the chat list", () => {
     await waitFor(() => expect(card.querySelector('[data-cv-scheduled-run="run-failed"] [data-selected]')).not.toBeNull());
   });
 
+  it("says a run started late under its time, on a line the result beside it cannot cut off", async () => {
+    extraRuns = [{ chatId: "run-late", createdAt: NOW - 48 * HOUR, ranLate: true }];
+    const view = await shownScheduled();
+    const card = cardOf(view, "Backup check");
+    await waitFor(() => expect(runIds(card)).toContain("run-late"));
+    const run = card.querySelector<HTMLElement>('[data-cv-scheduled-run="run-late"]')!;
+    const late = within(run).getByText("Ran late");
+    expect(late).toHaveAttribute("title", "Started late, for a run time it missed");
+    expect(late.parentElement).not.toHaveTextContent(/at 8:00 AM/);
+    expect(within(run).getByRole("button")).toContainElement(late);
+  });
+
   it("says a failed or working last run on the card, and collapses and expands the runs", async () => {
     extraRuns = [{ chatId: "run-newest", createdAt: NOW + 60_000, failed: true }];
     list = [scheduled(), scheduled({ id: "a1b2c3d4-3333-4a3c-9e55-2f0c1f6a7d10", name: "Patch report" })];

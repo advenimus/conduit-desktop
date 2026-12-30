@@ -15,6 +15,7 @@ import { v4 as uuidv4 } from 'uuid';
 import * as crypto from './crypto.js';
 import { ConduitDatabase, type EntryRow, type FolderRow } from './database.js';
 import { isHiddenConfig } from '../knowledge/kb-model.js';
+import { listedAppearance } from './listed-appearance.js';
 import { cipherOfKey, resealedIfOpens } from '../memory/memory-seal.js';
 import type { VaultSyncHooks, WorkingCopyOpenInput } from '../sync/host.js';
 import type { RowKey } from '../sync/types.js';
@@ -1031,7 +1032,7 @@ export class ConduitVault {
   // These wrap the entry API for backward compatibility with existing vault IPC and MCP
 
   /** List all credential-type entries (metadata only). */
-  listCredentials(): { id: string; name: string; username: string | null; domain: string | null; tags: string[]; credential_type: string | null; created_at: string }[] {
+  listCredentials(): { id: string; name: string; username: string | null; domain: string | null; tags: string[]; credential_type: string | null; created_at: string; icon: string | null; color: string | null }[] {
     const { db } = this.requireUnlocked();
     return db.listEntriesByType('credential').filter((row) => !isHiddenConfig(row.config)).map((row) => ({
       id: row.id,
@@ -1041,6 +1042,7 @@ export class ConduitVault {
       tags: row.tags ? JSON.parse(row.tags) : [],
       credential_type: row.credential_type ?? null,
       created_at: row.created_at,
+      ...listedAppearance(row),
     }));
   }
 

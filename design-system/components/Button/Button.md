@@ -21,6 +21,7 @@ Starts something right away: connects, saves, deletes, opens a dialog.
 ## Good to know
 
 - Words are one to three, start with a verb, and are in sentence case. They never wrap.
+- A button that carries a name can be longer than its place. Give it `truncate`, and its words end in dots, with a tooltip that says them whole while they are cut. Drawings and a `Kbd` stay whole, and screen readers hear all of it.
 - `loading` puts a turning mark in the icon's place and blocks clicks. The button keeps its color, because it is working. Give `loadingLabel` so the words say so too: "Opening...".
 - A **ghost** button is filled while its menu or popover is open (`aria-haspopup` with `aria-expanded`) and while it is switched on (`aria-pressed`). With `aria-expanded` alone, for "Show all", it stays plain. Quiet words inside it (`text-ink-muted`) take the second ink by themselves while it is filled.
 - `iconWhenNarrow` is for a bar that gets narrow. Under 576px only the icon shows, in a square. The bar is the nearest element with `@container`. Give an `icon`, and the words once more as `aria-label` and `title`.

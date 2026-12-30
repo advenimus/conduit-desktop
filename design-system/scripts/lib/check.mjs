@@ -1,8 +1,8 @@
 import path from "node:path";
-import { appAround, isTest, listFiles, readJson, readText } from "./files.mjs";
+import { appAround, isTest, listFiles, readJson, readText, writeJson } from "./files.mjs";
 import { themeNames } from "./classes.mjs";
 import { checkImports, checkParts } from "./folder.mjs";
-import { applyExceptions } from "./exceptions.mjs";
+import { applyExceptions, ceilingProblems, loweredCeiling } from "./exceptions.mjs";
 import { createNames } from "./names.mjs";
 import { checkTree, parseScreen } from "./screens.mjs";
 import { checkStylesheet } from "./styles.mjs";
@@ -24,6 +24,7 @@ export function checkApp(app, themed) {
 }
 
 export const exceptionsFile = (design) => path.join(design, "scripts", "exceptions.json");
+const ceilingFile = (design) => path.join(design, "scripts", "exception-ceiling.json");
 
 /** What the screens of the app around the folder draw by hand, or nothing where the folder stands on its own. */
 export function readScreens(design) {
@@ -33,9 +34,25 @@ export function readScreens(design) {
 
 const line = ({ file, line: at, rule, found, use }) => `${file}:${at}  ${rule}  ${found}\n    Use ${use}.`;
 
+/** What the screens draw by hand with no excuse, and what is wrong with the list of excuses. */
+function screenProblems(design) {
+  if (!appAround(design)) return { findings: [], problems: [] };
+  const exceptions = readJson(exceptionsFile(design));
+  const { findings, problems } = applyExceptions(readScreens(design), exceptions);
+  return { findings, problems: [...problems, ...ceilingProblems(exceptions, readJson(ceilingFile(design)))] };
+}
+
+/** Brings the ceiling down to what exceptions.json excuses, and says what changed. It never raises one. */
+export function lowerCeiling(design) {
+  if (!appAround(design)) return [];
+  const { ceiling, changes } = loweredCeiling(readJson(exceptionsFile(design)), readJson(ceilingFile(design)));
+  if (changes.length > 0) writeJson(ceilingFile(design), ceiling);
+  return changes;
+}
+
 /** One text for each thing that is wrong; none when the design system holds. */
 export async function check(design) {
-  const { findings, problems } = appAround(design) ? applyExceptions(readScreens(design), readJson(exceptionsFile(design))) : { findings: [], problems: [] };
+  const { findings, problems } = screenProblems(design);
   return [
     ...checkImports(design).map(line),
     ...checkParts(design).map(line),

@@ -1,4 +1,4 @@
-import { memo, useRef, type ReactNode, type RefObject } from "react";
+import { memo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button, InlineNote, cx } from "@conduit/design-system";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
@@ -81,6 +81,8 @@ const AgentMessage = memo(function AgentMessage({ blocks, skip, working, cards, 
   const reply = working ? "" : blocks.flatMap((b) => (b.kind === "text" && b.text.trim() !== "" ? [b.text] : [])).join("\n\n");
   const items: MessageMenuItem[] =
     reply === "" ? [] : [{ id: "copy-reply", label: "Copy reply", icon: "copy", onSelect: () => void copyToClipboard(reply, "Reply copied", "Could not copy the reply") }];
+  // What the reply already held when it was drawn did not just come in.
+  const [drawnWith] = useState(blocks.length);
   // Only a finished reply has the menu.
   const startsWithRow = items.length > 0 && blocks.slice(skip).find(isDrawn)?.kind !== "text";
   return (
@@ -95,7 +97,7 @@ const AgentMessage = memo(function AgentMessage({ blocks, skip, working, cards, 
               key={i}
               block={block}
               live={written && block.kind === "thinking"}
-              arrives={written && block.kind === "text" && wasAnswered(blocks[i - 1])}
+              arrives={written && i >= drawnWith && block.kind === "text" && wasAnswered(blocks[i - 1])}
               cards={cards}
               withNotice={id !== null && id === noticeTool}
               question={id === null ? undefined : waiting.get(id)}

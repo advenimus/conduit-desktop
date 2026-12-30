@@ -166,6 +166,11 @@ describe("a tree of a vault that is not in front", () => {
     const { container, rerender } = render(<EntryTree vault={vaultB()} searchQuery="hd-f" tagRows />);
     const hit = screen.getByText("hd-files").closest("div")!;
     expect(hit.querySelector("[data-cv-hit-vault]")?.textContent).toBe("Clients");
+    // An ellipsis at the end of a cut line leaves part of a letter's room on the right only. A one-line clamp ends the
+    // line itself, so centered it shares that room between both sides. Only a browser can show it, so the classes stand for it.
+    const words = hit.querySelector("[data-cv-hit-vault] > span");
+    expect(words).toHaveClass("line-clamp-1", "break-all", "text-center", "whitespace-normal");
+    expect(words).not.toHaveClass("truncate");
     // Where the tag has no room, the name's tooltip and the row's description still say it.
     expect(screen.getByText("hd-files")).toHaveAttribute("title", "hd-files, in Clients");
     const row = screen.getByRole("treeitem", { name: "hd-files" });

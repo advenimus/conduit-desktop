@@ -125,7 +125,7 @@
       {"kind":"item","label":"Browse..."}
     ] },
     "menu-several": { "kind": "menu", "items": [
-      {"kind":"separator"},
+      {"kind":"header","label":"2 items selected"},
       {"kind":"item","label":"Delete 2 items"}
     ] },
     "menu-tab": { "kind": "menu", "items": [

@@ -21,6 +21,8 @@ const textInPage = ({ text, scope }) => [...document.querySelectorAll(scope)].so
 /** Waits until `text` shows, anywhere or inside `scope`. */
 export const see = (device, text, { scope = 'body', timeoutMs } = {}) => until(device, textInPage, { text, scope }, `"${text}" shows`, { timeoutMs });
 export const gone = (device, text, { scope = 'body' } = {}) => until(device, ({ text: t, scope: s }) => ![...document.querySelectorAll(s)].some((el) => el.getClientRects().length > 0 && (el.innerText ?? '').includes(t)), { text, scope }, `"${text}" is gone`);
+/** The previews of the icon packs draw another pack until their own has loaded. */
+export const iconPacksIn = (device) => device.page.evaluate(async () => (await import('/design-system/icons/index.ts')).preloadAllIconPacks());
 export const seeElement = (device, css, opts) => until(device, (s) => [...document.querySelectorAll(s)].some((el) => el.getClientRects().length > 0), css, `${css} shows`, opts);
 
 function pressInPage({ label, scope, exact }) {

@@ -16,6 +16,7 @@ A small square with the drawing of an entry's type in its color. It says what ki
 
 - `type` brings the drawing and the color. `icon` and `color` are what a person set on the entry, and they win.
 - Without a `type` it is a gray terminal: a shell on this computer.
+- `flat` leaves the shadow off. A tree takes it: the shadow is hardly seen on a 22px chip, and drawing hundreds of them while scrolling costs.
 - `live` puts a green dot on the corner. Give `title` as well ("Connected") unless words beside the chip say it, since color never works alone.
 - In Windows' high contrast the dot takes the color of the text, since every other fill is gone there.
 - `connecting` moves a thin line around the edge of the large chip. Set it only while a connection is being made. With reduced motion there is no line, so always write "Connecting to web-01..." too.

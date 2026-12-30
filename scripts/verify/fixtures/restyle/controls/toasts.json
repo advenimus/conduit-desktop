@@ -8,6 +8,7 @@
       {"tag":"button","title":"Dismiss","aria":"Dismiss"}
     ] },
     "toast-update-downloading": { "kind": "controls", "items": [
+      {"tag":"div","role":"progressbar","aria":"Update available"},
       {"tag":"button","title":"Dismiss","aria":"Dismiss"}
     ] },
     "toast-update-failed": { "kind": "controls", "items": [

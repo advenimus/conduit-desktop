@@ -70,7 +70,7 @@ function EntryRow({ entry, depth, ...rest }: { entry: Entry; depth: number } & P
   return (
     <TreeRow
       depth={depth}
-      leading={<EntryChip size="sm" type={entry.type} live={entry.live} title={entry.live ? "Connected" : undefined} />}
+      leading={<EntryChip size="sm" flat type={entry.type} live={entry.live} title={entry.live ? "Connected" : undefined} />}
       live={entry.live}
       meta={entry.meta}
       aria-description={[entry.live && "Connected", entry.meta].filter(Boolean).join(", ") || undefined}
@@ -148,7 +148,7 @@ function Sample({ label, className = "w-56", children }: { label: string; classN
 function VaultTag({ name }: { name: string }) {
   return (
     <Tag className="max-w-full">
-      <span className="truncate">{name}</span>
+      <span className="line-clamp-1 break-all text-center whitespace-normal">{name}</span>
     </Tag>
   );
 }
@@ -181,7 +181,7 @@ function States() {
         <EntryRow entry={{ ...WEB, live: true }} depth={0} selected />
       </Sample>
       <Sample label="Over the plan's limit">
-        <TreeRow depth={0} leading={<EntryChip size="sm" type="ssh" />} meta="10.0.10.14" dimmed>
+        <TreeRow depth={0} leading={<EntryChip size="sm" flat type="ssh" />} meta="10.0.10.14" dimmed>
           <Name name="web-02" locked />
         </TreeRow>
       </Sample>
@@ -196,7 +196,7 @@ function States() {
         </TreeRow>
       </Sample>
       <Sample label="Rename">
-        <TreeRow depth={0} leading={<EntryChip size="sm" type="ssh" />} selected rename={{ value: "web-01", label: "Rename web-01", onDone: () => {} }}>
+        <TreeRow depth={0} leading={<EntryChip size="sm" flat type="ssh" />} selected rename={{ value: "web-01", label: "Rename web-01", onDone: () => {} }}>
           web-01
         </TreeRow>
       </Sample>
@@ -220,6 +220,10 @@ function States() {
         <EntryRow entry={WEB} depth={0} place={<Tag>Personal</Tag>} />
         <EntryRow entry={{ ...WEB, name: "stg-web-01", favorite: true }} depth={0} place={<VaultTag name="Acme Infrastructure" />} />
         <EntryRow entry={{ ...WEB, name: "Customer portal web server, Montreal" }} depth={0} place={<VaultTag name="Acme Infrastructure" />} />
+      </Sample>
+      <Sample label="Several vaults in a wide tree" className="w-120">
+        <EntryRow entry={WEB} depth={0} place={<VaultTag name="Acme Infrastructure and its branch offices" />} />
+        <EntryRow entry={{ ...WEB, name: "Customer portal web server, Montreal" }} depth={0} place={<VaultTag name="Acme Infrastructure and its branch offices" />} />
       </Sample>
       <Sample label="Drawings without a chip">
         <TreeRow depth={0} expanded leading="folderOpen" meta={1}>

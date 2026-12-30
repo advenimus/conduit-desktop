@@ -34,6 +34,16 @@ describe("FolderDialog", () => {
     expect([...footer.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Cancel", "Create"]);
   });
 
+  it("draws lines between the title, the fields and the buttons, as the entry dialog does", () => {
+    render(<FolderDialog onClose={vi.fn()} />);
+    const framed = screen.getByPlaceholderText("Production servers").closest(".border-y") as HTMLElement;
+    expect(framed).toHaveClass("mt-1", "border-hairline");
+    const footer = panel().querySelector("[data-cv-dialog-footer]") as HTMLElement;
+    expect(framed.nextElementSibling).toBe(footer);
+    expect(footer).toHaveClass("pt-4");
+    expect(framed.firstElementChild).toHaveClass("py-4");
+  });
+
   it("keeps the fields, placeholders and Appearance buttons", () => {
     render(<FolderDialog onClose={vi.fn()} />);
     const label = [...panel().querySelectorAll("label")].find((l) => l.querySelector("span")?.textContent === "Folder name")!;

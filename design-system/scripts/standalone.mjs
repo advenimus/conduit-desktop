@@ -1,4 +1,4 @@
-// Proves the design system needs nothing from the app: npm run design:standalone
+// Proves the design system needs nothing from the app: npm run design:standalone, and part of npm run design:check
 //
 // It copies catalogue/standalone to a folder outside the repo, installs a copy of the design system there as a package,
 // builds the page, and opens every part in a hidden Chrome. Only what the packages ask for in package.json is there to
@@ -51,8 +51,11 @@ function checkFonts(installed, assets, css) {
 
 /** Opens one part and lists what its elements ask for and do not get. */
 async function openPart(base, styled, page, part, note) {
+  // A part that throws never gets ready, and waiting out the time for each would take minutes.
+  const crashed = new Promise((_, reject) => page.once("pageerror", reject));
+  crashed.catch(() => {});
   await page.goto(`${base}?part=${part}`);
-  await page.waitForSelector("html[data-page-ready]", { timeout: READY_MS });
+  await Promise.race([page.waitForSelector("html[data-page-ready]", { timeout: READY_MS }), crashed]);
   const { classes, examples, fonts } = await page.evaluate(async () => ({
     classes: [...new Set([...document.body.querySelectorAll("*")].flatMap((element) => [...element.classList]))],
     examples: document.querySelectorAll("[data-example]").length,
@@ -93,8 +96,8 @@ try {
     console.log(`The design system stands alone: ${parts.length} parts drawn in a page without the app.`);
   }
 } catch (error) {
-  // A build that stops says what it could not find. Its stack is Vite's own.
-  console.error(`${error.message}\n\nThe design system does not stand alone yet: the page could not be built.`);
+  // A build that stops says what it could not find, and a missing Chrome says how to get one. The stack is only the tool's own.
+  console.error(`${error.message}\n\nThe design system does not stand alone yet: the page could not be built or opened.`);
   process.exitCode = 1;
 } finally {
   if (opts.keep) console.log(page);

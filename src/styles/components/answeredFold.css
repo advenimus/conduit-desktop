@@ -1,0 +1,83 @@
+/* An answered question folds into its result: the box comes down from the card's height to its own, the card's amber
+   fades off it and the result fades in. Both times are a motion token, which is 0 with reduced motion. */
+@layer components {
+  .cv-fold,
+  .cv-fold-away {
+    position: relative;
+    overflow-y: clip;
+  }
+  .cv-fold {
+    interpolate-size: allow-keywords;
+    animation: cv-fold var(--c-motion-slide) var(--c-ease-out);
+  }
+  /* Where nothing stands in the card's place, the box closes, and the space around it with it. */
+  .cv-fold-away {
+    animation: cv-fold-away var(--c-motion-slide) var(--c-ease-out) forwards;
+  }
+  .cv-fold::before,
+  .cv-fold-away::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--c-waiting-line);
+    border-radius: var(--c-radius-tray);
+    background-color: var(--c-waiting);
+    opacity: 0;
+    pointer-events: none;
+    animation: cv-fold-card var(--c-motion-slide) var(--c-ease-out);
+  }
+  .cv-fold > * {
+    animation: cv-fold-result var(--c-motion-slide) var(--c-ease-out);
+  }
+}
+
+/* A card at the end of the chat leaves a receipt just above its closing box. The receipt opens as the box closes, so
+   the chat moves one way. Outside a layer, to stand over the plain rise of an arriving line. */
+[data-cv-chat-receipt].animate-arrive {
+  overflow-y: clip;
+  animation:
+    cv-arrive var(--c-motion-slide) var(--c-ease-out) backwards,
+    cv-fold-in var(--c-motion-slide) var(--c-ease-out);
+  interpolate-size: allow-keywords;
+}
+
+@keyframes cv-fold-in {
+  from {
+    height: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+}
+
+@keyframes cv-fold {
+  from {
+    height: var(--fold-height);
+    margin-top: var(--fold-above);
+    margin-bottom: var(--fold-below);
+  }
+}
+
+@keyframes cv-fold-away {
+  from {
+    height: var(--fold-height);
+    margin-top: var(--fold-above);
+    margin-bottom: var(--fold-below);
+  }
+  to {
+    height: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+}
+
+@keyframes cv-fold-card {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes cv-fold-result {
+  from {
+    opacity: 0;
+  }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Question } from "../ai/ApprovalQuestionBody";
 import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, StatusText, cx } from "@conduit/design-system";
-import ChatQuestionCard from "./ChatQuestionCard";
+import ChatQuestionCards from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
 import { useFocusAfterAnswer } from "./useFocusAfterAnswer";
 import { useStickToBottom } from "../../hooks/useStickToBottom";
@@ -259,7 +259,6 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
     if (!sameRows(rows, shownRows.current)) shownRows.current = rows;
     return { onRows: shownRows.current, unrowed: rest };
   }, [questions, shownTranscript.messages]);
-  const cards = unrowed.length > 0 ? unrowed.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; one that ended keeps Rewind in the menu, off, with the reason.
   // The message rows are memoized, so what they are handed stays the same object while it means the same.
   const ended = transcript.ended;
@@ -345,7 +344,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
             <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="mx-6 h-full justify-center" />
           )
         ) : (
-          <ChatMessages key={shownChat} transcript={shownTranscript} scroller={scroller} scroll={scroll} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
+          <ChatMessages key={shownChat} transcript={shownTranscript} scroller={scroller} scroll={scroll} pending={pending} footer={<ChatQuestionCards waiting={questions} cards={unrowed} />} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
         )}
       </div>
       <ChatFade />

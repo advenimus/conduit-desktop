@@ -82,7 +82,7 @@ npm run dev:electron:prod
 # Design system catalogue: every shared part, on http://localhost:1430
 npm run design
 npm run design:new <Name>   # a new part with its page, notes and test
-npm run design:check        # screens use the shared parts, names and sizes (also part of the tests)
+npm run design:check        # screens use the shared parts, names and sizes; also builds the folder on its own (needs Chrome). --quick: rules only
 
 # Build
 npm run build   # tsc + vite build + electron tsc + mcp tsc + agent helper (mcp/helper/, scripts/agent-helper/)

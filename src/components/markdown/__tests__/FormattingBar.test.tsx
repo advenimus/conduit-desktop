@@ -22,4 +22,16 @@ describe("FormattingBar", () => {
     expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ title: "Table" }));
     expect(screen.queryByRole("menu")).toBeNull();
   });
+
+  it("leaves out More only where every action it holds stands in the bar", () => {
+    render(<FormattingBar onAction={() => {}} />);
+    const more = screen.getByRole("button", { name: "More formatting" });
+    const goesFrom = /@min-\[([^\]]+)\]:hidden/.exec(more.parentElement!.className)![1];
+    fireEvent.click(more);
+    const held = screen.getAllByRole("menuitem").map((item) => item.textContent!);
+    expect(held.length).toBeGreaterThan(0);
+    for (const name of held) {
+      expect(screen.getByRole("button", { name }).parentElement!.className.split(" ")).toContain(`@min-[${goesFrom}]:flex`);
+    }
+  });
 });

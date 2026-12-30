@@ -60,11 +60,11 @@ function Rows() {
     <Row className="items-start gap-8">
       <Labeled label="In a tree" className="w-72">
         <div className="flex flex-col">
-          {row("db-01", <EntryChip size="sm" type="ssh" live />, "10.0.20.4")}
-          <Force states={["hover"]} on="button">{row("web-01", <EntryChip size="sm" type="ssh" live />, "10.0.10.11")}</Force>
-          {row("DC-01", <EntryChip size="sm" type="rdp" live />, "10.0.10.5", true)}
-          {row("Grafana", <EntryChip size="sm" type="web" />, "grafana.acme.example")}
-          {row("Domain Admin", <EntryChip size="sm" type="credential" />, "svc-admin")}
+          {row("db-01", <EntryChip size="sm" flat type="ssh" live />, "10.0.20.4")}
+          <Force states={["hover"]} on="button">{row("web-01", <EntryChip size="sm" flat type="ssh" live />, "10.0.10.11")}</Force>
+          {row("DC-01", <EntryChip size="sm" flat type="rdp" live />, "10.0.10.5", true)}
+          {row("Grafana", <EntryChip size="sm" flat type="web" />, "grafana.acme.example")}
+          {row("Domain Admin", <EntryChip size="sm" flat type="credential" />, "svc-admin")}
         </div>
       </Labeled>
       <Labeled label="In a list" className="w-72">
@@ -109,7 +109,7 @@ const show: Show = {
   summary: "A small square with the drawing of an entry's type in its color. It stands before the entry's name everywhere.",
   examples: [
     { title: "States", on: ["sheet", "canvas"], render: States },
-    { title: "In rows", note: "The dot stands in a notch, so a hovered or selected row shows around it.", on: ["sheet"], render: Rows },
+    { title: "In rows", note: "The dot stands in a notch, so a hovered or selected row shows around it. In a tree the chips lie flat.", on: ["sheet"], render: Rows },
     { title: "Beside a page's title", render: Title },
     { title: "While connecting", note: "The line moves only as long as a connection is being made. With reduced motion there is none, and the words say it.", render: Connecting },
     { title: "Types", note: "Only the drawing has the color.", render: Types },

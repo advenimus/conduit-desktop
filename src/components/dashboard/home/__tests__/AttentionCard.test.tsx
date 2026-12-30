@@ -133,6 +133,27 @@ describe("AttentionCard", () => {
     expect(invoke.mock.calls.filter(([channel]) => channel === "auth_open_pricing")).toHaveLength(2);
   });
 
+  it("puts every item in an amber row, and keeps a red mark on the ones that failed", async () => {
+    setup(DEFAULT_HOME_SETTINGS, []);
+    act(() => {
+      useSyncStore.setState({
+        state: { killSwitch: false, softLocked: false, vault: { lineageId: "L1" }, status: { kind: "error", conflictCount: 2 } },
+      } as never);
+      useVaultStore.setState({ localBackupState: { enabled: true, status: "error", error: "Disk full", lastBackedUpAt: null } } as never);
+      useTierStore.setState({ isTrialing: true, trialDaysRemaining: 6 } as never);
+    });
+    await screen.findByText("Local backup failed");
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-attention]")];
+    expect(rows.map((r) => r.getAttribute("data-attention"))).toEqual(["sync-error", "local-backup-failed", "sync-review", "trial-ending"]);
+    for (const row of rows) {
+      expect(row).toHaveClass("bg-waiting", "border-waiting-line");
+      expect(row).not.toHaveClass("bg-danger-bg");
+    }
+    expect(rows.map((r) => r.querySelector("svg.text-danger") !== null)).toEqual([true, true, false, false]);
+    expect(rows.map((r) => r.querySelectorAll("svg").length)).toEqual([1, 1, 1, 1]);
+    expect(within(rows[1]).getByText("Disk full")).toBeInTheDocument();
+  });
+
   it("hides when nothing needs attention", async () => {
     const { container } = setup(DEFAULT_HOME_SETTINGS, []);
     await act(async () => undefined);

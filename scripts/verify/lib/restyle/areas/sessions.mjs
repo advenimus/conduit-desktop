@@ -112,7 +112,7 @@ export default area({
       await openEntry(d, long.id);
       await press(d, 'Stop');
       await see(d, 'Stopped');
-      await s.shot('command-stopped', { added: true });
+      await s.shot('command-stopped');
     });
   },
 });

@@ -31,6 +31,26 @@ function Blocks() {
   );
 }
 
+function Headed() {
+  const copy = <IconButton size="sm" icon="copy" label="Copy code" />;
+  return (
+    <Column className="max-w-96">
+      <Labeled label="With its language">
+        <CodeBlock header="bash" actions={copy}>{"sudo systemctl restart nginx"}</CodeBlock>
+      </Labeled>
+      <Labeled label="Several lines, scrolls sideways">
+        <CodeBlock header="Code" actions={copy}>{`${OUTPUT}\n${KEY}`}</CodeBlock>
+      </Labeled>
+      <Labeled label="Focused">
+        <CodeBlock {...forced("focus")} header="sh" actions={copy}>{OUTPUT}</CodeBlock>
+      </Labeled>
+      <Labeled label="A long title, no action">
+        <CodeBlock header="a-very-long-name-of-a-language-that-someone-typed-after-the-three-ticks-of-a-block">{"uptime"}</CodeBlock>
+      </Labeled>
+    </Column>
+  );
+}
+
 function Long() {
   return (
     <Row className="items-start gap-8">
@@ -52,6 +72,7 @@ const show: Show = {
   summary: "Commands and output, exactly as typed.",
   examples: [
     { title: "Kinds", on: ["sheet", "overlay"], render: Blocks },
+    { title: "With a header", on: ["sheet", "overlay"], render: Headed },
     { title: "Long lines", on: ["sheet", "canvas"], render: Long },
   ],
 };

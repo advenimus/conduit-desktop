@@ -2,6 +2,7 @@
 export { cx, COLOR_TRANSITION } from "./components/shared/cx";
 export { IconSlot, type IconSource } from "./components/shared/IconSlot";
 export { prefersReducedMotion } from "./components/shared/reducedMotion";
+export { titleWhenCut } from "./components/shared/cutTitle";
 export { isNumeric } from "./components/shared/numeric";
 export { useLayer, useEscapeLayer, type LayerOptions } from "./components/shared/layers";
 
@@ -70,6 +71,7 @@ export { EntryChip, type EntryChipProps, type EntryChipSize, type EntryChipType 
 export { EntryCard, type EntryCardProps } from "./components/EntryCard/EntryCard";
 export { SessionCard, type SessionCardProps } from "./components/SessionCard/SessionCard";
 export { ApprovalCard, type ApprovalCardProps, type ApprovalFact } from "./components/ApprovalCard/ApprovalCard";
+export { SessionBar, type SessionBarProps } from "./components/SessionBar/SessionBar";
 
 export { useOverflowFade } from "./hooks/useOverflowFade";
 export { usePopoverPosition } from "./hooks/usePopoverPosition";

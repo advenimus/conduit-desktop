@@ -41,7 +41,7 @@ interface TreeNodeRowProps {
 function leadingOf(node: TreeNode, expanded: boolean, live: boolean): TreeRowProps["leading"] {
   if (node.kind === "entry" && node.entryType) {
     const entry = { entry_type: node.entryType, credential_type: node.credentialType ?? null, icon: node.customIcon ?? null, color: node.customColor ?? null };
-    return <EntryTypeChip entry={entry} size="sm" live={live} />;
+    return <EntryTypeChip entry={entry} size="sm" live={live} flat />;
   }
   const Icon = getEntryIcon("folder", expanded, node.customIcon);
   const color = getEntryColor("folder", node.customColor);
@@ -71,7 +71,7 @@ function TreeNodeRow({
       place={
         vaultTag !== null && (
           <Tag data-cv-hit-vault="" title={`In ${vaultTag}`} className="max-w-full">
-            <span className="truncate">{vaultTag}</span>
+            <span className="line-clamp-1 break-all text-center whitespace-normal">{vaultTag}</span>
           </Tag>
         )
       }

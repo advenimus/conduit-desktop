@@ -32,9 +32,11 @@ const { scenarioContext } = (await import('../verify/lib/context.mjs' as string)
   scenarioContext(arg: { run: unknown; env: unknown; step: (m: string) => void; options?: { strict?: boolean; before?: string } }): { ctx: { options: { strict: boolean; before: string | null } } };
 };
 const { redact } = (await import('../verify/lib/redact.mjs' as string)) as { redact(text: string): string };
-const { createRunContext, freePort } = (await import('../verify/lib/run-context.mjs' as string)) as {
+const { createRunContext, freePort, pruneOldRuns, stillRunning } = (await import('../verify/lib/run-context.mjs' as string)) as {
   createRunContext(opts?: { keep?: boolean }): RunContext;
   freePort(): Promise<number>;
+  pruneOldRuns(dir: string): void;
+  stillRunning(runDir: string): boolean;
 };
 
 describe('verify run.mjs parseArgs', () => {
@@ -160,6 +162,22 @@ describe('verify launcher', () => {
     }
   });
 
+  it('sets up the device\'s own clipboard before the app loads', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher '));
+    try {
+      const dir = writeLauncher(root, { version: '1.0.0' });
+      expect(fs.readFileSync(path.join(dir, 'private-clipboard.mjs'), 'utf8')).toBe(
+        fs.readFileSync(path.join(__dirname, '..', 'verify', 'lib', 'private-clipboard.mjs'), 'utf8'),
+      );
+      const src = fs.readFileSync(path.join(dir, 'main.mjs'), 'utf8');
+      const installed = src.indexOf('installPrivateClipboard(cp);');
+      expect(installed).toBeGreaterThan(-1);
+      expect(installed).toBeLessThan(src.indexOf('syncBuiltinESMExports();'));
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('fixes the system idle time before the app loads, so no device reads the real machine idle time', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher '));
     try {
@@ -257,6 +275,29 @@ describe('verify run context', () => {
       vi.useRealTimers();
       await run.runCleanup();
       fs.rmSync(run.runDir, { recursive: true, force: true });
+    }
+  });
+
+  it('marks its folder as a run that is still going', () => {
+    const run = createRunContext();
+    try {
+      expect(stillRunning(run.runDir)).toBe(true);
+    } finally {
+      fs.rmSync(run.runDir, { recursive: true, force: true });
+      fs.rmSync(run.tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('does not prune the folder of a run that is still going, however old', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-prune-'));
+    try {
+      const names = Array.from({ length: 22 }, (_, i) => `202801${String(i + 1).padStart(2, '0')}-000000-aaaaaa`);
+      for (const name of names) fs.mkdirSync(path.join(dir, name));
+      fs.writeFileSync(path.join(dir, names[0], 'running.pid'), String(process.pid));
+      pruneOldRuns(dir);
+      expect(fs.readdirSync(dir).sort()).toEqual([names[0], ...names.slice(2)]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 

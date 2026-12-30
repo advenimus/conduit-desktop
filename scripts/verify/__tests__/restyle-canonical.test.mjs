@@ -30,6 +30,15 @@ describe('the text of a picture', () => {
     expect([a.textContent, b.textContent]).toEqual(['Joined ', 'Dec 25, 2026']);
   });
 
+  it('covers what stands in a field, but never a password, and puts it back', () => {
+    const field = (type, value) => document.body.appendChild(Object.assign(document.createElement('input'), { type, value }));
+    const [address, secret] = [field('text', 'http://127.0.0.1:56268/'), field('password', '127.0.0.1:56268')];
+    canonicalizeInPage(RULES);
+    expect([address.value, secret.value]).toEqual(['http://127.0.0.1:8080/', '127.0.0.1:56268']);
+    restoreInPage();
+    expect(address.value).toBe('http://127.0.0.1:56268/');
+  });
+
   it('stays while a countdown goes on, which shows its newest value after', async () => {
     const p = paragraph('The vault locks here in ', '3589', ' seconds.');
     canonicalizeInPage(RULES);

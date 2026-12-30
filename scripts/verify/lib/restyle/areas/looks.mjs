@@ -4,7 +4,7 @@
 import { area } from '../area.mjs';
 import { ADDRESS, SHELLS } from '../data.mjs';
 import { launchStage, openAcme, openFolders } from '../stage.mjs';
-import { HOME, openSsh, openTab, pressCss, see, until } from '../steps.mjs';
+import { HOME, iconPacksIn, openSsh, openTab, pressCss, see, until } from '../steps.mjs';
 import { closePicker, iconPackAttributes, menuItemIcon, openPicker, pickerIconMarkup } from '../../restyle-flows.mjs';
 import { rightClick } from '../../restyle-data.mjs';
 import { openSettings, saveSettings } from '../../settings-flows.mjs';
@@ -44,6 +44,7 @@ export default area({
         await pick(d, 'scheme', scheme);
         await openSettings(d, 'appearance');
         await until(d, ([css, id]) => document.querySelector(`${css}[data-cv-choice="${id}"]`) !== null, [CHOICES.scheme, scheme], 'the schemes');
+        await iconPacksIn(d);
         await s.shot(`scheme-${scheme}`, { region: false });
         await saveSettings(d);
       }

@@ -15,8 +15,9 @@ vi.mock("../../../lib/electron", () => ({
   }),
 }));
 
-import CommandView, { disposeCommandEntry } from "../CommandView";
+import CommandView, { commandTerminal, disposeCommandEntry } from "../CommandView";
 import TerminalView, { disposeTerminalEntry, terminalPicture } from "../TerminalView";
+import { useSessionStore } from "../../../stores/sessionStore";
 import { screenLines } from "./screenLines";
 
 const SESSION = "s1";
@@ -264,5 +265,125 @@ describe("a command that runs out of sight", () => {
     const inDark = color();
     document.documentElement.classList.remove("dark");
     expect(inDark).toBe("#3b82f6");
+  });
+});
+
+describe("opened while Windows' high contrast mode is on", () => {
+  it.each([
+    ["a terminal", <TerminalView sessionId={SESSION} isActive />],
+    ["a command", <CommandView sessionId={SESSION} entryId="e1" isActive />],
+  ])("%s keeps a program's own colors readable from its first line", async (_kind, session) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(forced-colors: active)", addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+    const fitted = vi.spyOn(FitAddon.prototype, "activate");
+    onScreen(true);
+    render(session);
+    await settled();
+    expect(fitted.mock.calls.map(([terminal]) => terminal.options.minimumContrastRatio)).toEqual([7]);
+  });
+});
+
+describe("when every session ends at once", () => {
+  it.each([
+    ["terminal", "ssh", "terminal:data", <TerminalView sessionId={SESSION} isActive={false} />],
+    ["command", "command", "command:data", <CommandView sessionId={SESSION} entryId="e1" isActive={false} />],
+  ] as const)("nothing a %s printed can be read any more", async (_kind, type, channel, view) => {
+    useSessionStore.setState({ sessions: [{ id: SESSION, type, title: "web-01", status: "connected" }], activeSessionId: null });
+    const { unmount } = render(view);
+    await settled();
+    ipc.listeners.get(channel)?.({ payload: { sessionId: SESSION, data: "token 1234" } });
+    await vi.waitFor(() => expect(terminalPicture(SESSION, 1, 40)).toEqual([[{ text: "token 1234" }]]));
+    unmount();
+    act(() => useSessionStore.getState().clearAll());
+    expect(terminalPicture(SESSION, 1, 40)).toBeNull();
+  });
+
+  it("a command opened afterwards runs again instead of showing its last run", async () => {
+    const command = { id: SESSION, type: "command", title: "Backup", status: "connecting" } as const;
+    const runs = () => ipc.invoke.mock.calls.filter(([channel]) => channel === "command_execute").length;
+    useSessionStore.setState({ sessions: [command], activeSessionId: null });
+    const first = render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    expect(runs()).toBe(1);
+    first.unmount();
+    act(() => useSessionStore.getState().clearAll());
+    act(() => useSessionStore.getState().addSession(command));
+    render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    expect(runs()).toBe(2);
+  });
+});
+
+describe("a terminal's picture asked for again", () => {
+  const words = (rows: number) => terminalPicture(SESSION, rows, 40)?.map((line) => line.map((run) => run.text).join(""));
+  const prints = (data: string) => ipc.listeners.get("command:data")?.({ payload: { sessionId: SESSION, data } });
+
+  /** A command that printed `data`, and the picture a card read of it. */
+  async function printed(data: string) {
+    const shown = render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    prints(data);
+    const terminal = commandTerminal(SESSION)!;
+    await new Promise<void>((done) => terminal.write("", done));
+    return { ...shown, terminal, before: terminalPicture(SESSION, 4, 40) };
+  }
+
+  it("is the one already read while the terminal is silent, without reading a line again", async () => {
+    const { terminal, before } = await printed("one\r\ntwo");
+    const read = vi.spyOn(Object.getPrototypeOf(terminal.buffer.active) as { getLine(row: number): unknown }, "getLine");
+    expect(terminalPicture(SESSION, 4, 40)).toBe(before);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is read anew after output", async () => {
+    await printed("one");
+    prints("\r\ntwo");
+    await vi.waitFor(() => expect(words(4)).toEqual(["one", "two"]));
+  });
+
+  it("is read anew after the terminal takes another size", async () => {
+    const { terminal, before } = await printed("one\r\ntwo\r\nthree");
+    expect(words(4)).toEqual(["one", "two", "three"]);
+    terminal.resize(terminal.cols, 2);
+    expect(terminalPicture(SESSION, 4, 40)).not.toBe(before);
+    expect(words(4)).toEqual(["two", "three"]);
+  });
+
+  it("is read anew after the terminal is cleared", async () => {
+    const { terminal } = await printed("one\r\ntwo\r\nthree");
+    terminal.clear();
+    expect(words(4)).toEqual(["three"]);
+  });
+
+  it("is read anew when light and dark change", async () => {
+    const { before } = await printed("\x1b[34mdb\x1b[0m");
+    expect(before?.[0]?.[0]?.color).toBe("#2563eb");
+    document.documentElement.classList.add("dark");
+    act(() => void document.dispatchEvent(new CustomEvent("conduit:resolved-theme-change")));
+    const inDark = terminalPicture(SESSION, 4, 40)?.[0]?.[0]?.color;
+    document.documentElement.classList.remove("dark");
+    expect(inDark).toBe("#3b82f6");
+  });
+
+  it("follows a program onto its own screen, as vim takes one, and back", async () => {
+    await printed("at the prompt");
+    prints("\x1b[?1049h\x1b[Hediting notes.txt");
+    await vi.waitFor(() => expect(words(4)).toEqual(["editing notes.txt"]));
+    prints("\x1b[?1049l");
+    await vi.waitFor(() => expect(words(4)).toEqual(["at the prompt"]));
+  });
+
+  it("is kept for each size a card asks for, so a Home card and a chat card do not undo each other", async () => {
+    const { before } = await printed("one\r\ntwo");
+    const smaller = terminalPicture(SESSION, 1, 40);
+    expect(terminalPicture(SESSION, 4, 40)).toBe(before);
+    expect(terminalPicture(SESSION, 1, 40)).toBe(smaller);
+  });
+
+  it("is of the new terminal when a session's terminal was made again", async () => {
+    const { unmount } = await printed("the first run");
+    unmount();
+    disposeCommandEntry(SESSION);
+    await printed("the second run");
+    expect(words(4)).toEqual(["the second run"]);
   });
 });

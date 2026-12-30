@@ -125,7 +125,7 @@ describe("the pictures of open remote desktops", () => {
   it("reach the one RDP view they are for, through one listener for each kind", async () => {
     render(<>{SESSIONS.map((id) => <div key={id} data-test-session={id}><RdpView sessionId={id} width={2} height={2} isActive={false} /></div>)}</>);
     await settled();
-    expect(["rdp:frame", "rdp:status", "rdp:resize", "rdp:cursor"].map(listenersOn)).toEqual([1, 1, 1, 1]);
+    expect(["rdp:frame", "rdp:resize", "rdp:cursor"].map(listenersOn)).toEqual([1, 1, 1]);
     await send("rdp:frame", picture("s2"));
     expect(drawnInto).toEqual(["s2"]);
   });
