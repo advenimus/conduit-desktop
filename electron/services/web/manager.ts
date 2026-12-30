@@ -30,7 +30,7 @@ import { assertWebPageAddress, isWebPageAddress, mayFrameNavigate } from './web-
 import { HIDE_NOTHING } from '../secrets/hide-secrets.js';
 import { holdsAnyValue } from '../secrets/secret-variants.js';
 import { clipboardCall } from '../rdp/clipboard-files.js';
-import { acceptedCertificate, certExceptionFor } from './cert-exceptions.js';
+import { acceptedCertificate, certExceptionFor, failedOnShownCertificate, sameCertificate } from './cert-exceptions.js';
 import { openDownloadedFile } from '../open-target.js';
 import { currentCaller } from '../request-caller.js';
 import { capturePageReliably } from './capture.js';
@@ -314,6 +314,11 @@ export class WebSessionManager implements EndsSessions {
 
   private putOnScreen(tab: WebTab, mainWindow: ViewParent): void {
     if (!tab.view) return;
+    // The app's window draws the certificate warning, and a page on screen would cover it.
+    if (tab.certWarning) {
+      this.parkView(tab);
+      return;
+    }
     tab.view.setBounds(tab.bounds ?? { x: 0, y: 0, width: 0, height: 0 });
     this.placeView(tab.view, mainWindow);
   }
@@ -713,15 +718,15 @@ export class WebSessionManager implements EndsSessions {
     tab.view.setBounds(!this.isOnScreen(tab) ? hostBoundsOf(bounds) : bounds);
   }
 
-  /** Accept certificate errors for the active tab and reload the page. */
-  acceptCert(sessionId: string): void {
+  /** Accepts the certificate of the warning the user clicked, if the tab still shows it, and loads the page again. */
+  acceptCert(sessionId: string, tabId: string, warningId: string): void {
     const session = this.getSession(sessionId);
-    const tab = session.getActiveTab();
-    if (!tab) return;
+    const tab = session.getTab(tabId);
+    if (!tab?.certWarning || tab.certWarning.id !== warningId) return;
 
-    if (tab.certShown) tab.certExceptions.push(tab.certShown);
-    tab.certShown = null;
-    tab.certErrorNotified = false;
+    if (tab.certWarning.certificate) tab.certExceptions.push(tab.certWarning.certificate);
+    tab.certWarning = null;
+    this.emitTabListChanged(session);
     if (tab.view && !tab.view.webContents.isDestroyed()) {
       tab.view.webContents.loadURL(tab.url);
     }
@@ -1375,9 +1380,18 @@ export class WebSessionManager implements EndsSessions {
       scripted: tab.agentScripted,
       secretTyped: tab.secret.held,
       secretGiven: tab.secret.given,
-      secretInAddress: session.tabs.some((t) => holdsAnyValue(t.url, t.secret.carried) || holdsAnyValue(t.title ?? '', t.secret.carried)),
+      secretInAddress: session.tabs.some((t) => this.addressTexts(t).some((text) => holdsAnyValue(text, t.secret.maybeInAddress))),
       anyPageHoldsSecret: this.anyPageHoldsSecret(),
     };
+  }
+
+  /**
+   * The addresses and titles agents can read of the tab. The page's own differ from the tab's when a
+   * redirect led to an address that was refused.
+   */
+  private addressTexts(tab: WebTab): string[] {
+    const contents = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents : null;
+    return [tab.url, tab.title ?? '', contents?.getURL() ?? '', contents?.getTitle() ?? ''];
   }
 
   private anyPageHoldsSecret(): boolean {
@@ -1713,6 +1727,13 @@ export class WebSessionManager implements EndsSessions {
     }
   }
 
+  /** Logs the first file refused for its certificate on each page: a page can ask for any number of them. */
+  private logRefusedFile(session: WebSession, tab: WebTab, url: string, error: string): void {
+    if (tab.refusedFilePage === tab.page) return;
+    tab.refusedFilePage = tab.page;
+    console.warn(`[web] refused a file for its certificate on a page of session ${session.id}: ${error} (${webOrigin(url)}); more on this page are not logged`);
+  }
+
   /** Set up all event handlers for a tab's WebContentsView. */
   private setupTabEventHandlers(session: WebSession, tab: WebTab, view: WebContentsView): void {
     const sessionId = session.id;
@@ -1737,34 +1758,41 @@ export class WebSessionManager implements EndsSessions {
     });
 
     // ── Certificate errors ──
-    view.webContents.on('certificate-error', (event, url, error, certificate, callback) => {
+    view.webContents.on('certificate-error', (event, url, error, certificate, callback, isMainFrame) => {
       event.preventDefault();
+      // Answer on a later turn (microtasks are too early): Electron 45 fires this event again on app, and answering now frees the URL it reads.
+      const answer = (trusted: boolean) => {
+        setImmediate(callback, trusted);
+      };
       if (session.ignoreCertErrors || acceptedCertificate(tab.certExceptions, url, certificate.fingerprint)) {
-        callback(true);
+        answer(true);
         return;
       }
-      if (tab.certErrorNotified) {
-        callback(false);
+      answer(false);
+      if (!isMainFrame) {
+        this.logRefusedFile(session, tab, url, error);
         return;
       }
-      tab.certErrorNotified = true;
-      tab.certShown = certExceptionFor(url, certificate.fingerprint);
+      const refused = certExceptionFor(url, certificate.fingerprint);
+      if (sameCertificate(tab.certWarning?.certificate ?? null, refused)) return;
 
       console.warn(`[web] cert error for session ${sessionId}: ${error} (${url})`);
-      callback(false);
-      this.send('web:cert-error', {
-        sessionId,
-        tabId,
+      tab.certWarning = {
+        id: randomUUID(),
         url,
         error,
         issuer: certificate.issuerName,
         subject: certificate.subjectName,
-      });
+        certificate: refused,
+      };
+      this.parkView(tab);
+      this.emitTabListChanged(session);
     });
 
     // ── Load failures ──
     view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
       if (!isMainFrame) return;
+      if (failedOnShownCertificate(tab.certWarning?.certificate ?? null, validatedURL, errorCode)) return;
       console.warn(`[WebMgr] Load failed for session ${sessionId}: ${errorDescription} (code ${errorCode}, url: ${validatedURL})`);
       session.state = 'error';
       this.send('web:status', {
@@ -1809,8 +1837,10 @@ export class WebSessionManager implements EndsSessions {
       tab.isLoading = false;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
       tab.canGoForward = view.webContents.navigationHistory.canGoForward();
-      tab.certErrorNotified = false;
+      const warned = tab.certWarning !== null;
+      tab.certWarning = null;
       this.emitNavState(sessionId, tab);
+      if (warned) this.emitTabListChanged(session);
     });
 
     view.webContents.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame) => {
@@ -1862,6 +1892,8 @@ export class WebSessionManager implements EndsSessions {
     view.webContents.on('did-finish-load', () => {
       // The webPreferences flag alone leaves a view in a never-shown window throttled and uncapturable.
       view.webContents.setBackgroundThrottling(false);
+      // The browser's error page of a refused load ends here too; the login waits for the site's own page.
+      if (tab.certWarning) return;
       if (session.entryId && !tab.autoAutofilled && this.onPageLoaded) {
         tab.autoAutofilled = true;
         this.onPageLoaded(sessionId, session.entryId, tab.id);

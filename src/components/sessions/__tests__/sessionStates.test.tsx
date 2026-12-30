@@ -249,7 +249,7 @@ describe("WebCertWarning", () => {
   it("keeps every text and Proceed anyway on primitives", () => {
     const onProceed = vi.fn();
     const { container } = render(
-      <WebCertWarning sessionId="s1" certError={{ url: "https://x", error: "ERR_CERT", issuer: "Me", subject: "x" }} onProceed={onProceed} />,
+      <WebCertWarning sessionId="s1" certWarning={{ id: "w1", url: "https://x", error: "ERR_CERT", issuer: "Me", subject: "x" }} onProceed={onProceed} />,
     );
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Your connection is not private");
     expect([...container.querySelectorAll("dl > div")].map((fact) => fact.textContent)).toEqual(["ErrorERR_CERT", "IssuerMe", "Subjectx"]);
