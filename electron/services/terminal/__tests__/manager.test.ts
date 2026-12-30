@@ -421,15 +421,19 @@ describe('TerminalManager tells the window how a session ended', () => {
     expect(statuses).toMatchObject([{ error: null, ended: true }]);
   });
 
-  it('does not say so for a shell that fails before the person typed anything, so its message can be read', async () => {
+  it('does not say so for a shell that exits before the person typed anything, whatever its code, so its message can be read', async () => {
     const refused = await openSsh();
     manager.startReading(refused.id);
     refused.ssh.emit('close', 1);
     const quiet = await openSsh();
     manager.startReading(quiet.id);
+    quiet.ssh.emit('data', Buffer.from('Access closed for maintenance.\r\n'));
     quiet.ssh.emit('close', 0);
 
-    expect(statuses).toMatchObject([{ ended: false }, { ended: true }]);
+    expect(statuses).toMatchObject([
+      { ended: false },
+      { ended: false, error: 'The server ended the session (exit code 0).\nAccess closed for maintenance.' },
+    ]);
   });
 
   it.each([

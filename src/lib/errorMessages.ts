@@ -32,7 +32,7 @@ export function mayBeLocalNetworkBlock(raw: string): boolean {
 }
 
 /**
- * How the main process words a shell that failed before the person typed (server-ended-reason.ts): its own first line,
+ * How the main process words a shell that exited before the person typed (server-ended-reason.ts): its own first line,
  * then what the server printed. Those are the server's words, so none of the tables below may read them as an error.
  */
 const SERVER_ENDED = /^(The server ended the session \(exit code \d+\)\.)(?:\n([\s\S]+))?$/;

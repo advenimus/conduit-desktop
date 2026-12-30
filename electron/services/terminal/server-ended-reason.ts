@@ -5,7 +5,7 @@ const MAX_CHARS = 300;
 const CUT = '...';
 
 /**
- * The reason on the screen of a shell that failed before the person typed: the window swaps the terminal for that
+ * The reason on the screen of a shell that exited before the person typed: the window swaps the terminal for that
  * screen. The window knows the first line (src/lib/errorMessages.ts), so what the server says is not read as an error.
  */
 export function serverEndedReason(exitCode: number, output: string): string {

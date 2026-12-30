@@ -21,7 +21,7 @@ For the new desktop workflows, see [native chats](#native-chats), [memory](#memo
 - Terminal buffer reading with configurable history
 - Dynamic terminal resize (cols/rows)
 - Multi-session support with tabbed interface
-- **A session you end closes its tab**: typing `exit` (or Ctrl+D) closes the SSH tab. A dropped connection, a killed shell, or an account that refuses you before you typed anything keeps the disconnected screen, which then shows what the server said
+- **A session you end closes its tab**: typing `exit` (or Ctrl+D) closes the SSH tab. A dropped connection, a killed shell, or a session that ends before you typed anything (an account that refuses you, a maintenance notice) keeps the disconnected screen; when the server ended it, the screen shows what the server said
 
 ### RDP (Remote Desktop)
 - FreeRDP 3.x native engine via C helper binary (conduit-freerdp)

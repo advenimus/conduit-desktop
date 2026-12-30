@@ -136,10 +136,13 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** A shell that fails before the person typed anything (a nologin account) stays up, saying what the server said. */
+/**
+ * A shell that exits is taken as ended on purpose only when the person typed something. One that exits before that (a
+ * nologin account, a login script turning people away) stays up, saying what the server said, whatever its code.
+ */
 function sshEnd(entry: SshEntry, exitCode: number | null): SessionEnd {
   if (entry.lastError !== null || exitCode === null) return { error: entry.lastError, ended: false };
-  if (exitCode === 0 || entry.personTyped) return { error: null, ended: true };
+  if (entry.personTyped) return { error: null, ended: true };
   return { error: serverEndedReason(exitCode, entry.rawOutput.read(REASON_SCAN_LINES)), ended: false };
 }
 
