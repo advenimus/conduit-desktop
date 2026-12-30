@@ -69,6 +69,8 @@ interface SessionState {
   closed: boolean;
   /** Set once the shell or connection is gone; kept for a window that has not started reading yet. */
   end: SessionEnd | null;
+  /** Closed by id: the caller sees to the tab, which may already hold the next connection. */
+  closedByCaller: boolean;
 }
 
 interface LocalShellEntry extends SessionState {
@@ -400,10 +402,15 @@ export class TerminalManager implements EndsSessions {
     return this.requireSession(sessionId).mirror.snapshot(lines);
   }
 
+  /** Closes one session for a caller that takes its tab down or reuses it, so the window is told nothing more of it. */
   close(sessionId: string): void {
     const entry = this.sessions.get(sessionId);
     if (!entry) return; // already gone
+    entry.closedByCaller = true;
+    this.shut(sessionId, entry);
+  }
 
+  private shut(sessionId: string, entry: SessionEntry): void {
     if (entry.kind === 'local') {
       entry.pty.kill();
     } else {
@@ -539,7 +546,9 @@ export class TerminalManager implements EndsSessions {
    */
   closeAgentTerminals(): void {
     this.agentEpoch += 1;
-    for (const id of [...this.agentSessionIds]) this.close(id);
+    for (const [id, entry] of [...this.sessions]) {
+      if (this.agentSessionIds.has(id)) this.shut(id, entry);
+    }
   }
 
   /** Changes each time every agent terminal is closed; see createAgentTerminal's `startedIn`. */
@@ -584,6 +593,7 @@ export class TerminalManager implements EndsSessions {
       exec: null,
       closed: false,
       end: null,
+      closedByCaller: false,
     };
   }
 
@@ -683,7 +693,7 @@ export class TerminalManager implements EndsSessions {
 
   private announceEnd(sessionId: string, entry: SessionEntry, end: SessionEnd): void {
     this.removeSession(sessionId, entry);
-    this.sendStatus(sessionId, end);
+    if (!entry.closedByCaller) this.sendStatus(sessionId, end);
   }
 
   private removeSession(sessionId: string, entry: SessionEntry): void {
@@ -725,8 +735,8 @@ export class TerminalManager implements EndsSessions {
   /** Closes every session, also one that is still connecting (the last vault locked, or the app quits). */
   dispose(): void {
     this.connecting.clear();
-    for (const [id] of this.sessions) {
-      this.close(id);
+    for (const [id, entry] of this.sessions) {
+      this.shut(id, entry);
     }
   }
 }

@@ -524,6 +524,35 @@ describe('TerminalManager tells the window how a session ended', () => {
     });
   });
 
+  it('says nothing more of a session closed by id, whose shell or connection closes only later', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    const shell = manager.createLocalShell(null, null);
+    manager.startReading(shell);
+    const pty = fakes.state.lastPty!;
+    const slow = vi.spyOn(ssh, 'close').mockImplementation(() => {});
+    fakes.state.ignoresHangup = false;
+
+    manager.close(id);
+    manager.close(shell);
+    ssh.emit('close', null);
+    pty.exit(1);
+
+    slow.mockRestore();
+    expect(statuses).toEqual([]);
+  });
+
+  it('still tells the window of the sessions closed all at once, which nobody else takes off the screen', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    vi.spyOn(ssh, 'close').mockImplementationOnce(() => { queueMicrotask(() => ssh.emit('close', null)); });
+
+    manager.dispose();
+    await Promise.resolve();
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: null, ended: false }]);
+  });
+
   it('does not say so for a shell that was killed or a link that dropped', async () => {
     const killed = await openSsh();
     manager.startReading(killed.id);
