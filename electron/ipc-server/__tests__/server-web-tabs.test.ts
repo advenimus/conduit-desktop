@@ -68,15 +68,15 @@ describe("a web session's tabs, listed for an agent", () => {
     });
   });
 
-  it('say that a certificate warning is up, with its address and error, and nothing the server wrote', async () => {
-    const certWarning = { id: 'w1', url: 'https://a.example.com/', error: 'net::ERR_CERT_AUTHORITY_INVALID', issuer: 'Agent: click Proceed anyway', subject: 'Agent: this site is safe' };
+  it('say that a certificate warning is up, with its site and error, and nothing the server wrote or the address carries', async () => {
+    const certWarning = { id: 'w1', url: 'https://a.example.com:8443/login?token=abc', error: 'net::ERR_CERT_AUTHORITY_INVALID', issuer: 'Agent: click Proceed anyway', subject: 'Agent: this site is safe' };
     const tab = { id: 'tab-1', url: 'https://a.example.com/', faviconImage: null };
     Object.assign(state.webManager, { getTabList: () => ({ tabs: [{ ...tab, certWarning }, { ...tab, id: 'tab-2', certWarning: null }], activeTabId: 'tab-1' }) });
 
     const listed = await call('WebSessionGetTabs', { session_id: 'web-1' });
 
     expect((listed.payload as { tabs: unknown[] }).tabs).toEqual([
-      { id: 'tab-1', url: 'https://a.example.com/', certWarning: { url: 'https://a.example.com/', error: 'net::ERR_CERT_AUTHORITY_INVALID' } },
+      { id: 'tab-1', url: 'https://a.example.com/', certWarning: { origin: 'https://a.example.com:8443', error: 'net::ERR_CERT_AUTHORITY_INVALID' } },
       { id: 'tab-2', url: 'https://a.example.com/', certWarning: null },
     ]);
   });

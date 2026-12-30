@@ -1380,7 +1380,7 @@ export class WebSessionManager implements EndsSessions {
       scripted: tab.agentScripted,
       secretTyped: tab.secret.held,
       secretGiven: tab.secret.given,
-      secretInAddress: session.tabs.some((t) => holdsAnyValue(t.url, t.secret.carried) || holdsAnyValue(t.title ?? '', t.secret.carried)),
+      secretInAddress: session.tabs.some((t) => holdsAnyValue(t.url, t.secret.maybeInAddress) || holdsAnyValue(t.title ?? '', t.secret.maybeInAddress)),
       anyPageHoldsSecret: this.anyPageHoldsSecret(),
     };
   }

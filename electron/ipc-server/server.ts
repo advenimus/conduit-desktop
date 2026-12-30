@@ -85,6 +85,7 @@ import { chatVaultActs } from '../services/chats/chat-vault-acts.js';
 import { agentDisplayName } from './agent-names.js';
 import type { ConduitVault } from '../services/vault/vault.js';
 import type { WebTabInfo } from '../services/web/tab.js';
+import { webOrigin } from '../services/web/script-residue.js';
 import { entryNameIn, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
 import { runWithAgentClaims } from './agent-sessions.js';
@@ -116,9 +117,10 @@ function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
 /**
  * A web session's tab as agents get it: without the icon image, which is for the app's tab bar, and
  * without the names in an untrusted certificate, which the server wrote and could word as instructions.
+ * The warning gives only its site: a redirect could have put a typed secret in the rest of its address.
  */
 function tabForAgent({ faviconImage: _image, certWarning, ...tab }: WebTabInfo) {
-  return { ...tab, certWarning: certWarning && { url: certWarning.url, error: certWarning.error } };
+  return { ...tab, certWarning: certWarning && { origin: webOrigin(certWarning.url), error: certWarning.error } };
 }
 
 function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
