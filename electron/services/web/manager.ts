@@ -1739,19 +1739,23 @@ export class WebSessionManager implements EndsSessions {
     // ── Certificate errors ──
     view.webContents.on('certificate-error', (event, url, error, certificate, callback) => {
       event.preventDefault();
+      // Answer on a later turn (microtasks are too early): Electron 45 fires this event again on app, and answering now frees the URL it reads.
+      const answer = (trusted: boolean) => {
+        setImmediate(callback, trusted);
+      };
       if (session.ignoreCertErrors || acceptedCertificate(tab.certExceptions, url, certificate.fingerprint)) {
-        callback(true);
+        answer(true);
         return;
       }
       if (tab.certErrorNotified) {
-        callback(false);
+        answer(false);
         return;
       }
       tab.certErrorNotified = true;
       tab.certShown = certExceptionFor(url, certificate.fingerprint);
 
       console.warn(`[web] cert error for session ${sessionId}: ${error} (${url})`);
-      callback(false);
+      answer(false);
       this.send('web:cert-error', {
         sessionId,
         tabId,

@@ -83,8 +83,8 @@ beforeEach(() => {
   manager = new WebSessionManager(() => main as never, { window: () => host as never });
 });
 
-async function open(url = 'https://router.example.lan/'): Promise<{ sessionId: string; page: FakeWebContents }> {
-  const sessionId = manager.createSession(url);
+async function open(url = 'https://router.example.lan/', { ignoreCertErrors = false } = {}): Promise<{ sessionId: string; page: FakeWebContents }> {
+  const sessionId = manager.createSession(url, undefined, ignoreCertErrors);
   await manager.createWebview(sessionId, 0, 0, 800, 600);
   return { sessionId, page: views[views.length - 1].webContents };
 }
@@ -92,15 +92,30 @@ async function open(url = 'https://router.example.lan/'): Promise<{ sessionId: s
 const ROUTER_CERT = 'sha256/router-self-signed';
 const FORGED_CERT = 'sha256/forged';
 
-/** A certificate error on the page; resolves with whether the page went on. */
-function certError(page: FakeWebContents, url: string, fingerprint: string): boolean {
-  let allowed: boolean | null = null;
-  const event = { preventDefault: () => undefined };
+const nextTurn = () => new Promise<void>((done) => setImmediate(done));
+
+/** A certificate error on the page. The event has been dispatched by the time this returns. */
+function raiseCertError(page: FakeWebContents, url: string, fingerprint: string) {
+  const seen = { prevented: false, answer: null as boolean | null };
+  // Queued before the event: reads the answer once this turn's ticks and microtasks have run, ahead of the next turn's work.
+  const onceTicksRan = new Promise<boolean | null>((read) => setImmediate(() => read(seen.answer)));
+  const event = { preventDefault: () => (seen.prevented = true) };
   page.emit('certificate-error', event, url, 'net::ERR_CERT_AUTHORITY_INVALID', { fingerprint, issuerName: 'x', subjectName: 'x' }, (ok: boolean) => {
-    allowed = ok;
+    seen.answer = ok;
   });
-  if (allowed === null) throw new Error('no answer');
-  return allowed;
+  const inEvent = { ...seen };
+  const allowed = async (): Promise<boolean> => {
+    await onceTicksRan;
+    await nextTurn();
+    if (seen.answer === null) throw new Error('no answer');
+    return seen.answer;
+  };
+  return { inEvent, onceTicksRan, allowed };
+}
+
+/** Whether the page went on past a certificate error. */
+function certError(page: FakeWebContents, url: string, fingerprint: string): Promise<boolean> {
+  return raiseCertError(page, url, fingerprint).allowed();
 }
 
 function navigating(page: FakeWebContents, event: 'will-frame-navigate' | 'will-redirect', url: string): boolean {
@@ -112,35 +127,92 @@ function navigating(page: FakeWebContents, event: 'will-frame-navigate' | 'will-
 describe('accepting a certificate warning', () => {
   it('accepts that certificate again on the host it was shown for', async () => {
     const { sessionId, page } = await open();
-    expect(certError(page, 'https://router.example.lan/', ROUTER_CERT)).toBe(false);
+    expect(await certError(page, 'https://router.example.lan/', ROUTER_CERT)).toBe(false);
 
     manager.acceptCert(sessionId);
 
-    expect(certError(page, 'https://router.example.lan/status', ROUTER_CERT)).toBe(true);
+    expect(await certError(page, 'https://router.example.lan/status', ROUTER_CERT)).toBe(true);
   });
 
   it('accepts no other certificate on that host', async () => {
     const { sessionId, page } = await open();
-    certError(page, 'https://router.example.lan/', ROUTER_CERT);
+    await certError(page, 'https://router.example.lan/', ROUTER_CERT);
     manager.acceptCert(sessionId);
 
-    expect(certError(page, 'https://router.example.lan/', FORGED_CERT)).toBe(false);
+    expect(await certError(page, 'https://router.example.lan/', FORGED_CERT)).toBe(false);
   });
 
   it('accepts no bad certificate on any other host', async () => {
     const { sessionId, page } = await open();
-    certError(page, 'https://router.example.lan/', ROUTER_CERT);
+    await certError(page, 'https://router.example.lan/', ROUTER_CERT);
     manager.acceptCert(sessionId);
 
-    expect(certError(page, 'https://bank.example.com/', FORGED_CERT)).toBe(false);
-    expect(certError(page, 'https://bank.example.com/', ROUTER_CERT)).toBe(false);
+    expect(await certError(page, 'https://bank.example.com/', FORGED_CERT)).toBe(false);
+    expect(await certError(page, 'https://bank.example.com/', ROUTER_CERT)).toBe(false);
   });
 
   it('accepting with no warning shown accepts nothing', async () => {
     const { sessionId, page } = await open();
     manager.acceptCert(sessionId);
 
-    expect(certError(page, 'https://router.example.lan/', ROUTER_CERT)).toBe(false);
+    expect(await certError(page, 'https://router.example.lan/', ROUTER_CERT)).toBe(false);
+  });
+});
+
+describe('answering a certificate error', () => {
+  const ROUTER = 'https://router.example.lan/';
+
+  it.each([
+    { path: 'a first warning', ignoreCertErrors: false, earlier: 'nothing', allowed: false },
+    { path: 'a repeat warning on the same tab', ignoreCertErrors: false, earlier: 'warned', allowed: false },
+    { path: 'a certificate the user accepted', ignoreCertErrors: false, earlier: 'accepted', allowed: true },
+    { path: 'a session that ignores certificate errors', ignoreCertErrors: true, earlier: 'nothing', allowed: true },
+  ])('answers $path on a later turn, not during the event or in its ticks and microtasks', async ({ ignoreCertErrors, earlier, allowed }) => {
+    const { sessionId, page } = await open(ROUTER, { ignoreCertErrors });
+    if (earlier !== 'nothing') await certError(page, ROUTER, ROUTER_CERT);
+    if (earlier === 'accepted') manager.acceptCert(sessionId);
+
+    const raised = raiseCertError(page, ROUTER, ROUTER_CERT);
+
+    expect(raised.inEvent.answer).toBeNull();
+    expect(await raised.onceTicksRan).toBeNull();
+    expect(await raised.allowed()).toBe(allowed);
+  });
+
+  it('stops Electron\'s own handling during the event', async () => {
+    const { page } = await open();
+
+    const raised = raiseCertError(page, ROUTER, ROUTER_CERT);
+
+    expect(raised.inEvent.prevented).toBe(true);
+    await raised.allowed();
+  });
+
+  it('shows the warning for a first certificate error and not for a repeat', async () => {
+    const { sessionId, page } = await open();
+    const warnings = () => main.sent.filter(([channel]) => channel === 'web:cert-error');
+
+    const first = raiseCertError(page, ROUTER, ROUTER_CERT);
+    expect(warnings()).toEqual([
+      ['web:cert-error', expect.objectContaining({ sessionId, url: ROUTER })],
+    ]);
+    await first.allowed();
+    await certError(page, ROUTER, ROUTER_CERT);
+
+    expect(warnings()).toHaveLength(1);
+  });
+
+  it.each([
+    { decision: 'denied', ignoreCertErrors: false, allowed: false },
+    { decision: 'allowed', ignoreCertErrors: true, allowed: true },
+  ])('still answers $decision when the tab is closed before the answer', async ({ ignoreCertErrors, allowed }) => {
+    const { sessionId, page } = await open(ROUTER, { ignoreCertErrors });
+
+    const raised = raiseCertError(page, ROUTER, ROUTER_CERT);
+    manager.closeSession(sessionId);
+
+    expect(page.isDestroyed()).toBe(true);
+    expect(await raised.allowed()).toBe(allowed);
   });
 });
 
