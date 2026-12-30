@@ -24,6 +24,7 @@ One thing in a list. The whole row is one target.
 - The digits of `meta` all have one width, and so do those of a `description` that is only a number or an IP address. Other words keep their natural shape, because even digits also widen the hyphen in "svc-admin". For a column of times in the second line, wrap the words in a `tabular-nums` span.
 - With `disabled` all but the `meta` fades, so it can say why the row cannot be picked: "Here now", "already back".
 - `trailing` holds one or two small `IconButton`s. They show under the pointer and for the keyboard. With `trailingOverlay` they cover the meta instead of taking their own room. Set `--row-surface` to the surface the list lies on, or they show a patch.
+- With `trailingVisible` the actions are always in sight, on the line of the name. Use it for a short list where the actions are the reason the rows are there, such as messages that wait to be sent. A long list gets restless with it. The row itself then stays still under the pointer.
 - With `trailingOverlay` the whole `meta` fades. A state that must stay readable, such as "Port closed", is part of the row's words: put it in `children`, after the name, and leave the `meta` to what the actions may cover.
 - In a list that mixes one and two lines, give the short rows `wideInset` so the drawings line up.
 - `nested` is for a row that belongs to the row above it, such as the sessions of a chat. What it starts with stands under the first word of that row. For folders inside each other set the start with `style`, by `TREE_INDENT_PX` a level.

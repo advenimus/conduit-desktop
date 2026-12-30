@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Force, Labeled, Row, type Show } from "../../catalogue/show";
-import { FolderIcon, HandIcon, UsersIcon } from "../../icons";
+import { FolderIcon, HandIcon, PauseCircleIcon, UsersIcon } from "../../icons";
 import { Button } from "../Button/Button";
 import { EntryChip, type EntryChipType } from "../EntryChip/EntryChip";
 import { IconButton } from "../IconButton/IconButton";
@@ -10,7 +10,7 @@ import { StatusDot } from "../StatusDot/StatusDot";
 import { Switch } from "../Switch/Switch";
 import { Tag } from "../Tag/Tag";
 import { TreeRow } from "../TreeRow/TreeRow";
-import { TrayCard } from "./TrayCard";
+import { Tray, TrayCard, TrayHead, TraySheet } from "./TrayCard";
 
 const noop = () => {};
 
@@ -94,6 +94,12 @@ function Heads() {
       <TrayCard tone="waiting" title="Let an agent type 2 secrets into a server it named itself?" leading={<HandIcon size={16} className="text-warning" />} meta={<Tag tone="warning">Always asks</Tag>} inset="text">
         <p className="text-meta text-ink-muted">A question is never cut short.</p>
       </TrayCard>
+      <Tray>
+        <TrayHead title="2 messages on hold" description="Not sent. Send a new message and these go with it, or press Send now on one." wrapDescription leading={<PauseCircleIcon size={16} className="text-ink-muted" />} />
+        <TraySheet inset="text">
+          <p className="text-meta text-ink-muted">A second line that says what to do wraps.</p>
+        </TraySheet>
+      </Tray>
     </div>
   );
 }

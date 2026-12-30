@@ -104,6 +104,24 @@ describe("ListRow", () => {
     expect(screen.getByText("SSH").className).not.toMatch(/opacity-0/);
   });
 
+  it("keeps actions in sight with trailingVisible, on the line of the name, and the row itself stays still", () => {
+    render(
+      <>
+        <ListRow trailingVisible trailing={<IconButton icon="trash" label="Remove" size="sm" />}>
+          One line
+        </ListRow>
+        <ListRow detail="Being sent" trailingVisible trailing={<IconButton icon="pencil" label="Edit" size="sm" />}>
+          Two lines
+        </ListRow>
+      </>,
+    );
+    const slot = (label: string) => screen.getByRole("button", { name: label }).parentElement as HTMLElement;
+    for (const label of ["Remove", "Edit"]) expect(slot(label).className).not.toMatch(/opacity/);
+    expect(slot("Remove")).not.toHaveClass("self-start");
+    expect(slot("Edit")).toHaveClass("self-start", "h-5");
+    expect(screen.getByText("One line").closest(".group\\/row")?.className).not.toMatch(/hover:bg/);
+  });
+
   it("is a div when not clickable, 30px tall without a description", () => {
     render(<ListRow>Static</ListRow>);
     const row = screen.getByText("Static").closest(".h-row");

@@ -24,7 +24,7 @@ A quiet gray tray that holds a title, with a crisp sheet on top that holds the c
 - `collapsible` makes the title a button. It starts open. Give `open` and `onOpenChange` to remember the choice.
 - `tone="waiting"` is amber. Keep it for something that needs the person, and say so in words. Its title wraps, so a question is always read whole.
 - The title is a third level heading, and it names the section for screen readers.
-- When the title line needs more than this, build it from `Tray`, a head of your own and `TraySheet`. Keep the head 36 or 52px high.
+- When the title line needs more than this, build it from `Tray`, a head of your own and `TraySheet`. Keep the head 36 or 52px high. A second line that says what to do, not a fact, takes `wrapDescription`, so a narrow tray does not cut it.
 
 ```tsx
 <TrayCard

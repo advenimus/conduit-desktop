@@ -21,12 +21,17 @@ export interface ShortcutDef {
   written?: string;
 }
 
+/** Cmd+Enter, or Ctrl+Enter: sends what is typed at once while a reply runs. */
+export const SEND_NOW_KEYS = { key: "Enter" };
+
 export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: "new-chat", label: "New chat", group: "Chats", owner: "menu", keys: { key: "n" } },
   { id: "next-chat", label: "Next chat", group: "Chats", owner: "menu", keys: { key: "Down", alt: true } },
   { id: "previous-chat", label: "Previous chat", group: "Chats", owner: "menu", keys: { key: "Up", alt: true } },
   { id: "needs-you", label: "Needs you", group: "Chats", owner: "menu", keys: { key: "u", shift: true } },
   { id: "stop-reply", label: "Stop the reply (in the message box)", group: "Chats", owner: "box", written: "Esc" },
+  { id: "send-now", label: "Stop the reply and send this now (in the message box)", group: "Chats", owner: "box", keys: SEND_NOW_KEYS },
+  { id: "edit-waiting", label: "Edit the newest waiting message (in an empty message box)", group: "Chats", owner: "box", written: "Up" },
   { id: "new-terminal", label: "New local terminal", group: "Sessions", owner: "menu", keys: { key: "t" } },
   { id: "quick-connect", label: "Quick Connect", group: "Sessions", owner: "menu", keys: { key: "k", shift: true } },
   { id: "close-tab", label: "Close tab", group: "Sessions", owner: "menu", keys: { key: "w" } },

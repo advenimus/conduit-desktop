@@ -1,7 +1,7 @@
 import { createRef } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Tray, TrayCard, TraySheet } from "../..";
+import { Tray, TrayCard, TrayHead, TraySheet } from "../..";
 import { ownFocusLook, pageFocusLook } from "../../test/focusRing";
 
 afterEach(cleanup);
@@ -84,6 +84,17 @@ describe("TrayCard", () => {
     expect(screen.getByRole("region").classList).toContain("bg-waiting");
     expect(sheet(container)?.classList).toContain("border-waiting-line");
     expect(screen.getByText("Run a command?").classList).not.toContain("truncate");
+  });
+
+  it("cuts a second line that is a fact, and wraps one that says what to do", () => {
+    render(
+      <>
+        <TrayHead title="Acme Infrastructure" description="19 entries, 2 open" />
+        <TrayHead title="2 messages on hold" description="Not sent. Press Send now on one." wrapDescription />
+      </>,
+    );
+    expect(screen.getByText("19 entries, 2 open")).toHaveClass("truncate");
+    expect(screen.getByText("Not sent. Press Send now on one.")).not.toHaveClass("truncate");
   });
 
   it("the two layers also work alone, under a head of the screen's own", () => {

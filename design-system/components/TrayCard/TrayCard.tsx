@@ -47,6 +47,8 @@ export interface TrayHeadProps extends Omit<ComponentPropsWithRef<"div">, "title
   titleId?: string;
   /** A quiet second line. The title then reads as a name: "Acme Infrastructure" over "19 entries, 2 open". */
   description?: ReactNode;
+  /** The second line says what to do, so it wraps and is read whole. */
+  wrapDescription?: boolean;
   /** A 16px drawing before the title. */
   leading?: ReactNode;
   /** Quiet words on the right: a count, a time, "Waiting for your OK". */
@@ -64,7 +66,7 @@ function titleLook(tone: TrayTone, named: boolean): string {
 }
 
 /** The tray's title line: 36px, or 52px with a second line. */
-export function TrayHead({ title, titleId, description, leading, meta, actions, tone = "neutral", toggle, className, ...rest }: TrayHeadProps) {
+export function TrayHead({ title, titleId, description, wrapDescription = false, leading, meta, actions, tone = "neutral", toggle, className, ...rest }: TrayHeadProps) {
   const named = Boolean(description);
   const waiting = tone === "waiting";
   const Chevron = toggle?.open ? ChevronDownIcon : ChevronRightIcon;
@@ -82,7 +84,7 @@ export function TrayHead({ title, titleId, description, leading, meta, actions, 
         <span id={titleId} className={cx(fit, titleLook(tone, named))}>
           {title}
         </span>
-        {description && <span className="truncate text-meta font-normal text-ink-muted tabular-nums">{description}</span>}
+        {description && <span className={cx("text-meta font-normal text-ink-muted tabular-nums", wrapDescription ? "wrap-anywhere" : "truncate")}>{description}</span>}
       </span>
     </>
   );

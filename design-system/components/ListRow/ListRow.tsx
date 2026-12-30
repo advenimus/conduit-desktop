@@ -21,6 +21,8 @@ export interface ListRowProps extends Omit<HTMLAttributes<HTMLElement>, "onClick
   meta?: ReactNode;
   /** Small IconButtons or a decorative chevron, shown on hover or focus-within and hidden with opacity only. */
   trailing?: ReactNode;
+  /** The trailing actions are always in sight, for a row whose actions are the reason it is there. Not with `trailingOverlay`. */
+  trailingVisible?: boolean;
   /**
    * The trailing actions cover the meta instead of taking their own column: the meta fades out on
    * hover or focus-within, so the row keeps the width and right edge of rows without actions. The
@@ -102,12 +104,16 @@ export function RowMeta({ children, fades = false, className }: { children: Reac
 interface RowTrailingProps {
   children: ReactNode;
   overlay?: boolean;
+  /** In sight without the pointer. */
+  visible?: boolean;
+  /** Beside a name with a line under it, the actions stand on the name's own line. */
+  besideName?: boolean;
   state?: OverlayState;
   place?: OverlayPlace;
 }
 
-export function RowTrailing({ children, overlay = false, state = "hover", place = "row" }: RowTrailingProps) {
-  return <span className={cx("flex shrink-0 items-center gap-0.5", REVEAL, overlay && cx(OVERLAY, OVERLAY_PLACE[place], OVERLAY_STATE[state]))}>{children}</span>;
+export function RowTrailing({ children, overlay = false, visible = false, besideName = false, state = "hover", place = "row" }: RowTrailingProps) {
+  return <span className={cx("flex shrink-0 items-center gap-0.5", !visible && REVEAL, besideName && "h-5 self-start", overlay && cx(OVERLAY, OVERLAY_PLACE[place], OVERLAY_STATE[state]))}>{children}</span>;
 }
 
 /** The space at the row's sides. A nested row has the 16px drawing and the 8px gap of the row above it on top. */
@@ -141,6 +147,7 @@ export function ListRow({
   leading,
   meta,
   trailing,
+  trailingVisible = false,
   trailingOverlay = false,
   description,
   detail,
@@ -170,7 +177,8 @@ export function ListRow({
   );
   const state = (use: Pick<RowUse, "live" | "pressed">) => listRowState({ selected, disabled: Boolean(disabled), ...use });
   const selection = selectionAttributes(selected, role);
-  const overlay = trailingOverlay && Boolean(trailing);
+  const overlay = trailingOverlay && !trailingVisible && Boolean(trailing);
+  const shown = { visible: trailingVisible, besideName: trailingVisible && Boolean(detail) };
   const place: OverlayPlace = !detail ? "row" : description ? "twoLines" : "oneLine";
   const hasMeta = meta !== undefined && meta !== null && meta !== false;
   const box = onCheckedChange && <CheckboxBox checked={checked} disabled={disabled} onChange={onCheckedChange} />;
@@ -223,9 +231,9 @@ export function ListRow({
 
   if (!onClick) {
     return (
-      <div ref={ref as Ref<HTMLDivElement>} role={role} {...selection} className={cx("group/row", overlay && "relative", rowBox, state({ live: Boolean(trailing || role), pressed: "none" }), className)} {...rest}>
+      <div ref={ref as Ref<HTMLDivElement>} role={role} {...selection} className={cx("group/row", overlay && "relative", rowBox, state({ live: Boolean((trailing && !trailingVisible) || role), pressed: "none" }), className)} {...rest}>
         {content}
-        {trailing && <RowTrailing overlay={overlay} state={selected ? "selected" : "hover"} place={place}>{trailing}</RowTrailing>}
+        {trailing && <RowTrailing {...shown} overlay={overlay} state={selected ? "selected" : "hover"} place={place}>{trailing}</RowTrailing>}
       </div>
     );
   }
@@ -252,7 +260,7 @@ export function ListRow({
       <button ref={ref as Ref<HTMLButtonElement>} type="button" disabled={disabled} onClick={onClick} className={cx(rowBox, "flex-1", className)} {...rest}>
         {content}
       </button>
-      <RowTrailing overlay={overlay} state={selected ? "selected" : "hover"} place={place}>{trailing}</RowTrailing>
+      <RowTrailing {...shown} overlay={overlay} state={selected ? "selected" : "hover"} place={place}>{trailing}</RowTrailing>
     </div>
   );
 }

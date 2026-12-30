@@ -21,6 +21,8 @@ import { defaultEffortFor, effortsFor, startingChoice, type ChatContext, type Ch
 import { useSettingsStore } from "./settingsStore";
 import { useTerminalChatStore } from "./terminalChatStore";
 import { holdWords } from "./chatWords";
+import { isBeingSent, waitingIn } from "./waitingStore";
+import { textAhead } from "../lib/textAhead";
 import { APPROVAL_MODES, modeUnderLock } from "../lib/approvalModes";
 import { pausedChat, type PausedChat } from "../lib/chatPause";
 
@@ -200,6 +202,13 @@ function parkShown(s: ChatState): Record<string, ChatSlot> {
 /** Names the unsent text of a chat that has not started. */
 export const NEW_CHAT_DRAFT = "new";
 
+/** Puts text in a chat's message box, ahead of what is typed there, shown or not. */
+export function draftAhead(s: Pick<ChatState, "chatId" | "composerDrafts" | "refill">, key: string, text: string): Pick<ChatState, "composerDrafts" | "refill"> {
+  const draft = textAhead(text, s.composerDrafts[key] ?? "");
+  const shown = (s.chatId ?? NEW_CHAT_DRAFT) === key;
+  return { composerDrafts: { ...s.composerDrafts, [key]: draft }, refill: shown ? { text: draft, key: (s.refill?.key ?? 0) + 1 } : s.refill };
+}
+
 /** Unsent text goes along when a chat gets its id, or loses it because it did not start. */
 function moveDraft(drafts: Record<string, string>, from: string, to: string): Record<string, string> {
   const { [from]: text, ...others } = drafts;
@@ -252,8 +261,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   send: async (text) => {
     if (get().paused !== null) return get().continueChat(text);
-    set({ pending: text, sendError: null });
     let chatId = get().chatId;
+    // While the chat works the message joins its waiting messages, so it never shows as the one on its way.
+    const waits = chatId !== null && (isRunning(get()) || isBeingSent(waitingIn(chatId)));
+    set(waits ? { sendError: null } : { pending: text, sendError: null });
     let unstarted: ChatTranscript | null = null;
     if (!chatId) {
       const draft = get().draft;
@@ -277,11 +288,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await invoke("chat_send", { chatId: target, text });
       return true;
     } catch (err) {
-      if (unstarted) dropUnstarted(target, unstarted, errorText(err));
+      if (unstarted) dropUnstarted(target, unstarted, text, errorText(err));
       else updateSlot(target, { sendError: errorText(err) });
       return false;
     } finally {
-      updateSlot(target, { pending: null });
+      if (!waits) updateSlot(target, { pending: null });
     }
   },
 
@@ -686,7 +697,7 @@ function slotsWithoutScreenshots(s: ChatState, which: (chatId: string | null) =>
 }
 
 /** Changes a chat's slot, shown or parked; nothing when the chat is neither. */
-function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
+export function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
   useChatStore.setState((s) => {
     if (s.chatId === chatId) return change;
     const slot = s.parked[chatId];
@@ -696,15 +707,20 @@ function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
 
 /**
  * A chat whose first message could not start it (no usable Claude Code or Codex, for example) never
- * began: it is closed, and the pane goes back to the new chat it was, with the reason shown.
+ * began: it is closed, and the pane goes back to the new chat it was, with the reason shown. Messages
+ * already waiting behind the first go back in the box with it.
  */
-function dropUnstarted(chatId: string, draft: ChatTranscript, sendError: string): void {
-  invoke("chat_close", { chatId }).catch((err) => console.warn("[chat] could not close a chat that did not start:", err));
-  useChatStore.setState((s) =>
-    s.chatId === chatId
-      ? { chatId: null, transcript: draft, sendError, pending: null, composerDrafts: moveDraft(s.composerDrafts, chatId, NEW_CHAT_DRAFT) }
-      : { parked: without(s.parked, chatId) },
-  );
+function dropUnstarted(chatId: string, draft: ChatTranscript, first: string, sendError: string): void {
+  const { messages } = waitingIn(chatId);
+  const quietly = (what: Promise<unknown>) => what.catch((err) => console.warn("[chat] could not close a chat that did not start:", err));
+  for (const { id } of messages) void quietly(invoke("chat_queue_remove", { chatId, id }));
+  void quietly(invoke("chat_close", { chatId }));
+  const giveBack = (s: ChatState) => (messages.length === 0 ? {} : draftAhead(s, NEW_CHAT_DRAFT, [first, ...messages.map((m) => m.text)].join("\n\n")));
+  useChatStore.setState((s) => {
+    if (s.chatId !== chatId) return { parked: without(s.parked, chatId), ...giveBack(s) };
+    const back = { chatId: null, transcript: draft, sendError, pending: null, composerDrafts: moveDraft(s.composerDrafts, chatId, NEW_CHAT_DRAFT) };
+    return { ...back, ...giveBack({ ...s, ...back }) };
+  });
 }
 
 const isRunning = (slot: Pick<ChatSlot, "transcript" | "pending">) => slot.pending !== null || slot.transcript.running;
