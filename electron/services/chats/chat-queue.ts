@@ -253,7 +253,7 @@ export class ChatQueue {
     const batch = randomUUID();
     const inIt = () => this.of(chatId).entries.filter((e) => e.batch === batch);
     const settle = (to: (entry: Entry) => Entry | null) => this.change(chatId, (e) => (e.batch === batch ? to(e) : e));
-    const asBefore = (e: Entry): Entry => ({ ...e, state: e.before, batch: null, handover: e.handover === batch ? null : e.handover });
+    const asBefore = (e: Entry): Entry => ({ ...e, state: e.before, batch: null, straight: false, handover: e.handover === batch ? null : e.handover });
     this.set(chatId, { held, entries: entries.map((e) => (going.includes(e) ? { ...e, state: 'sending', batch, before: e.state === 'unsure' ? 'unsure' : 'waiting' } : e)) });
     return {
       id: batch,
@@ -272,7 +272,7 @@ export class ChatQueue {
         own = null;
         this.change(chatId, (e) => (e.batch === batch ? { ...e, straight: false } : e));
       },
-      unsure: () => settle((e) => ({ ...e, state: 'unsure' })),
+      unsure: () => settle((e) => ({ ...e, state: 'unsure', straight: false })),
     };
   }
 

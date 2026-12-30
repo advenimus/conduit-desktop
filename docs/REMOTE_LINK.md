@@ -519,6 +519,16 @@ The first push of a watch is how a phone learns that its host can hold messages.
 the link's session. Until then, and with an older host, it shows Stop as before. Watching a chat again
 in the same session pushes the list again.
 
+A message that was sent or read leaves the list only after its `user_message` event, which names it in
+`waitingIds`: in one session the `chat.event` push comes before the `chat.queue` without it. So when the
+answer to an Edit's `chat.queue_remove` is lost, a phone keeps the text; if the next list lacks the
+message and no loaded `user_message` names it, the text goes in the box. A list says nothing of who took
+a message off it: one the user removed or edited on another screen is gone from it the same way.
+
+Later hosts may add states. A row with a `state` the phone does not know shows with its actions off. A
+list the phone cannot read at all, with a field missing or changed, counts as no list: the phone shows
+Stop alone, and the session goes on.
+
 **`chat.send` with `queue`.** The host does what its own window does: it sends the message, or adds it
 to those waiting while the chat works. Held messages go along, ahead of it, also in a chat that is not
 open. The answer says which: `{"outcome":"sent"}` or `{"outcome":"waiting"}`. A phone whose chat screen shows

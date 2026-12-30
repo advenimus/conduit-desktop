@@ -24,6 +24,7 @@ interface Said {
   result?: unknown;
   error?: { code: string; message: string };
   chatId?: string;
+  event?: { waitingIds?: string[] };
   held?: boolean;
   midReply?: boolean;
   messages?: Array<{ id: string; text: string; state: string; needsEdit: boolean; editable: boolean }>;
@@ -133,6 +134,24 @@ describe('a phone that watches a chat with its waiting messages', () => {
       [false, [['And the logs', 'sending']]],
       [false, [['And the logs', 'unsure']]],
     ]);
+  });
+
+  it('gets the message that names a waiting one before the list without it, sent or read during a reply', async () => {
+    const { a, claude, phone } = await watched(['Skip web-02']);
+    const sent = await a.idOf('Skip web-02');
+    claude.end();
+    await settle();
+    await a.says('Then mail me');
+    const read = await a.idOf('Then mail me');
+    claude.beginHandover()!.read();
+    const said = phone.got();
+    for (const id of [sent, read]) {
+      const named = said.findIndex((m) => m.t === 'chat.event' && m.event?.waitingIds?.includes(id) === true);
+      const listed = said.map((m) => m.t === 'chat.queue' && m.messages!.some((row) => row.id === id)).lastIndexOf(true);
+      const gone = said.findIndex((m, i) => i > listed && m.t === 'chat.queue');
+      expect(named).toBeGreaterThan(-1);
+      expect(named).toBeLessThan(gone);
+    }
   });
 
   it('misses no change made while the watch was set up, and gets no older list after a newer one', async () => {
