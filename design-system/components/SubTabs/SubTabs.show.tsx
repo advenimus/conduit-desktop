@@ -110,6 +110,7 @@ function Pages() {
           {PAGES.map((name) => (
             <SubTab
               key={name}
+              shrinks
               selected={shown === name}
               onSelect={() => setShown(name)}
               icon="globe"
@@ -136,7 +137,7 @@ const show: Show = {
     { title: "States", render: States },
     { title: "A chat's sessions", render: Sessions },
     { title: "Open articles", note: "Long names are cut off. The screen's own rule stays whole under a row that fades.", render: Articles },
-    { title: "Pages of a web session", note: "Cut on both sides: each cut edge fades, and the wheel scrolls the row. The chosen tab stays in view while titles load, unless you scrolled it away.", render: Pages },
+    { title: "Pages of a web session", note: "They shrink before the row scrolls. Cut on both sides: each cut edge fades, and the wheel scrolls the row. The chosen tab stays in view while titles load, unless you scrolled it away.", render: Pages },
   ],
 };
 

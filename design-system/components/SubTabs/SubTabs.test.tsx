@@ -70,6 +70,52 @@ describe("SubTabs", () => {
     expect(screen.getByRole("tab", { selected: true })).toHaveAttribute("title", "Grafana, all dashboards");
   });
 
+  it("keeps every tab at its own width unless it is asked to shrink", () => {
+    render(
+      <SubTabList label="Open articles">
+        <SubTab selected onSelect={() => {}} label="Restart" onClose={() => {}} closeLabel="Close Restart" />
+        <SubTab selected={false} onSelect={() => {}} label="Info" />
+      </SubTabList>,
+    );
+    for (const tab of screen.getAllByRole("tab")) {
+      expect(classes(tab)).toContain("shrink-0");
+      expect(tab.className).not.toContain("min-w-");
+    }
+  });
+
+  it("a shrinking tab gives up words only, down to a width that still holds its drawing and close button", () => {
+    render(
+      <SubTabList label="Pages of this session">
+        <SubTab shrinks selected onSelect={() => {}} icon="globe" label="Storage on the file server" onClose={() => {}} closeLabel="Close tab" />
+      </SubTabList>,
+    );
+    const tab = screen.getByRole("tab");
+    expect(tab.parentElement).toBe(screen.getByRole("tablist").firstElementChild);
+    expect(classes(tab)).not.toContain("shrink-0");
+    expect(classes(tab)).toContain("min-w-[calc-size(max-content,min(size,7.5rem))]");
+    expect(classes(tab)).toContain("max-w-48");
+    const [select, close] = [...tab.querySelectorAll("button")];
+    expect(classes(select)).toContain("min-w-0");
+    expect(classes(select.querySelector("span.truncate"))).toContain("truncate");
+    expect(classes(select.querySelector("svg")!.closest("span"))).toContain("shrink-0");
+    expect(classes(close)).toContain("shrink-0");
+  });
+
+  it("marks where a dragged tab would land and fades the one being dragged", () => {
+    render(
+      <SubTabList label="Pages of this session">
+        <SubTab dropBefore selected={false} onSelect={() => {}} label="Status" onClose={() => {}} closeLabel="Close tab" />
+        <SubTab dragging selected={false} onSelect={() => {}} label="Reports" />
+      </SubTabList>,
+    );
+    const [target, dragged] = screen.getAllByRole("tab");
+    expect(target.querySelector("[data-drop-mark]")).not.toBeNull();
+    expect(dragged.querySelector("[data-drop-mark]")).toBeNull();
+    expect(classes(dragged)).toContain("opacity-50");
+    expect(classes(target)).not.toContain("opacity-50");
+    expect(target).toHaveTextContent(/^Status$/);
+  });
+
   it("gives both buttons of a closable tab their own focus ring", () => {
     render(
       <SubTabList label="Open articles">

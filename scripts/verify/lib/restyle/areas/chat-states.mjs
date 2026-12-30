@@ -1,11 +1,11 @@
 // What a chat can show, beyond the one plain conversation of the chats area: every kind of message,
 // every question, and the edges. The chats are made up and put into the app's own stores
-// (chat-states-data.mjs, chat-states-stage.mjs), so every stop is one the reference does not have.
-// The suite does not list this area; run it with lib/restyle/run-area.mjs. CV_CHAT_EXTRA names a JSON file
+// (chat-states-data.mjs, chat-states-stage.mjs), so no provider runs. CV_CHAT_EXTRA names a JSON file
 // of further stops, [{name, chatId, messages, ...}], see showChat.
 
 import fs from 'node:fs';
 import { area } from '../area.mjs';
+import { settle } from '../camera.mjs';
 import { agent, busyChat, everyMessage, numbered, QUESTIONS, say, shortChat, tool, user } from '../chat-states-data.mjs';
 import { answered, ask, CARD, drawn, fakeSession, nextScreen, ownSessions, providers, scrollToPart, showAll, showChat, toBottom, toTop, unfold, VIEW } from '../chat-states-stage.mjs';
 import { ADDRESS, SHELLS } from '../data.mjs';
@@ -20,7 +20,7 @@ const DIALOG_AGENT = 'Claude Desktop';
 const LONG_TITLE = 'Find out why the shop checkout takes ten seconds for long-standing customers after the Friday release';
 
 const extraStops = () => (process.env.CV_CHAT_EXTRA ? JSON.parse(fs.readFileSync(process.env.CV_CHAT_EXTRA, 'utf8')) : []);
-const shot = (s, name, region = 'content') => s.shot(name, { region, added: true });
+const shot = (s, name, region = 'content') => s.shot(name, { region });
 
 /** The whole chat as screenfuls, from the top: `name`, `name-2`, ... */
 async function screens(s, name) {
@@ -231,6 +231,8 @@ async function edgeStops(s) {
     await showChat(d, { chatId: 'chat-states-effort', messages: shortChat() });
     await pressCss(d, `${VIEW} [data-cv-chat-model]`);
     await seeElement(d, '[data-cv-chat-model-menu]');
+    // The submenu is placed beside the menu as it stands, so the menu has to be done growing.
+    await settle(d.page, d.name);
     await pressCss(d, '[data-cv-chat-flyout="effort"]');
     await seeElement(d, '[data-cv-chat-flyout-panel="effort"]');
     await shot(s, 'effort-menu', 'window');
@@ -319,7 +321,7 @@ export default area({
       await s.part(extra.name, async () => {
         await showChat(d, extra);
         await toBottom(d);
-        await shot(s, extra.name);
+        await s.shot(extra.name, { region: 'content', added: true });
       });
     }
     await narrowStops(s, sessions);

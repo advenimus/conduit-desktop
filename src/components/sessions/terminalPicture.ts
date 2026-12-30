@@ -107,3 +107,44 @@ export function readTerminalPicture(terminal: PicturedTerminal, rows: number, co
   }
   return lines.reverse();
 }
+
+/** The pictures read of a terminal since it last changed, and the colors they were read in. */
+interface Kept {
+  theme: ITheme | undefined;
+  bright: boolean | undefined;
+  /** By size: a Home card and a chat's card ask the same terminal for different ones. */
+  readonly pictures: Map<string, PictureLine[]>;
+}
+
+const keptOf = new WeakMap<Terminal, Kept>();
+
+function watch(terminal: Terminal): Kept {
+  const known = keptOf.get(terminal);
+  if (known) return known;
+  const kept: Kept = { theme: undefined, bright: undefined, pictures: new Map() };
+  const forget = () => kept.pictures.clear();
+  terminal.onWriteParsed(forget);
+  terminal.onResize(forget);
+  // clear() tells of itself only by scrolling.
+  terminal.onScroll(forget);
+  keptOf.set(terminal, kept);
+  return kept;
+}
+
+/**
+ * The terminal's picture, read from its lines only when it was written to, resized or cleared, or took other colors,
+ * since the last time. A card asks once a second, and a silent terminal costs more to read than to leave alone.
+ */
+export function terminalPictureNow(terminal: Terminal, rows: number, columns: number): PictureLine[] {
+  const kept = watch(terminal);
+  const { theme, drawBoldTextInBrightColors: bright } = terminal.options;
+  if (theme !== kept.theme || bright !== kept.bright) {
+    kept.pictures.clear();
+    kept.theme = theme;
+    kept.bright = bright;
+  }
+  const size = `${rows}x${columns}`;
+  const picture = kept.pictures.get(size) ?? readTerminalPicture(terminal, rows, columns);
+  kept.pictures.set(size, picture);
+  return picture;
+}

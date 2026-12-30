@@ -3,7 +3,7 @@ import { cx, PageHeader } from "@conduit/design-system";
 import { useFadingScrollbar } from "../../hooks/useFadingScrollbar";
 import AiActivityCard from "./home/AiActivityCard";
 import AgentLearningsCard, { useAgentLearnings } from "./home/AgentLearningsCard";
-import { ARRIVE, useFactsArrived } from "./home/arrive";
+import { arriveProps, Arriving, useArriving, useFactsArrived } from "./home/arrive";
 import AttentionCard from "./home/AttentionCard";
 import CustomizeMenu from "./home/CustomizeMenu";
 import FavoritesCard from "./home/FavoritesCard";
@@ -44,6 +44,8 @@ function HomePage({ active, homeVaults }: { active: boolean; homeVaults: readonl
   const feedsKnown = useFeedsKnown(active, { recent: shown("recent"), aiActivity: shown("ai-activity") });
   const known = loaded && attention.known && feedsKnown;
   const arrived = useFactsArrived(active, known);
+  const arriving = useArriving(homeVaults.map((h) => h.vault.id), active, arrived);
+  const row = arriveProps(arriving);
   const onScroll = useFadingScrollbar();
 
   const allHidden = HOME_SECTION_IDS.every((id) => settings.hidden.includes(id));
@@ -59,18 +61,18 @@ function HomePage({ active, homeVaults }: { active: boolean; homeVaults: readonl
         />
         {loaded && allHidden && <p className="text-body text-ink-muted">All sections are hidden. Use Customize to show them.</p>}
         {arrived && (
-          <>
+          <Arriving.Provider value={arriving}>
             {shown("attention") && <AttentionCard attention={attention} />}
             {shown("agent-learnings") && learnings.unseen > 0 && <AgentLearningsCard learnings={learnings} />}
             {shown("open-now") && <OpenNowSection />}
             {shown("favorites") && <FavoritesCard />}
-            <div {...ARRIVE} className={cx(ARRIVE.className, PAIR, homeVaults.length === 1 && PAIR_ONE_VAULT)}>
+            <div style={row.style} className={cx(row.className, PAIR, homeVaults.length === 1 && PAIR_ONE_VAULT)}>
               {shown("recent") && <RecentConnectionsCard active={active} openNowShown={shown("open-now")} />}
               {shown("ai-activity") && <AiActivityCard active={active} />}
             </div>
             {shown("agent-learnings") && learnings.unseen === 0 && <AgentLearningsCard learnings={learnings} />}
             {known && !allHidden && <NothingYet active={active} shown={shown} attention={attention} learnings={learnings} />}
-          </>
+          </Arriving.Provider>
         )}
       </div>
     </div>

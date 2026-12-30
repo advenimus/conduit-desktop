@@ -26,6 +26,11 @@
   /* A name that is being changed has its whole box, also in a full row. */
   .cv-tab[data-cv-renaming] { flex: none; }
   .cv-tab > :not(.cv-tab-fill) { position: relative; z-index: 1; }
+  /* The word of a failed session takes no room, and only screen readers have it, until the whole row has room for every
+     such word (useTabRow.ts). */
+  .cv-tab > .cv-tab-failed { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+                             color: var(--c-danger); font-size: var(--c-text-meta); }
+  .cv-tabs[data-cv-failed-words] > .cv-tab > .cv-tab-failed { position: relative; width: auto; height: auto; overflow: visible; clip-path: none; }
   .cv-tab-fill { position: absolute; inset: 0; border: 1px solid transparent; border-radius: var(--c-radius-chip);
                  pointer-events: none; }
   .cv-tab:not([data-active]):hover { color: var(--c-tab-fg-hover); }

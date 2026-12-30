@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { createRef } from "react";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { Button } from "../..";
+import { Button, Kbd } from "../..";
 import { SettingsIcon } from "../../icons";
 import { ownFocusLook, pageFocusLook } from "../../test/focusRing";
 
@@ -217,6 +217,74 @@ describe("Button", () => {
     );
     expect(screen.getByText("Saving").className).not.toContain("opacity");
     expect(screen.getByText("Save")).toHaveClass("disabled:opacity-50");
+  });
+});
+
+describe("a button that may be cut (truncate)", () => {
+  const LONG = "Start a chat about reporting-db-01.branch-office.acme.example";
+  const measure = (words: number, room: number) => {
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(words);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(room);
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("ends its words in dots, keeps its drawings and key hint whole, and is still named by all of them", () => {
+    render(
+      <Button truncate icon="message" iconEnd="chevronDown">
+        {LONG}
+        <Kbd>⌘N</Kbd>
+      </Button>,
+    );
+    const button = screen.getByRole("button", { name: new RegExp(LONG) });
+    expect(screen.getByText(LONG)).toHaveClass("min-w-0", "truncate");
+    for (const drawing of button.querySelectorAll("svg")) expect(drawing.closest(".shrink-0")).not.toBeNull();
+    expect(button).toHaveClass("[&_kbd]:shrink-0");
+    expect(button.querySelector("kbd")).toHaveTextContent("⌘N");
+    expect(button.querySelector(".truncate kbd")).toBeNull();
+  });
+
+  it("says its words in a tooltip only while they are cut", () => {
+    render(<Button truncate>{LONG}</Button>);
+    const words = screen.getByText(LONG);
+    measure(400, 120);
+    fireEvent.pointerEnter(words);
+    expect(words).toHaveAttribute("title", LONG);
+    measure(400, 400);
+    fireEvent.pointerEnter(words);
+    expect(words).not.toHaveAttribute("title");
+  });
+
+  it("keeps words that are written in pieces as one line", () => {
+    const count = 12;
+    render(<Button truncate>Delete {count} entries</Button>);
+    expect(screen.getByRole("button").children).toHaveLength(1);
+    expect(screen.getByText("Delete 12 entries")).toHaveClass("truncate");
+  });
+
+  it("in a narrow bar is still only its drawing, a square that does not give way", () => {
+    render(<Button size="sm" truncate icon="message" iconWhenNarrow aria-label={LONG}>{LONG}</Button>);
+    expect(screen.getByText(LONG)).toHaveClass("hidden", "@xl:inline", "truncate", "min-w-0");
+    expect(screen.getByRole("button", { name: LONG })).toHaveClass("@max-xl:aspect-square", "@max-xl:shrink-0");
+  });
+
+  it("may get narrower than its words, and its className only places it", () => {
+    render(<Button truncate className="mt-3">{LONG}</Button>);
+    expect(screen.getByRole("button")).toHaveClass("min-w-0", "mt-3");
+  });
+
+  it("changes nothing about a button without it, whatever its place says: the words lie in it as they are", () => {
+    render(
+      <>
+        <Button className="shrink-0">Open session</Button>
+        <Button>Save</Button>
+        <Button className="min-w-24">Cancel</Button>
+        <Button className="min-w-0">Narrow place</Button>
+      </>,
+    );
+    for (const words of ["Open session", "Save", "Cancel", "Narrow place"]) {
+      expect(screen.getByText(words).tagName).toBe("BUTTON");
+      expect(screen.getByText(words).className).not.toMatch(/truncate|kbd/);
+    }
   });
 });
 

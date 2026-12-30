@@ -19,6 +19,7 @@ import { installProviderRedirect } from './provider-redirect.mjs';
 import { installRealProviderHome } from './real-provider-home.mjs';
 import { installFakeTouchId } from './fake-touch-id.mjs';
 import { installFixedIdle } from './fixed-idle.mjs';
+import { installPrivateClipboard } from './private-clipboard.mjs';
 
 const appData = process.env.CV_APPDATA;
 const mainJs = process.env.CV_MAIN_JS;
@@ -76,6 +77,8 @@ globalThis.__cvIdle = installFixedIdle(powerMonitor);
 const execSync = cp.execSync;
 cp.execSync = (command, options) =>
   typeof command === 'string' && command.startsWith('ps -axww') ? '' : execSync(command, options);
+// CV_PASTEBOARD: this device's own clipboard (private-clipboard.mjs).
+installPrivateClipboard(cp);
 // CV_PROVIDER_STAND_INS=<bin folder>: every start of claude or codex runs the stand-in there instead.
 globalThis.__cvProviderSpawns = [];
 // Code the harness runs in the main process cannot import() by itself (it is evaluated, not loaded).
@@ -221,6 +224,7 @@ export function writeLauncher(root, { version }) {
   fs.copyFileSync(path.join(HERE, 'real-provider-home.mjs'), path.join(dir, 'real-provider-home.mjs'));
   fs.copyFileSync(path.join(HERE, 'fake-touch-id.mjs'), path.join(dir, 'fake-touch-id.mjs'));
   fs.copyFileSync(path.join(HERE, 'fixed-idle.mjs'), path.join(dir, 'fixed-idle.mjs'));
+  fs.copyFileSync(path.join(HERE, 'private-clipboard.mjs'), path.join(dir, 'private-clipboard.mjs'));
   // app.getAppPath() is this directory; the app registers <appPath>/mcp/dist/index.js with agents.
   linkIfMissing(path.join(REPO, 'mcp'), path.join(dir, 'mcp'));
   // The RDP engine looks for its helper under <appPath>/freerdp-helper/bundle.

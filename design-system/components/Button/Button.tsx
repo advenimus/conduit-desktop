@@ -1,5 +1,6 @@
-import { Children, type AriaAttributes, type ComponentPropsWithRef } from "react";
+import { Children, type AriaAttributes, type ComponentPropsWithRef, type ReactNode } from "react";
 import { COLOR_TRANSITION, cx } from "../shared/cx";
+import { titleWhenCut } from "../shared/cutTitle";
 import { IconSlot, type IconSource } from "../shared/IconSlot";
 import { DISABLED, PLATE, SELECTED_OUTLINE } from "../shared/surfaces";
 import { Spinner } from "../Spinner/Spinner";
@@ -22,6 +23,11 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
    * once more as `aria-label` and `title`.
    */
   iconWhenNarrow?: boolean;
+  /**
+   * The button may get narrower than its words, which then end in dots, with a tooltip that says them whole. For words
+   * that hold a name. Drawings and a Kbd stay whole.
+   */
+  truncate?: boolean;
 }
 
 const BASE = "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md select-none focus-ring-outside";
@@ -85,6 +91,31 @@ const NARROW: Readonly<Record<ButtonSize, string>> = {
   lg: "@max-xl:aspect-square @xl:pl-3.5 @xl:pr-4",
 };
 
+/** The words in boxes of their own, which can be cut. What stands among them, such as a Kbd, stays as it is. */
+function cuttable(label: ReactNode, shown?: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let words = "";
+  const endWords = () => {
+    if (!words) return;
+    parts.push(
+      <span key={`words-${parts.length}`} className={cx("min-w-0 truncate", shown)} onPointerEnter={titleWhenCut}>
+        {words}
+      </span>,
+    );
+    words = "";
+  };
+  for (const child of Children.toArray(label)) {
+    if (typeof child === "string" || typeof child === "number") {
+      words += child;
+      continue;
+    }
+    endWords();
+    parts.push(child);
+  }
+  endWords();
+  return parts;
+}
+
 function boxClasses(size: ButtonSize, iconStart: boolean, iconEnd: boolean, iconOnly: boolean, narrow: boolean): string {
   if (iconOnly) return cx(HEIGHT[size], "aspect-square");
   if (narrow) return cx(HEIGHT[size], NARROW[size]);
@@ -101,6 +132,7 @@ export function Button({
   loadingLabel,
   fullWidth = false,
   iconWhenNarrow = false,
+  truncate = false,
   type = "button",
   disabled,
   className,
@@ -117,6 +149,10 @@ export function Button({
   const iconOnly = Children.toArray(label).length === 0;
   const narrow = iconWhenNarrow && leading !== null && !trailing;
   const filled = variant === "ghost" && isOn(rest);
+  const shown = narrow && !iconOnly ? "hidden @xl:inline" : undefined;
+  let words: ReactNode = label;
+  if (truncate) words = cuttable(label, shown);
+  else if (shown) words = <span className={shown}>{label}</span>;
 
   return (
     <button
@@ -135,12 +171,14 @@ export function Button({
         // A busy button keeps its color: it is at work, not out of reach.
         loading ? "pointer-events-none" : DISABLED,
         fullWidth && "w-full",
+        truncate && "min-w-0 [&_kbd]:shrink-0",
+        truncate && narrow && "@max-xl:shrink-0",
         className,
       )}
       {...rest}
     >
       {leading}
-      {narrow && !iconOnly ? <span className="hidden @xl:inline">{label}</span> : label}
+      {words}
       {trailing && <IconSlot icon={iconEnd} size={16} className="shrink-0" />}
     </button>
   );

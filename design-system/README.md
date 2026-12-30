@@ -8,10 +8,10 @@ The colors, fonts, icons and shared parts of Conduit's desktop app, in one folde
 
 - `npm run design` opens the catalogue at http://localhost:1430: every part in every state, with search and with switches for color scheme, light or dark, icon set and reduced motion. The address keeps all of it, for example `?part=Button&mode=dark&scheme=ember`. Add `&bare` for the part alone.
 - `npm run design:new <Name>` makes a new part with its page, notes and test.
-- `npm run design:check` finds what a screen draws by hand instead of taking a part, a package the folder does not declare, and a color too faint to read. The normal test run does it too.
+- `npm run design:check` finds what a screen draws by hand instead of taking a part, a package the folder does not declare, and a color too faint to read. It also type checks this folder without the app and builds its page on its own (about 6 seconds, needs Google Chrome). `-- --quick` checks the rules only. The normal test run checks the rules and the types.
 - `npm run design:shoot <Name>` takes pictures of a part, light and dark.
 - `npm run design:tokens` writes `tokens/tokens.json` again after a change to the CSS in `tokens/`.
-- `npm run design:standalone` builds a plain web page with this folder installed as a package, and opens every part.
+- `npm run design:standalone` is the last of those checks alone: a plain web page with this folder installed as a package, which opens every part. `-- --keep` leaves the page to look at.
 - `npx tsc -p design-system` checks its types without the app.
 - `npx vitest run design-system` runs its tests as part of the app's. `npx vitest run --config design-system/vitest.config.ts` runs them without the app, also from a copy of this folder somewhere else.
 - `npx vite build --config design-system/vite.config.ts` builds the catalogue on its own, into `catalogue/dist`.
@@ -186,6 +186,10 @@ Seven schemes. A scheme brings one ramp of accent steps, and the key (step 700),
 
 `design:check` and `tokens/__tests__/tokens-cascade.test.ts` check every scheme in both modes: text at 4.5 to 1 on each surface it can meet, and edges, dots and drawings at 3 to 1. The pairs are listed once, in `scripts/lib/tokenContract.ts`.
 
+## The list of exceptions only gets shorter
+
+`scripts/exceptions.json` names what a screen may draw by hand for good. `scripts/exception-ceiling.json` holds how many of each rule it may excuse in all, and `design:check` fails when the list excuses more or fewer. When something leaves the list, `npm run design:check -- --lower` writes the smaller number. A higher number is the owner's call: ask first, then change that file.
+
 ## What is where
 
 | Path | Holds |
@@ -201,7 +205,7 @@ Seven schemes. A scheme brings one ramp of accent steps, and the key (step 700),
 | `components/<Name>/` | One folder for each part (see below); `components/shared/` holds helpers and surfaces that several parts use |
 | `host.ts` | The plug for the app around the parts |
 | `catalogue/` | The page that shows everything. Never part of the app |
-| `scripts/` | The `design:` commands, the contract the tokens keep, and `exceptions.json`: what a screen may draw by hand, each with its reason |
+| `scripts/` | The `design:` commands, the contract the tokens keep, `exceptions.json` (what a screen may draw by hand, each with its reason) and `exception-ceiling.json` (how many of each rule that list may excuse) |
 | `tokens/tokens.json` | The tokens for tools that cannot read CSS, written by `design:tokens` |
 | `test/` | What the tests share: the setup, a stand-in for the app, a reader for the focus rules |
 

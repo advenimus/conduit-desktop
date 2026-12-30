@@ -36,6 +36,21 @@ describe("WebSubTabBar", () => {
     expect(invoke.mock.calls).toEqual([["web_session_close_tab", { sessionId: "s1", tabId: "b" }]]);
   });
 
+  it("shrinks many pages inside the row that scrolls, each keeping its drawing and close button, with New tab beside it", () => {
+    const many = Array.from({ length: 14 }, (_, i) => tab(`p${i}`, `Page number ${i} with a long title`));
+    render(<WebSubTabBar sessionId="s1" tabs={many} activeTabId="p13" />);
+    const list = screen.getByRole("tablist", { name: "Pages of this session" });
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(14);
+    for (const el of tabs) {
+      expect(el.parentElement).toBe(list.firstElementChild);
+      expect(el).not.toHaveClass("shrink-0");
+      expect(el.querySelector("svg")).not.toBeNull();
+      expect(el.querySelector('button[aria-label="Close tab"]')).not.toBeNull();
+    }
+    expect(list).not.toContainElement(screen.getByRole("button", { name: "New tab" }));
+  });
+
   it("moves a page by dragging it onto another", () => {
     const { container } = render(<WebSubTabBar sessionId="s1" tabs={TABS} activeTabId="a" />);
     const [first, , last] = screen.getAllByRole("tab");

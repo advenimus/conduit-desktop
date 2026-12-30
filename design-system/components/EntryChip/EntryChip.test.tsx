@@ -43,6 +43,14 @@ describe("EntryChip", () => {
     expect(named).not.toHaveAttribute("aria-hidden");
   });
 
+  it("lies flat on request, with the same plate and edge and no shadow", () => {
+    const plate = (chip: HTMLElement) => chip.querySelector("svg")!.closest("[class*='border-plate-line']")!;
+    const raised = plate(render(<EntryChip type="ssh" size="sm" />).container).className;
+    const flat = plate(render(<EntryChip type="ssh" size="sm" flat />).container).className;
+    expect(raised).toContain("shadow-raised");
+    expect(flat).toBe(raised.replace(" shadow-raised", ""));
+  });
+
   it("has the green dot only while a session is open", () => {
     const { container, rerender } = render(<EntryChip type="ssh" />);
     expect(container.querySelector("[data-live]")).toBeNull();

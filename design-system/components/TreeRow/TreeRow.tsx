@@ -1,6 +1,6 @@
 import { type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "../../icons";
-import { COLOR_TRANSITION, cx } from "../shared/cx";
+import { cx } from "../shared/cx";
 import { isNumeric } from "../shared/numeric";
 import { RowLeading, RowTrailing, type RowLeadingContent } from "../ListRow/ListRow";
 import { RenameField, type TreeRowRename } from "./RenameField";
@@ -73,7 +73,7 @@ function MetaWords({ words }: { words: string }) {
 }
 
 /** It gives way before the name does, but keeps enough to tell one vault from another. */
-const PLACE = "max-w-42 min-w-14 shrink-99999 justify-end font-normal";
+const PLACE = "max-w-[max(--spacing(42),50%)] min-w-14 shrink-99999 justify-end font-normal";
 
 interface TreeState {
   selected: boolean;
@@ -155,7 +155,6 @@ export function TreeRow({
       aria-selected={selected ? true : undefined}
       className={cx(
         "group/row relative isolate flex h-row min-w-0 items-center gap-2 rounded-md text-body focus-ring",
-        COLOR_TRANSITION,
         // Words, numbers and a star end on one line, 12px from the row's end. A control brings empty space of its own.
         rename || trailing ? "pr-2" : "pr-3",
         container && "font-medium",

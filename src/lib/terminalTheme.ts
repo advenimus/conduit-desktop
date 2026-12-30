@@ -1,5 +1,12 @@
-import type { ITheme } from "@xterm/xterm";
-import { resolveCssColor, type ColorToken } from "./appearance/resolveCssColor";
+import type { ITerminalOptions, ITheme } from "@xterm/xterm";
+import { resolveCssColor, resolveSystemColor, type ColorToken } from "./appearance/resolveCssColor";
+
+/** Windows' contrast themes, and whatever else puts the system's colors in place of the page's. */
+export const FORCED_COLORS = "(forced-colors: active)";
+/** How far apart, at least, a letter and what is behind it are kept under a contrast theme. */
+const FORCED_CONTRAST = 7;
+
+const underForcedColors = () => window.matchMedia(FORCED_COLORS).matches;
 
 const FALLBACKS = {
   dark: { "--c-editor": "#121212", "--c-ink": "#ededed", "--c-ink-muted": "#989898" },
@@ -30,10 +37,38 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 /**
+ * The person chose these colors, often to be rid of large bright areas or faint text, so the terminal takes
+ * them rather than keeping the app's.
+ */
+function systemColors(): ITheme {
+  const background = resolveSystemColor("Canvas");
+  const foreground = resolveSystemColor("CanvasText");
+  const selection = resolveSystemColor("Highlight");
+  return {
+    background,
+    foreground,
+    cursor: foreground,
+    cursorAccent: background,
+    selectionBackground: selection,
+    selectionInactiveBackground: selection,
+    selectionForeground: resolveSystemColor("HighlightText"),
+  };
+}
+
+/**
+ * The colors of a new terminal, or of an open one that has to change. The fixed ANSI colors do not suit every
+ * contrast theme's background, and neither do a program's own, so under one xterm moves them until they can be read.
+ */
+export function terminalColorOptions(): Pick<ITerminalOptions, "theme" | "minimumContrastRatio"> {
+  return { theme: getTerminalTheme(), minimumContrastRatio: underForcedColors() ? FORCED_CONTRAST : 1 };
+}
+
+/**
  * Build a terminal theme from live CSS variables. The terminal sits directly under its pane's tab
  * strip, so its background is --c-editor. Called on every theme/scheme change so the terminal
  * stays in sync.
  * ANSI colors are kept fixed: they're functional (error = red, etc.).
+ * Under forced colors the background, text, cursor and selection are the system's.
  */
 export function getTerminalTheme(): ITheme {
   const isDark = document.documentElement.classList.contains("dark");
@@ -43,12 +78,12 @@ export function getTerminalTheme(): ITheme {
   const fg = tokenColor("--c-ink", mode);
   const muted = tokenColor("--c-ink-muted", mode);
 
+  const surface: ITheme = underForcedColors()
+    ? systemColors()
+    : { background: bg, foreground: fg, cursor: fg, cursorAccent: bg, selectionBackground: hexToRgba(muted, isDark ? 0.3 : 0.25) };
+
   return {
-    background: bg,
-    foreground: fg,
-    cursor: fg,
-    cursorAccent: bg,
-    selectionBackground: hexToRgba(muted, isDark ? 0.3 : 0.25),
+    ...surface,
 
     // ANSI colors: fixed across all schemes
     black: "#1e293b",

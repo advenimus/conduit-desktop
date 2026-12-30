@@ -1,7 +1,6 @@
-import { Button, IconSlot } from "@conduit/design-system";
+import { Button, IconSlot, SessionBar } from "@conduit/design-system";
 import { drivingOf, handBackSession, takeOverSession, useOpenSession } from "../../lib/sessionDriving";
 import CutText from "./CutText";
-import SessionBar from "./SessionBar";
 import ManualSessionBar from "./ManualSessionBar";
 import { useSessionStore } from "../../stores/sessionStore";
 import { moveSessionBackToChat } from "../../lib/showSession";

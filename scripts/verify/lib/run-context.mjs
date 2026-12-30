@@ -19,12 +19,31 @@ const RESERVED_PORTS = new Set([1420, 54321, 54322, 54323, 54324]);
 const KEEP_RUNS = 20;
 const RUN_DIR_NAME = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
 
-/** Keeps the newest KEEP_RUNS run directories under .verify/. */
-function pruneOldRuns() {
-  if (!fs.existsSync(VERIFY_DIR)) return;
-  const runs = fs.readdirSync(VERIFY_DIR).filter((n) => RUN_DIR_NAME.test(n)).sort();
+/** The file in a run folder that holds the run's process number, so a later run leaves a live one alone. */
+const RUNNING_MARK = 'running.pid';
+// Past this, the number in the mark belongs to some later program: no run lasts a day.
+const LONGEST_RUN_MS = 24 * 60 * 60 * 1000;
+
+/** True while the run that owns `runDir` is going. A crashed run is not, so its files get cleaned up. */
+export function stillRunning(runDir) {
+  try {
+    const mark = path.join(runDir, RUNNING_MARK);
+    const pid = Number(fs.readFileSync(mark, 'utf8'));
+    if (!Number.isInteger(pid) || pid <= 0 || Date.now() - fs.statSync(mark).mtimeMs > LONGEST_RUN_MS) return false;
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps the newest KEEP_RUNS run directories under .verify/, and every run that is still going. */
+export function pruneOldRuns(verifyDir = VERIFY_DIR) {
+  if (!fs.existsSync(verifyDir)) return;
+  const runs = fs.readdirSync(verifyDir).filter((n) => RUN_DIR_NAME.test(n)).sort();
   for (const name of runs.slice(0, Math.max(0, runs.length - KEEP_RUNS))) {
-    fs.rmSync(path.join(VERIFY_DIR, name), { recursive: true, force: true });
+    const runDir = path.join(verifyDir, name);
+    if (!stillRunning(runDir)) fs.rmSync(runDir, { recursive: true, force: true });
   }
 }
 
@@ -130,6 +149,7 @@ export function createRunContext({ keep = false } = {}) {
     cloud: path.join(runDir, 'cloud'),
   };
   for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(runDir, RUNNING_MARK), String(process.pid));
   const tmpRoot = path.join(tmpBase(), `cv-${shortId}`);
   fs.mkdirSync(tmpRoot, { recursive: true });
 

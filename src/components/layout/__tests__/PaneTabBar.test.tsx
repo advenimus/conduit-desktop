@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { render, fireEvent, act, waitFor } from "@testing-library/react";
+import { render, fireEvent, act, waitFor, within } from "@testing-library/react";
 import PaneTabBar from "../PaneTabBar";
 import { DragProvider } from "../DragContext";
 import type { PaneEdges } from "../LayoutRenderer";
@@ -303,6 +303,72 @@ describe("PaneTabBar strip", () => {
     });
   });
 
+  describe("the word on failed tabs", () => {
+    let room: number;
+    let resize: () => void;
+
+    // Tabs of 100px edge to edge and no padding. A word adds 40px to its tab while the row says the words show.
+    beforeEach(() => {
+      room = 0;
+      const observers = new Set<ResizeObserverCallback>();
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(private readonly cb: ResizeObserverCallback) { observers.add(cb); }
+        observe() {}
+        unobserve() {}
+        disconnect() { observers.delete(this.cb); }
+      });
+      resize = () => act(() => {
+        const roomEl = document.querySelector(".cv-tabs-room")!;
+        for (const cb of observers) cb([{ target: roomEl } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      });
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        if (this.matches(".cv-tabs-room")) return new DOMRect(0, 0, room, 40);
+        if (this.matches(".cv-tab-failed > span")) return new DOMRect(0, 0, 40, 16);
+        if (!this.matches("[data-cv-tab]")) return new DOMRect();
+        const row = this.parentElement!;
+        const widthOf = (t: Element) => (row.hasAttribute("data-cv-failed-words") && t.querySelector(".cv-tab-failed") ? 140 : 100);
+        const before = [...row.children].slice(0, [...row.children].indexOf(this));
+        return new DOMRect(before.reduce((sum, t) => sum + widthOf(t), 0) - row.scrollLeft, 0, widthOf(this), 28);
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    const at = (width: number) => {
+      room = width;
+      resize();
+    };
+    const wordsShow = (bar: HTMLElement) => bar.querySelector(".cv-tabs")!.hasAttribute("data-cv-failed-words");
+
+    it("shows only while the whole row has room for it, and screen readers hear it once either way", () => {
+      const { bar, tab } = setup();
+      const seen = [600, 440, 439, 300, 439, 440].map((width) => {
+        at(width);
+        expect(tab("s-web").textContent).toBe("web-01Failed");
+        return wordsShow(bar);
+      });
+      expect(seen).toEqual([true, true, false, false, false, true]);
+    });
+
+    it("needs room for every failed tab, and is looked at again when one more fails, though nothing changed size", () => {
+      const { bar } = setup();
+      at(479);
+      expect(wordsShow(bar)).toBe(true);
+      act(() => useSessionStore.getState().updateSessionStatus("s-term", "disconnected", "read ECONNRESET"));
+      expect(wordsShow(bar)).toBe(false);
+      at(480);
+      expect(wordsShow(bar)).toBe(true);
+    });
+
+    it("leaves a row with no failed tab unmarked", () => {
+      const { bar } = setup({ sessions: SESSIONS.filter((s) => s.id !== "s-web") });
+      at(1000);
+      expect(wordsShow(bar)).toBe(false);
+    });
+  });
+
   it("brings a tab whose close button gets the keyboard clear of the fades", () => {
     const { bar, tab } = setup();
     const row = bar.querySelector(".cv-tabs") as HTMLElement;
@@ -429,6 +495,38 @@ describe("PaneTabBar tabs", () => {
     expect(dot("s-web").className).toContain("text-(--c-state-error)");
     expect(dot("s-rdp").getAttribute("title")).toBe("Reconnecting...");
     for (const id of ["s-term", "s-doc", "s-web", "s-rdp"]) expect(dot(id).querySelector("svg")).not.toBeNull();
+  });
+
+  it("says Failed in words beside the red mark, once, and on no other tab", () => {
+    const { tab } = setup();
+    const failed = tab("s-web");
+    const word = within(failed).getByText("Failed");
+    expect(failed.textContent).toBe("web-01Failed");
+    expect(word.closest("[aria-hidden]")).toBeNull();
+    expect(word.parentElement!.previousElementSibling).toBe(failed.querySelector('[data-cv-state="disconnected"]'));
+    expect(word.parentElement!.nextElementSibling).toBe(within(failed).getByRole("button", { name: "Close web-01" }));
+    for (const id of ["s-term", "s-doc", "s-rdp"]) expect(tab(id)).not.toHaveTextContent("Failed");
+  });
+
+  it("follows the session: Failed comes when it drops and goes when it is tried again", () => {
+    const { tab } = setup();
+    act(() => useSessionStore.getState().updateSessionStatus("s-term", "disconnected", "read ECONNRESET"));
+    expect(within(tab("s-term")).getByText("Failed")).toBeInTheDocument();
+    act(() => useSessionStore.getState().updateSessionStatus("s-term", "connecting"));
+    expect(tab("s-term")).not.toHaveTextContent("Failed");
+  });
+
+  it("does not call a command that ran to its end, or a session being reconnected, failed", () => {
+    const { tab } = setup({
+      sessions: [
+        { id: "s-ran", type: "command", title: "uptime", status: "disconnected" },
+        { id: "s-broke", type: "command", title: "backup", status: "disconnected", error: "spawn ENOENT" },
+        { id: "s-again", type: "ssh", title: "db-01", status: "disconnected", metadata: { reconnecting: true } },
+      ],
+    });
+    expect(tab("s-ran")).not.toHaveTextContent("Failed");
+    expect(tab("s-broke")).toHaveTextContent("Failed");
+    expect(tab("s-again")).not.toHaveTextContent("Failed");
   });
 
   it("tells a disconnected tab from a connected one by its shape as well as its colour", () => {

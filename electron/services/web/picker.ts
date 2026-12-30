@@ -17,6 +17,10 @@ export interface PickerResult {
   cancelled?: boolean;
 }
 
+// Conduit's key blue. The highlighter lies in someone else's page, where our CSS cannot reach.
+const KEY_BLUE = '#0f67f5';
+const KEY_BLUE_FILL = `${KEY_BLUE}1a`;
+
 /**
  * Build a script that highlights elements on hover and captures clicks.
  * Returns an IIFE wrapping a Promise that resolves with a JSON PickerResult.
@@ -36,11 +40,11 @@ export function buildSelectorPickerScript(): string {
       // Create highlight overlay
       var overlay = document.createElement('div');
       overlay.id = '__conduit-picker-overlay';
-      overlay.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #3b82f6;background:rgba(59,130,246,0.1);border-radius:3px;transition:all 0.05s ease;display:none;';
+      overlay.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid ${KEY_BLUE};background:${KEY_BLUE_FILL};border-radius:3px;transition:all 0.05s ease;display:none;';
 
       // Label showing tag name
       var label = document.createElement('div');
-      label.style.cssText = 'position:absolute;top:-20px;left:0;background:#3b82f6;color:white;font-size:11px;padding:1px 6px;border-radius:2px;font-family:monospace;white-space:nowrap;pointer-events:none;';
+      label.style.cssText = 'position:absolute;top:-20px;left:0;background:${KEY_BLUE};color:white;font-size:11px;padding:1px 6px;border-radius:2px;font-family:monospace;white-space:nowrap;pointer-events:none;';
       overlay.appendChild(label);
       document.body.appendChild(overlay);
 

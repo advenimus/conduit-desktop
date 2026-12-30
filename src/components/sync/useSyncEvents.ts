@@ -87,9 +87,11 @@ function subscribeMainEvents(): Array<() => void> {
   ];
 }
 
+const openIds = (vaults: ReturnType<typeof useVaultStore.getState>["openVaults"]) => vaults.filter((v) => v.unlocked).map((v) => v.id).join("\n");
+
 /**
  * Wires every personal-sync event of the main process into the stores, and refreshes
- * `sync_get_state` on unlock, lock and window focus. Mount once (SyncLayer).
+ * `sync_get_state` on unlock, lock (of any vault, in front or not) and window focus. Mount once (SyncLayer).
  */
 export function useSyncEvents(): void {
   useEffect(() => {
@@ -97,7 +99,7 @@ export function useSyncEvents(): void {
     const refresh = () => void useSyncStore.getState().refresh();
     window.addEventListener("focus", refresh);
     const unsubVault = useVaultStore.subscribe((s, prev) => {
-      if (s.isUnlocked !== prev.isUnlocked || s.currentVaultPath !== prev.currentVaultPath) refresh();
+      if (s.isUnlocked !== prev.isUnlocked || s.currentVaultPath !== prev.currentVaultPath || (s.openVaults !== prev.openVaults && openIds(s.openVaults) !== openIds(prev.openVaults))) refresh();
     });
     refresh();
     return () => {

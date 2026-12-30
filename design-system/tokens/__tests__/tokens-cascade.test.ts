@@ -39,6 +39,8 @@ const RESCOPE_SELECTOR =
   ':where([role="option"][aria-selected="true"], [role="treeitem"][aria-selected="true"], [role="row"][aria-selected="true"], [role="gridcell"][aria-selected="true"], [data-selected])';
 /** The one rule that changes a surface inside another: a sheet on a dialog or a menu. */
 const ON_OVERLAY_SELECTOR = ".on-overlay";
+/** And its match for rows that lie straight on light's canvas: their pointer fill. */
+const ON_CANVAS_SELECTOR = ".light .on-canvas";
 const COMBOS = SCHEME_IDS.flatMap((scheme) => MODES.map((mode) => ({ scheme, mode })));
 
 let root: Root;
@@ -88,7 +90,7 @@ describe("token cascade", () => {
         expect([...rule.decls.keys()].every((p) => p.startsWith("--c-motion-"))).toBe(true);
         continue;
       }
-      if (rule.selector === RESCOPE_SELECTOR || rule.selector === ON_OVERLAY_SELECTOR) continue;
+      if (rule.selector === RESCOPE_SELECTOR || rule.selector === ON_OVERLAY_SELECTOR || rule.selector === ON_CANVAS_SELECTOR) continue;
       for (const part of rule.parts) {
         const known = MODE_BASE.has(part) || SCHEME_SELECTOR.test(part) || OS_SELECTOR.test(part);
         expect(known, `unexpected token selector ${part}`).toBe(true);
@@ -137,7 +139,7 @@ describe("token cascade", () => {
 
   it("the selector model covers every token selector", () => {
     for (const rule of rules) {
-      if (rule.selector === RESCOPE_SELECTOR) continue;
+      if (rule.selector === RESCOPE_SELECTOR || rule.selector === ON_CANVAS_SELECTOR) continue;
       for (const part of rule.parts) expect(matchRoot(part, { mode: "dark", scheme: "ocean" }), part).not.toBeNull();
     }
   });

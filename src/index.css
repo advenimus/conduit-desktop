@@ -4,6 +4,7 @@
 @import "./styles/components/sash.css";
 @import "./styles/components/titlebar.css";
 @import "./styles/components/prose.css";
+@import "./styles/components/answeredFold.css";
 @plugin "@tailwindcss/typography";
 
 /* Only what ships: a class named in a test, a document or the catalogue is not a class the app uses. */

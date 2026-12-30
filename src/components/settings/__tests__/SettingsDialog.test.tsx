@@ -381,3 +381,37 @@ describe("SettingsDialog on the Dialog primitive", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+/** jsdom draws no transitions, so this is about the switch on the page that turns them off; the live check sees them. */
+describe("a settings page before the person touches it", () => {
+  const page = () => document.querySelector<HTMLElement>("[data-cv-settings-page]")!;
+  const holdsStill = () => page().hasAttribute("data-untouched");
+
+  async function open() {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await screen.findByText("preview hugeicons");
+  }
+
+  it("holds what is on it still, so values that arrive do not slide or fade into place", async () => {
+    await open();
+    expect(holdsStill()).toBe(true);
+    expect(page()).toHaveClass("data-untouched:**:transition-none");
+  });
+
+  it.each([
+    ["a press of the pointer", () => fireEvent.pointerDown(screen.getByText("preview hugeicons"))],
+    ["a key", () => fireEvent.keyDown(screen.getByText("preview hugeicons"), { key: " " })],
+  ])("moves again from %s on, before the change that press makes", async (_name, touch) => {
+    await open();
+    touch();
+    expect(holdsStill()).toBe(false);
+  });
+
+  it("holds the next page still again, as that one loads anew", async () => {
+    await open();
+    fireEvent.pointerDown(screen.getByText("preview hugeicons"));
+    fireEvent.click(screen.getByText("nav rdp"));
+    expect(holdsStill()).toBe(true);
+  });
+});
+

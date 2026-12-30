@@ -9,7 +9,7 @@ What happened, one thing after the other: a small ring for each, and a thin line
 
 - Things that have no order in time: `ListRow`.
 - Steps a person still has to do. The rings say "done".
-- A long log with columns to compare and filter. It needs a head of its own.
+- A long log with columns to compare and filter, under heads of their own, such as the Activity page: rows with columns, in a `ListRow` of size `lg`. It is the row a `TimelineItem` is made of, so height, hover and focus are the same.
 
 ## Good to know
 

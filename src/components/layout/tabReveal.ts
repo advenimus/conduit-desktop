@@ -25,6 +25,29 @@ const contentWidth = (spans: readonly TabSpan[], inset: number) => (spans[spans.
 
 const allFit = (spans: readonly TabSpan[], { viewport, inset }: RowScroll) => contentWidth(spans, inset) <= viewport + ROUNDING_PX;
 
+/** Layout rounds each width to a 64th of a pixel, so a row that misses its room by less than this still fits it. */
+const FIT_SLACK_PX = 0.25;
+
+export interface FailedWords {
+  /** What the names lack now to show as whole as they ever do. */
+  readonly cut: number;
+  /** What the word of each failed tab adds to its tab: its own width and the gap before it. */
+  readonly words: readonly number[];
+  /** Whether the words show in the measured row, so that its spans hold them. */
+  readonly shown: boolean;
+}
+
+/**
+ * Whether the row has room for the word of every failed tab without cutting a name. It adds them up from the row as it is
+ * without any, so the answer is the same before the words show and after.
+ */
+export function wordsFit(spans: readonly TabSpan[], { viewport, inset }: RowScroll, { cut, words, shown }: FailedWords): boolean {
+  if (words.length === 0) return false;
+  const added = words.reduce((sum, width) => sum + width, 0);
+  const bare = contentWidth(spans, inset) + cut - (shown ? added : 0);
+  return bare + added <= viewport + FIT_SLACK_PX;
+}
+
 /** Whether a tab shows whole with the row scrolled to `offset`. */
 export const isWhole = (span: TabSpan, offset: number, { viewport, inset }: RowScroll) =>
   offset <= span.start - inset + ROUNDING_PX && offset + viewport >= span.end + inset - ROUNDING_PX;

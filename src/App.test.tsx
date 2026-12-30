@@ -498,3 +498,113 @@ describe("the unlock form", () => {
     await waitFor(() => expect((screen.getByPlaceholderText("Enter master password") as HTMLInputElement).value).toBe(""));
   });
 });
+
+describe("a remote desktop whose server stops", () => {
+  let store: typeof import("./stores/sessionStore").useSessionStore;
+  let entryStore: typeof import("./stores/entryStore").useEntryStore;
+  let StatusDot: typeof import("./components/sessions/SessionStatusDot").default;
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+
+  beforeAll(async () => {
+    stubElectron(null);
+    store = (await import("./stores/sessionStore")).useSessionStore;
+    entryStore = (await import("./stores/entryStore")).useEntryStore;
+    StatusDot = (await import("./components/sessions/SessionStatusDot")).default;
+    vi.unstubAllGlobals();
+  });
+
+  const emit = (channel: string, payload: unknown) => act(async () => [...(listeners.get(channel) ?? [])].forEach((l) => l(payload)));
+  const stop = (error: string | null, sessionId = "r1") => emit("rdp:status", { sessionId, status: "disconnected", error });
+  const tab = () => store.getState().sessions.find((s) => s.id === "r1");
+
+  /** `views: false` leaves App on its loading screen, so the tab has no view anywhere. */
+  async function open(more: Partial<import("./stores/sessionStore").Session> = {}, { views = true } = {}): Promise<void> {
+    listeners.clear();
+    stubElectron("local", { replies: OPEN_VAULT, ...(views ? {} : { pending: new Promise(() => {}) }) });
+    vi.mocked(window.electron.on).mockImplementation((channel: string, listener: (payload: unknown) => void) => {
+      const own = listeners.get(channel) ?? new Set();
+      listeners.set(channel, own.add(listener));
+      return () => void own.delete(listener);
+    });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    renderApp();
+    if (views) await mainLayoutShown();
+    act(() => store.getState().addSession({ id: "r1", type: "rdp", title: "DC-01", status: "connected", entryId: "r1", ...more }));
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    act(() => store.getState().clearAll());
+  });
+
+  /** A chat's session: its view stays in the page, out of sight, while another tab is in front. */
+  const unseen = { chatId: "c1" };
+
+  it.each([["out of sight", { views: true }], ["with no view at all", { views: false }]] as const)("marks a tab %s as dropped", async (_, how) => {
+    await open(unseen, how);
+    expect(document.querySelector('[data-cv-session-screen="r1"]') === null).toBe(!how.views);
+    await stop("Process exited with code 1");
+    expect(tab()).toMatchObject({ status: "disconnected", error: "Process exited with code 1" });
+    const { container } = render(<StatusDot session={tab()!} />);
+    expect(container.firstElementChild).toHaveAttribute("data-cv-state", "disconnected");
+  });
+
+  it("keeps no error when the server ends the session cleanly, so the history does not call it dropped", async () => {
+    await open(unseen);
+    await stop(null);
+    expect(tab()).toMatchObject({ status: "disconnected", error: null });
+  });
+
+  it("shows one error page, with the view's own words", async () => {
+    await open();
+    await stop(null);
+    expect(screen.getAllByText("Connection error")).toHaveLength(1);
+    expect(screen.getByText("Session disconnected")).toBeInTheDocument();
+    expect(tab()).toMatchObject({ status: "disconnected" });
+  });
+
+  it.each(["connecting", "connected"] as const)("is not a failure while the tab is reconnecting (%s)", async (status) => {
+    await open({ ...unseen, status, metadata: { reconnecting: true } });
+    await stop("Process exited with code 1");
+    expect(tab()).toMatchObject({ status });
+    expect(tab()?.error).toBeFalsy();
+  });
+
+  it("goes connecting and then connected on Reconnect, with the error gone", async () => {
+    await open(unseen);
+    act(() => entryStore.setState({ entries: [{ id: "r1", name: "DC-01", entry_type: "rdp", folder_id: null, sort_order: 0, host: "10.0.0.5", port: 3389, credential_id: null, username: null, domain: null, icon: null, color: null, config: {}, tags: [], is_favorite: false, created_at: "", updated_at: "" } as never] }));
+    await stop("Process exited with code 1");
+    expect(tab()?.status).toBe("disconnected");
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel, args) => (channel === "rdp_connect" ? Promise.resolve({ sessionId: "r1", width: 800, height: 600 }) : answer(channel, args)));
+    vi.useFakeTimers();
+    let done!: Promise<void>;
+    act(() => void (done = entryStore.getState().reconnectSession("r1")));
+    expect(tab()).toMatchObject({ status: "connecting", error: null, metadata: { reconnecting: true } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+      await done;
+    });
+    expect(tab()).toMatchObject({ status: "connected", error: null, metadata: { reconnecting: false } });
+  });
+
+  it("closes the tab when it is closed, though the connection says goodbye while closing", async () => {
+    await open(unseen);
+    const answer = invoke.getMockImplementation()!;
+    invoke.mockImplementation((channel, args) => {
+      if (channel !== "rdp_disconnect") return answer(channel, args);
+      [...(listeners.get("rdp:status") ?? [])].forEach((l) => l({ sessionId: "r1", status: "disconnected", error: null }));
+      return Promise.resolve(null);
+    });
+    await act(() => store.getState().closeSession("r1"));
+    expect(tab()).toBeUndefined();
+    await stop(null);
+    expect(tab()).toBeUndefined();
+  });
+
+  it("leaves a tab of another session alone", async () => {
+    await open(unseen);
+    await stop("gone", "r2");
+    expect(tab()?.status).toBe("connected");
+  });
+});

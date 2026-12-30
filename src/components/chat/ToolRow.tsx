@@ -1,11 +1,12 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useRef, useState } from "react";
 import { IconSlot, Spinner, StatusText, cx } from "@conduit/design-system";
 import type { Question } from "../ai/ApprovalQuestionBody";
 import ApprovalCard from "./ApprovalCard";
 import AnswerLines from "./AnswerLines";
 import FoldArrow from "./FoldArrow";
 import { FOLDED_BODY, FOLDED_HEAD, RAW_TEXT } from "./foldedRow";
-import { useArrival } from "./useArrival";
+import { foldFrom, folding, type Fold } from "./answeredFold";
+import { answerWords } from "../../../electron/services/chats/answer-words";
 import { toolDisplayName } from "../../lib/toolName";
 import { toolErrorLine } from "../../lib/toolErrorLine";
 import { toolSummary } from "../../lib/toolSummary";
@@ -64,14 +65,13 @@ function Summary({ text }: { text: string }) {
   );
 }
 
-function FoldedCall({ block, wasAsked }: { block: ToolBlock; wasAsked: boolean }) {
-  const arrival = useArrival(wasAsked);
+function FoldedCall({ block, fold, onFolded }: { block: ToolBlock; fold: Fold | null; onFolded: () => void }) {
   const refused = block.refused === true;
   const failure = block.status === "error" && !refused ? toolErrorLine(block.output) : "";
   const name = toolDisplayName(block.name);
   const summary = toolSummary(block.input);
   return (
-    <details data-cv-chat-tool={block.status} className={cx("group text-body", arrival.className)} onAnimationEnd={arrival.onAnimationEnd}>
+    <details data-cv-chat-tool={block.status} className={cx("group text-body", fold && "cv-fold")} {...(fold && folding(fold, onFolded))}>
       <summary className={cx(FOLDED_HEAD, "py-1")}>
         <FoldArrow />
         <span className="flex min-w-0 flex-1 flex-col">
@@ -89,13 +89,20 @@ function FoldedCall({ block, wasAsked }: { block: ToolBlock; wasAsked: boolean }
   );
 }
 
+/** The box the question leaves behind, from the moment it is answered until the row has taken its place. */
+function useAnsweredFold(asking: boolean) {
+  const card = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<{ asking: boolean; fold: Fold | null }>({ asking, fold: null });
+  // Measured as the row is drawn again, while the page still shows the card.
+  if (state.asking !== asking) setState({ asking, fold: asking ? null : foldFrom(card.current) });
+  return { card, fold: state.fold, done: () => setState((now) => ({ ...now, fold: null })) };
+}
+
 /** One tool call: a quiet folded row, with who answered its question when one was asked; the waiting question while it waits. */
 export default function ToolRow({ block, question }: { block: ToolBlock; question?: Question }) {
-  const asking = question !== undefined;
-  const wasAsked = useRef(false);
-  useEffect(() => {
-    wasAsked.current = asking;
-  }, [asking]);
-  if (question) return <ApprovalCard question={question} data-cv-chat-tool="asking" meta="Waiting for your OK" />;
-  return <FoldedCall block={block} wasAsked={wasAsked.current} />;
+  const { card, fold, done } = useAnsweredFold(question !== undefined);
+  if (question) return <ApprovalCard ref={card} question={question} data-cv-chat-tool="asking" meta="Waiting for your OK" />;
+  // Conduit that stopped waiting answered nothing.
+  const stopped = block.answer !== undefined && answerWords(block.answer).tone === "stopped";
+  return <FoldedCall block={block} fold={stopped ? null : fold} onFolded={done} />;
 }

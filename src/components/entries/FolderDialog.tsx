@@ -77,25 +77,27 @@ export default function FolderDialog({ onClose, parentId, editingFolderId }: Fol
       <DialogHeader />
       {isViewerInTeamVault && <ViewOnlyNotice />}
 
-      <DialogBody>
-        <div className="space-y-4">
-          <Field label="Folder name">
-            <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Production servers" autoFocus />
-          </Field>
-          <Field label="Appearance" group>
-            <AppearancePickers
-              // A folder has no chip, here as in the tree.
-              preview={<FolderIcon size={16} className={colorResult.className} style={colorResult.style} />}
-              customIcon={customIcon}
-              setCustomIcon={setCustomIcon}
-              customColor={customColor}
-              setCustomColor={setCustomColor}
-            />
-          </Field>
-        </div>
-      </DialogBody>
+      <div className="mt-1 flex min-h-0 flex-1 flex-col border-y border-hairline">
+        <DialogBody divided>
+          <div className="space-y-4">
+            <Field label="Folder name">
+              <TextInput value={name} onChange={(e) => setName(e.target.value)} placeholder="Production servers" autoFocus />
+            </Field>
+            <Field label="Appearance" group>
+              <AppearancePickers
+                // A folder has no chip, here as in the tree.
+                preview={<FolderIcon size={16} className={colorResult.className} style={colorResult.style} />}
+                customIcon={customIcon}
+                setCustomIcon={setCustomIcon}
+                customColor={customColor}
+                setCustomColor={setCustomColor}
+              />
+            </Field>
+          </div>
+        </DialogBody>
+      </div>
 
-      <DialogFooter>
+      <DialogFooter divided>
         <Button onClick={onClose}>Cancel</Button>
         <Button
           type="submit"

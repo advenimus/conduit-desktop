@@ -129,7 +129,7 @@ export default area({
       await cardsShow(d, 4);
       await picturesDrawn(d);
       await saved(d);
-      await s.shot('home-open-now', { region: 'window', added: true });
+      await s.shot('home-open-now', { region: 'window' });
       await press(d, 'Show all');
       await cardsShow(d, 5);
       // A card draws only while it is in view, and the fifth starts below the window.
@@ -141,7 +141,7 @@ export default area({
       const cards = await openCards(d);
       s.rule('home-open-now-all', cards.map((c) => c.name).join() === 'Build Mac,DC-01,Status page,db-01,web-01', `the cards are ${cards.map((c) => c.name).join()}`);
       for (const card of cards) s.rule('home-open-now-all', card.drawn, `the card of ${card.name} has an empty picture`);
-      await s.shot('home-open-now-all', { region: 'window', added: true });
+      await s.shot('home-open-now-all', { region: 'window' });
       await press(d, 'Show fewer');
       await scrollHome(d, 'top');
       await closeAllBut(d, ids.web);
@@ -152,7 +152,7 @@ export default area({
       await pressAddressSetting(d);
       const words = await homeWords(d);
       for (const address of ['10.0.', 'grafana.acme.example']) s.rule('home-addresses-hidden', !words.includes(address), `Home still says ${address}`);
-      await s.shot('home-addresses-hidden', { region: 'window', added: true });
+      await s.shot('home-addresses-hidden', { region: 'window' });
       await pressAddressSetting(d);
       await see(d, ADDRESS.web.host, { scope: '[data-cv-home]' });
     });

@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import { ApprovalCard as Card, type ApprovalFact } from "@conduit/design-system";
 import { ACTION_TEXT_CUT, ACTION_TEXT_LABEL, actionText } from "../ai/ActionText";
 import { QuestionBody, asksAlways, questionIcon, type Question, type ToolCallDetail } from "../ai/ApprovalQuestionBody";
@@ -57,7 +57,7 @@ type Props = {
   question: Question;
   /** Quiet words at the right of the title. */
   meta?: ReactNode;
-} & Omit<ComponentPropsWithoutRef<"div">, "children" | "title">;
+} & Omit<ComponentPropsWithRef<"div">, "children" | "title">;
 
 function WaitingQuestion({ question, meta, ...rest }: Props) {
   const { detail } = question;

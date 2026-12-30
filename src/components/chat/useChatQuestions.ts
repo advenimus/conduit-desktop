@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Question } from "../ai/ApprovalDialog";
 import { followQuestions } from "../ai/questionFeed";
 
@@ -16,5 +16,6 @@ export function useChatQuestions(chatId: string | null): Question[] {
     return followQuestions(add, (requestId) => setQuestions((qs) => qs.filter((q) => q.request_id !== requestId)), "chat");
   }, [chatId]);
 
-  return questions;
+  // Until the effect above has run for another chat, the list still holds the last one's.
+  return useMemo(() => (questions.every((q) => q.chat?.id === chatId) ? questions : questions.filter((q) => q.chat?.id === chatId)), [questions, chatId]);
 }

@@ -670,6 +670,123 @@ describe('the menu page', () => {
   });
 });
 
+describe("the menu's opening motion", () => {
+  const read = (file: string) => fs.readFileSync(new URL(`../../../design-system/tokens/${file}`, import.meta.url), 'utf8');
+  const token = (name: string) => new RegExp(`${name}: ([^;]+);`).exec(read('core.css'))![1];
+  const render = (at = { x: 100, y: 100, anchorRight: false }, input: unknown[] = items(2)) => {
+    const model = buildMenuModel(input);
+    const layout = layoutMenu(model, { ...at, workArea: WORK_AREA });
+    return buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.dark, shadow: MENU_SHADOWS.dark, chevronSvg: null, platform: 'linux' });
+  };
+  const load = (html: string) => new JSDOM(html, { runScripts: 'dangerously', virtualConsole: new VirtualConsole() }).window;
+  const cornerOf = (html: string, panel: string) => load(html).document.querySelector(panel)!.getAttribute('data-from');
+  /** The rules that only apply to someone who has not asked for less motion, and everything else. */
+  const split = (html: string) => {
+    const moving = html.split('\n').filter((line) => line.startsWith('@media (prefers-reduced-motion:no-preference)'));
+    return { moving: moving.join('\n'), still: html.split('\n').filter((line) => !moving.includes(line) && !line.startsWith('@keyframes')).join('\n') };
+  };
+
+  it("opens as the app's own menu does: its keyframes, time and easing, on opacity and size alone", () => {
+    const popIn = /@keyframes cv-pop-in \{\s*from \{\s*opacity: 0;\s*transform: (scale\([\d.]+\));/.exec(read('parts.css'))![1];
+    const html = render();
+    expect(html).toContain(`@keyframes pop{from{opacity:0;transform:${popIn}}}`);
+    expect(split(html).moving).toContain(`.m,.sm{animation:pop ${token('--c-motion-open')} ${token('--c-ease-out')} backwards}`);
+  });
+
+  it('moves nothing for someone who asked for less motion, and never hides the menu from them', () => {
+    const { still } = split(render());
+    expect(still).not.toMatch(/animation|transition|opacity:/);
+  });
+
+  it.each([
+    ['below and right of the pointer', { x: 100, y: 100, anchorRight: false }, 'top left'],
+    ['hung from its right edge', { x: 900, y: 100, anchorRight: true }, 'top right'],
+    ['flipped left and up at the screen corner', { x: 1900, y: 1070, anchorRight: false }, 'bottom right'],
+    ['flipped up at the bottom edge', { x: 100, y: 1070, anchorRight: false }, 'bottom left'],
+  ])('grows from the pointer when it opens %s', (_case, at, corner) => {
+    const html = render(at);
+    expect(cornerOf(html, '.m')).toBe(corner);
+    expect(html).toContain(`[data-from="${corner}"]{transform-origin:${corner}}`);
+  });
+
+  it('grows a side menu from the side its parent is on', () => {
+    const withSide = [{ id: 'p', label: 'P', children: items(2) }];
+    expect(cornerOf(render({ x: 100, y: 100, anchorRight: false }, withSide), '.sm')).toBe('top left');
+    expect(cornerOf(render({ x: 1600, y: 100, anchorRight: false }, withSide), '.sm')).toBe('top right');
+  });
+
+  it('starts itself if the app never says the window is up, so a menu is never left unseen', async () => {
+    const page = load(render());
+    expect(page.document.body.classList.contains('play')).toBe(false);
+    await vi.waitFor(() => expect(page.document.body.classList.contains('play')).toBe(true), { timeout: 2000 });
+    page.close();
+  });
+
+  it('takes keys and clicks before the motion starts', () => {
+    const logs: string[] = [];
+    const virtualConsole = new VirtualConsole();
+    virtualConsole.on('log', (message: unknown) => logs.push(String(message)));
+    const { document, KeyboardEvent, MouseEvent, close } = new JSDOM(render(), { runScripts: 'dangerously', virtualConsole }).window;
+    expect(document.body.classList.contains('play')).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    document.querySelectorAll('.i')[1].dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(logs).toEqual(['__MENU__:0', '__MENU__:1']);
+    close();
+  });
+
+  describe('in its window', () => {
+    registerMenuHandlers();
+    const handler = electron.handlers.get('show_context_menu_popup')!;
+    const open = () => {
+      electron.windows.length = 0;
+      electron.pageScript.mockClear();
+      const pending = handler({}, { items: items(1), x: 0, y: 0 }) as Promise<string | null>;
+      const win = electron.windows[0];
+      const close = async () => {
+        win.events.get('blur')!();
+        await pending;
+      };
+      return { win, close };
+    };
+    /** What the scripts sent to the window do to its page. */
+    const played = (win: { url: string }) => {
+      const page = load(decodeURIComponent(win.url.replace('data:text/html;charset=utf-8,', '')));
+      for (const [code] of electron.pageScript.mock.calls) (page as unknown as { eval(code: string): void }).eval(code);
+      const playing = page.document.body.classList.contains('play');
+      page.close();
+      return playing;
+    };
+
+    it('starts the motion when the window shows, not while it is still hidden', async () => {
+      font.script = null;
+      const { win, close } = open();
+      expect(electron.pageScript).not.toHaveBeenCalled();
+      win.contentEvents.get('did-finish-load')!();
+      expect(win.shown).toBe(true);
+      expect(played(win)).toBe(true);
+      await close();
+    });
+
+    it('does not wait for the motion to start before showing', async () => {
+      font.script = null;
+      electron.pageScript.mockReturnValueOnce(new Promise(() => undefined));
+      const { win, close } = open();
+      win.contentEvents.get('did-finish-load')!();
+      expect(win.shown).toBe(true);
+      await close();
+    });
+
+    it('closes the moment an item is chosen', async () => {
+      font.script = null;
+      const { win } = open();
+      win.contentEvents.get('did-finish-load')!();
+      win.contentEvents.get('console-message')!({ message: '__MENU__:0' });
+      expect(win.closed).toBe(true);
+    });
+  });
+});
+
 describe('show_context_menu_popup', () => {
   registerMenuHandlers();
   const handler = electron.handlers.get('show_context_menu_popup')!;
@@ -700,7 +817,7 @@ describe('show_context_menu_popup', () => {
     it('shows right away in the system font, and asks for the font again, while it has not arrived', async () => {
       const { win, close } = open();
       expect(win.shown).toBe(true);
-      expect(electron.pageScript).not.toHaveBeenCalled();
+      expect(electron.pageScript.mock.calls.flat().filter((code) => code.includes('FontFace') || code === 'add the font')).toEqual([]);
       expect(font.load).toHaveBeenCalledTimes(1);
       await close();
     });

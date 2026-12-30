@@ -42,6 +42,9 @@ function startWebgl(terminal: Terminal): WebglRenderer {
 /** The display of an xterm terminal, which it opens in `element` once that is first shown. */
 export function createXtermDisplay(terminal: Terminal, fitAddon: FitAddon, element: HTMLElement): TerminalDisplay {
   const applyColors = keepColors(terminal);
+  // Under forced colors the terminal's theme is the system's already. The page's own repainting would take
+  // away what xterm draws with boxes when it has no WebGL: the cursor, the selection, inverse text.
+  element.classList.add("forced-color-adjust-none");
   return new TerminalDisplay({
     isShown: () => isElementShown(element),
     open: () => {

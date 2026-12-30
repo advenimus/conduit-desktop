@@ -75,8 +75,6 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
   // (triggered by framebuffer/canvas drift) is still propagating through React.
   const resyncTargetRef = useRef<string>("");
   const [cursorStyle, setCursorStyle] = useState<string>("default");
-  const isConnected = useRef(status === "connected");
-  const [error, setError] = useState<string | null>(connectionError ?? null);
   const sessionMetadata = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId)?.metadata);
   const gatewayName = sessionMetadata?.gatewayName as string | null | undefined;
   const gatewayHost = sessionMetadata?.gatewayHost as string | null | undefined;
@@ -251,14 +249,6 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
     };
   }, []);
 
-  // Reset local error state when reconnecting (status transitions to "connecting")
-  useEffect(() => {
-    if (status === "connecting") {
-      setError(null);
-      isConnected.current = false;
-    }
-  }, [status]);
-
   useRemoteClipboard({
     sessionId,
     protocol: "rdp",
@@ -299,14 +289,6 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
 
     return { width: w, height: h, desktopScaleFactor, deviceScaleFactor };
   }, [enableHighDpi]);
-
-  // Sync status prop to internal refs/state
-  useEffect(() => {
-    isConnected.current = status === "connected";
-    if (status === "disconnected" && connectionError) {
-      setError(connectionError);
-    }
-  }, [status, connectionError]);
 
   // Sync dimensions when props change (e.g. connecting→connected transition)
   useEffect(() => {
@@ -353,7 +335,6 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
         ctx.putImageData(new ImageData(clamped, width, height), x, y);
       }
     });
-    isConnected.current = true;
 
     return unlisten;
   }, [sessionId]);
@@ -363,19 +344,6 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
     const container = containerRef.current;
     if (status === "connected" && container) return reportOnScreen("rdp", sessionId, container);
   }, [sessionId, status]);
-
-  // Listen for session status changes (e.g., unexpected disconnect from resize crash)
-  useEffect(() => onSessionEvent<{ sessionId: string; status: string; error: string | null }>("rdp:status", sessionId, (change) => {
-    if (change.status !== "disconnected") return;
-    // Ignore disconnect events while reconnecting — the reconnect flow
-    // triggers rdp_disconnect which emits this event, but we don't want
-    // to show the error screen during the reconnection process.
-    const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
-    if (session?.metadata?.reconnecting) return;
-
-    setError(change.error || "Session disconnected");
-    isConnected.current = false;
-  }), [sessionId]);
 
   // Listen for server-initiated resize events (RDPEDISP)
   useEffect(() => onSessionEvent<{ sessionId: string; width: number; height: number }>("rdp:resize", sessionId, ({ width, height }) => {
@@ -780,8 +748,8 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
     return <SessionConnecting sessionId={sessionId} text={gatewayName ? `Connecting through gateway ${gatewayName}` : undefined} detail={gatewayName ? gatewayHost ?? undefined : undefined} />;
   }
 
-  if (error || status === "disconnected") {
-    return <ConnectionError sessionId={sessionId} entryId={entryId} error={error} sessionType="rdp" onClose={onClose} />;
+  if (status === "disconnected" || connectionError) {
+    return <ConnectionError sessionId={sessionId} entryId={entryId} error={connectionError ?? "Session disconnected"} sessionType="rdp" onClose={onClose} />;
   }
 
   return (

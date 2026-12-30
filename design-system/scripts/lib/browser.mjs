@@ -9,10 +9,24 @@ const asLines = (complaints) =>
     return `${[first, second, third].filter(Boolean).join(", ")}${more.length > 0 ? ` and ${more.length} more` : ""}: ${text}`;
   });
 
+/**
+ * Saves a picture of the whole page, or of one element. The window is made as tall as the page first: Chrome's own
+ * full-page capture loses the scroll bar of a box that flex layout sized. The picture waits for two drawn frames,
+ * or parts of the page can still show what the smaller window had there.
+ */
+export async function takePicture(page, file, element = null) {
+  const { width, height } = page.viewportSize();
+  const whole = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width, height: Math.max(height, whole) });
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+  await (element ?? page).screenshot({ path: file, animations: "disabled" });
+}
+
 /** Runs `work(page, job, note)` for every job in a hidden Chrome, a few at a time. Returns what the pages complained about. */
 export async function visitPages(jobs, work, { nameOf = String, ...look } = {}) {
   const complaints = new Map();
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  // Headless Chrome hides scroll bars unless told not to, and a picture without them is not what the app shows.
+  const browser = await chromium.launch({ channel: "chrome", headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
   try {
     const context = await browser.newContext(look);
     const queue = [...jobs];

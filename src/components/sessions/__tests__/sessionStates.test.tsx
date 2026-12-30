@@ -223,6 +223,11 @@ describe("RdpView states (restyle)", () => {
     expect(container.querySelector(LEGACY)).toBeNull();
   });
 
+  it("says Session disconnected for a session the server ended without a reason", () => {
+    render(<RdpView {...base} status="disconnected" connectionError={null} />);
+    expect(screen.getByText("Session disconnected")).toBeInTheDocument();
+  });
+
   it("the external FreeRDP state keeps Disconnect", () => {
     const onClose = vi.fn();
     render(<RdpView {...base} rdpMode="xfreerdp" onClose={onClose} />);

@@ -49,6 +49,14 @@ export function canonicalizeInPage(rules) {
     if (after !== before) run.forEach((node, i) => held.set(node, { real: node.nodeValue, shown: i === 0 ? after : '' }));
   }
   for (const [node, { shown }] of held) node.nodeValue = shown;
+  // The address of a web page stands in a field. No event is sent, so the app never hears of the change.
+  const fields = new Map();
+  for (const field of document.querySelectorAll('input:not([type="password"])')) {
+    const shown = compiled.reduce((out, [re, to]) => out.replace(re, to), field.value);
+    if (shown === field.value) continue;
+    fields.set(field, { real: field.value, shown });
+    field.value = shown;
+  }
   const observer = new MutationObserver((records) => {
     for (const { target } of records) {
       const text = held.get(target);
@@ -58,15 +66,16 @@ export function canonicalizeInPage(rules) {
     }
   });
   observer.observe(document.body, { characterData: true, subtree: true });
-  globalThis.__cvCanonical = { held, observer };
+  globalThis.__cvCanonical = { held, fields, observer };
   return held.size;
 }
 
 /** In a page: puts the real text back. */
 export function restoreInPage() {
-  const { held, observer } = globalThis.__cvCanonical ?? {};
+  const { held, fields, observer } = globalThis.__cvCanonical ?? {};
   if (!held) return;
   observer.disconnect();
   for (const [node, { real, shown }] of held) if (node.nodeValue === shown) node.nodeValue = real;
+  for (const [field, { real, shown }] of fields) if (field.value === shown) field.value = real;
   globalThis.__cvCanonical = null;
 }

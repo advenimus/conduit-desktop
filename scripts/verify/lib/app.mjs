@@ -1,11 +1,12 @@
 // Launches isolated Conduit devices with playwright-core. Each device has its own HOME, appData,
-// data dir and MCP socket under /tmp/cv-<id>/<name>, and a mock keychain.
+// data dir and MCP socket under /tmp/cv-<id>/<name>, a mock keychain and, on macOS, its own clipboard.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { REPO, dropForeignSignalHandlers } from './run-context.mjs';
 import { electronBinary, writeLauncher } from './launcher.mjs';
+import { privateClipboardEnv } from './private-clipboard.mjs';
 import { redact } from './redact.mjs';
 import { invoke, withTimeout } from './ui.mjs';
 
@@ -180,6 +181,7 @@ export async function launchDevice(run, env, name, opts = {}) {
       CV_APPDATA: appData,
       CV_MAIN_JS: env.mainJs,
       CV_LOG: mainLog,
+      ...privateClipboardEnv(run, name),
       ...(opts.env ?? {}),
     }),
     timeout: LAUNCH_TIMEOUT_MS,

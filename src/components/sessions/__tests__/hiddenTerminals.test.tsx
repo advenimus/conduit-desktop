@@ -15,7 +15,7 @@ vi.mock("../../../lib/electron", () => ({
   }),
 }));
 
-import CommandView, { disposeCommandEntry } from "../CommandView";
+import CommandView, { commandTerminal, disposeCommandEntry } from "../CommandView";
 import TerminalView, { disposeTerminalEntry, terminalPicture } from "../TerminalView";
 import { screenLines } from "./screenLines";
 
@@ -264,5 +264,80 @@ describe("a command that runs out of sight", () => {
     const inDark = color();
     document.documentElement.classList.remove("dark");
     expect(inDark).toBe("#3b82f6");
+  });
+});
+
+describe("a terminal's picture asked for again", () => {
+  const words = (rows: number) => terminalPicture(SESSION, rows, 40)?.map((line) => line.map((run) => run.text).join(""));
+  const prints = (data: string) => ipc.listeners.get("command:data")?.({ payload: { sessionId: SESSION, data } });
+
+  /** A command that printed `data`, and the picture a card read of it. */
+  async function printed(data: string) {
+    const shown = render(<CommandView sessionId={SESSION} entryId="e1" isActive={false} />);
+    await settled();
+    prints(data);
+    const terminal = commandTerminal(SESSION)!;
+    await new Promise<void>((done) => terminal.write("", done));
+    return { ...shown, terminal, before: terminalPicture(SESSION, 4, 40) };
+  }
+
+  it("is the one already read while the terminal is silent, without reading a line again", async () => {
+    const { terminal, before } = await printed("one\r\ntwo");
+    const read = vi.spyOn(Object.getPrototypeOf(terminal.buffer.active) as { getLine(row: number): unknown }, "getLine");
+    expect(terminalPicture(SESSION, 4, 40)).toBe(before);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("is read anew after output", async () => {
+    await printed("one");
+    prints("\r\ntwo");
+    await vi.waitFor(() => expect(words(4)).toEqual(["one", "two"]));
+  });
+
+  it("is read anew after the terminal takes another size", async () => {
+    const { terminal, before } = await printed("one\r\ntwo\r\nthree");
+    expect(words(4)).toEqual(["one", "two", "three"]);
+    terminal.resize(terminal.cols, 2);
+    expect(terminalPicture(SESSION, 4, 40)).not.toBe(before);
+    expect(words(4)).toEqual(["two", "three"]);
+  });
+
+  it("is read anew after the terminal is cleared", async () => {
+    const { terminal } = await printed("one\r\ntwo\r\nthree");
+    terminal.clear();
+    expect(words(4)).toEqual(["three"]);
+  });
+
+  it("is read anew when light and dark change", async () => {
+    const { before } = await printed("\x1b[34mdb\x1b[0m");
+    expect(before?.[0]?.[0]?.color).toBe("#2563eb");
+    document.documentElement.classList.add("dark");
+    act(() => void document.dispatchEvent(new CustomEvent("conduit:resolved-theme-change")));
+    const inDark = terminalPicture(SESSION, 4, 40)?.[0]?.[0]?.color;
+    document.documentElement.classList.remove("dark");
+    expect(inDark).toBe("#3b82f6");
+  });
+
+  it("follows a program onto its own screen, as vim takes one, and back", async () => {
+    await printed("at the prompt");
+    prints("\x1b[?1049h\x1b[Hediting notes.txt");
+    await vi.waitFor(() => expect(words(4)).toEqual(["editing notes.txt"]));
+    prints("\x1b[?1049l");
+    await vi.waitFor(() => expect(words(4)).toEqual(["at the prompt"]));
+  });
+
+  it("is kept for each size a card asks for, so a Home card and a chat card do not undo each other", async () => {
+    const { before } = await printed("one\r\ntwo");
+    const smaller = terminalPicture(SESSION, 1, 40);
+    expect(terminalPicture(SESSION, 4, 40)).toBe(before);
+    expect(terminalPicture(SESSION, 1, 40)).toBe(smaller);
+  });
+
+  it("is of the new terminal when a session's terminal was made again", async () => {
+    const { unmount } = await printed("the first run");
+    unmount();
+    disposeCommandEntry(SESSION);
+    await printed("the second run");
+    expect(words(4)).toEqual(["the second run"]);
   });
 });

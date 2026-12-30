@@ -13,7 +13,8 @@ export const TRAY_WAITING = "rounded-tray border border-waiting-line bg-waiting"
 export const SHEET_WAITING = "border border-waiting-line bg-sheet shadow-raised";
 
 /** Something to press that is not filled: a plain button, a chip. It stays visible on Midnight's black pages. */
-export const PLATE = "border border-plate-line bg-(--c-btn-secondary-bg) text-(--c-btn-secondary-fg) shadow-raised";
+export const FLAT_PLATE = "border border-plate-line bg-(--c-btn-secondary-bg) text-(--c-btn-secondary-fg)";
+export const PLATE = `${FLAT_PLATE} shadow-raised`;
 
 /** What floats over the page: a menu, a popover, a message. A dialog adds its own corners and shadow-modal. */
 export const FLOATING = "on-overlay rounded-lg border border-overlay-line bg-overlay text-ink shadow-overlay";

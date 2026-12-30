@@ -1,7 +1,7 @@
 import { Button, cx, EmptyState } from "@conduit/design-system";
 import type { HomeSectionId } from "../../../types/dashboard";
 import type { AgentLearnings } from "./AgentLearningsCard";
-import { ARRIVE } from "./arrive";
+import { useArrive } from "./arrive";
 import { useFavorites } from "./FavoritesCard";
 import { useAiActivityFeed } from "./homeFeeds";
 import { useOpenNow, useRecentEntries } from "./openNow";
@@ -20,6 +20,7 @@ export default function NothingYet({ active, shown, attention, learnings }: Noth
   const favorites = useFavorites();
   const recent = useRecentEntries(active && shown("recent"), shown("open-now"));
   const activity = useAiActivityFeed(active && shown("ai-activity"));
+  const arrive = useArrive();
 
   const sections: readonly (readonly [HomeSectionId, readonly unknown[] | null])[] = [
     ["attention", attention.items],
@@ -33,7 +34,7 @@ export default function NothingYet({ active, shown, attention, learnings }: Noth
 
   return (
     // Set off by the title's height, so it stands in the middle of the page.
-    <div data-cv-home-nothing="" style={ARRIVE.style} className={cx(ARRIVE.className, "m-auto pb-24")}>
+    <div data-cv-home-nothing="" style={arrive.style} className={cx(arrive.className, "m-auto pb-24")}>
       <EmptyState
         title="Nothing here yet"
         description="Entries you open or star show up here."

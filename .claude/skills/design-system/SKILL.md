@@ -82,10 +82,12 @@ Options stand after `--`, or npm keeps them for itself.
 | `npm run design` | The catalogue at http://localhost:1430. The address keeps the switches: `?part=Button&mode=dark&scheme=ember` |
 | `npm run design:new <Name>` | Makes a new part |
 | `npm run design:shoot <Name>` | Takes pictures of parts, light and dark, and prints their paths. After `--`: `--scheme midnight`, `--mode dark`, `--example "Sizes" --zoom 4`, `--all`, `--out <folder>` |
-| `npm run design:check` | Checks the rules. The normal test run does too |
+| `npm run design:check` | Checks the rules, type checks `design-system/` without the app and builds its page on its own, about 6 seconds. Needs Google Chrome. The normal test run checks the rules and the types |
+| `npm run design:check -- --quick` | The rules only, about a second |
+| `npm run design:check -- --lower` | Writes the smaller number to `exception-ceiling.json` after something left `exceptions.json` |
 | `npm run design:check -- --list src/components/vault` | Lists what these screens draw by hand, the exceptions included |
 | `npm run design:tokens` | Writes `tokens/tokens.json` again after a change to the CSS in `tokens/` |
-| `npm run design:standalone` | Builds a plain web page with the design system installed as a package, and opens every part. Takes up to half a minute. Run it after changing `styles.css`, fonts, tokens or `package.json` in `design-system/` |
+| `npm run design:standalone` | Only the page: installed as a package in a plain web page, every part opened. `-- --keep` leaves it for a look |
 | `npx vitest run design-system` | The tests |
 
 ## When `design:check` fails
@@ -94,8 +96,14 @@ Options stand after `--`, or npm keeps them for itself.
 - **A screen draws a part by hand.** Take the part. There is no list of old cases that may stay.
 - **It truly cannot come from the system**, like a color swatch or a terminal's own colors: add it to
   `design-system/scripts/exceptions.json` with the rule, the text it matches, the count and the reason, in one
-  plain sentence that says why no part can do it. This is rare. Ask the owner when in doubt. When the thing is
+  plain sentence that says why no part can do it. This is rare. When the thing is
   gone or its file moves, take the entry out or move it, or the check fails.
+- **The list of exceptions grew.** `design-system/scripts/exception-ceiling.json` holds how many of each rule
+  the list may excuse, so it only gets shorter. Raising a number there needs the owner's yes: ask first, and
+  never raise it just to make the check pass. After taking an entry out, `npm run design:check -- --lower`
+  writes the smaller number.
+- **`types` or `standalone` fails.** A part needs something only the app has: an import, `window.electron`,
+  a class or a token from the app's CSS. Give it a prop, or a function in `host.ts`.
 - **A color is too faint.** Change the token until the ratio it names is met. The pairs are listed in
   `design-system/scripts/lib/tokenContract.ts`.
 - **A package is not declared.** Add it to `design-system/package.json`, in `peerDependencies` if a part

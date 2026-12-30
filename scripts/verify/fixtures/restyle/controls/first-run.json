@@ -3,41 +3,48 @@
   "screens": {
     "tour-1": { "kind": "controls", "items": [
       {"tag":"h2","text":"What Conduit does"},
+      {"tag":"div","role":"progressbar","aria":"Tour progress"},
       {"tag":"button","text":"Skip"},
       {"tag":"button","text":"Next"}
     ] },
     "tour-2": { "kind": "controls", "items": [
       {"tag":"h2","text":"Chats and approvals"},
+      {"tag":"div","role":"progressbar","aria":"Tour progress"},
       {"tag":"button","text":"Skip"},
       {"tag":"button","text":"Back"},
       {"tag":"button","text":"Next"}
     ] },
     "tour-3": { "kind": "controls", "items": [
       {"tag":"h2","text":"Your vaults"},
+      {"tag":"div","role":"progressbar","aria":"Tour progress"},
       {"tag":"button","text":"Skip"},
       {"tag":"button","text":"Back"},
       {"tag":"button","text":"Next"}
     ] },
     "tour-4": { "kind": "controls", "items": [
       {"tag":"h2","text":"Trusted vaults"},
+      {"tag":"div","role":"progressbar","aria":"Tour progress"},
       {"tag":"button","text":"Skip"},
       {"tag":"button","text":"Back"},
       {"tag":"button","text":"Next"}
     ] },
     "tour-5": { "kind": "controls", "items": [
       {"tag":"h2","text":"Connections and credentials"},
+      {"tag":"div","role":"progressbar","aria":"Tour progress"},
       {"tag":"button","text":"Skip"},
       {"tag":"button","text":"Back"},
       {"tag":"button","text":"Next"}
     ] },
     "tour-6": { "kind": "controls", "items": [
       {"tag":"h2","text":"Organize your workspace"},
+      {"tag":"div","role":"progressbar","aria":"Tour progress"},
       {"tag":"button","text":"Skip"},
       {"tag":"button","text":"Back"},
       {"tag":"button","text":"Next"}
     ] },
     "tour-7": { "kind": "controls", "items": [
       {"tag":"h2","text":"External agents"},
+      {"tag":"div","role":"progressbar","aria":"Tour progress"},
       {"tag":"button","text":"Skip"},
       {"tag":"button","text":"Back"},
       {"tag":"button","text":"Get started"}
@@ -47,9 +54,8 @@
       {"tag":"button","title":"Previous version","aria":"Previous version"},
       {"tag":"button","title":"Next version","aria":"Next version"},
       {"tag":"button","title":"Close","aria":"Close"},
-      {"tag":"h3","text":"Talk to your servers"},
-      {"tag":"button","text":"Settings > Phone"},
-      {"tag":"button","text":"Settings > Memory"},
+      {"tag":"h3","text":"A new look, and quick with many chats"},
+      {"tag":"button","text":"Appearance"},
       {"tag":"button","text":"Chats and agents"},
       {"tag":"button","text":"Done"}
     ] }
