@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { openSavedThrough } from './open-saved-fake.js';
+import { messagesThrough } from './open-saved-fake.js';
 import { ChatQueue } from '../../services/chats/chat-queue.js';
 import { FakeIpc } from './sync-fakes.js';
 
@@ -50,7 +50,7 @@ function setup(opts: { usable?: boolean; fullAutoAllowed?: boolean; restartOf?: 
     switchBack: vi.fn(async () => {}),
     resume: vi.fn(async (_chatId: string, _provider: string, _point: { conversationId: string; model: string | null }, _saved?: readonly unknown[], _ownWords?: string | null) => {}),
   };
-  const chatHost = { ...host, openSaved: openSavedThrough(host) };
+  const chatHost = { ...host, ...messagesThrough(host) };
   const dir = opts.restartOf?.dir ?? path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cv-chats-ipc-')), 'saved');
   let clock = 1000;
   const secureStore = opts.restartOf?.secureStore ?? fakeSecureStore();
@@ -192,7 +192,7 @@ describe('chat IPC', () => {
     const ipc = new FakeIpc();
     const restarted = createSavedChats({ secureStore, storeUsable: async () => true, dir: () => dir, now: () => 5 });
     registerChatHandlers(
-      { host: { ...host, openSaved: openSavedThrough(host) }, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, fullAutoAllowed: () => true, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
+      { host: { ...host, ...messagesThrough(host) }, saved: restarted, viewerId: () => 'user-1', search: createChatSearch(restarted), autoDeleteDays: () => 0, scrub: () => null, removeWorkFolder: vi.fn(), now: () => NOW, fullAutoAllowed: () => true, lastApprovalMode: () => undefined, rememberApprovalMode: () => {} },
       ipc,
     );
     expect(await ipc.invoke('chat_saved_latest')).toMatchObject({ status: 'unreadable', chat: null });
@@ -661,7 +661,7 @@ describe('continuing a saved chat over IPC', () => {
   it('carries the words the user typed into a paused chat along with Continue, checked like any message', async () => {
     const { ipc, host } = await savedCodexChat();
     await ipc.invoke('chat_continue', { chatId: OLDER, text: 'Use port 51820.' });
-    expect(host.resumeWith.mock.calls[0][4]).toEqual({ message: 'Use port 51820.' });
+    expect(host.resumeWith.mock.calls[0][4]).toMatchObject({ message: { text: 'Use port 51820.' } });
     await expect(ipc.invoke('chat_continue', { chatId: OLDER, text: '   ' })).rejects.toThrow('The message is empty.');
     await expect(ipc.invoke('chat_continue', { chatId: OLDER, text: 7 })).rejects.toThrow('The message is empty.');
     expect(host.resumeWith).toHaveBeenCalledTimes(1);

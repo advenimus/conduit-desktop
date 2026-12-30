@@ -63,7 +63,7 @@ describe('waiting messages after a restart', () => {
     const before = await waitingApp(['Skip web-02']);
     const after = before.restart();
     // As a phone continues it, with no window asking for the list.
-    await continueChat(after.deps, { chatId: CHAT, text: 'From the phone' });
+    await continueChat(after.deps, CHAT, after.host.typed('From the phone'));
     await settle();
     await after.says('Also web-05');
     await after.written();
@@ -609,7 +609,7 @@ describe('a message nobody knows was read, when its chat is opened again', () =>
   it('lets nothing out before the answer: a message waits, and a phone is refused', async () => {
     const { after, opened, answer } = await asking(true);
     expect(await after.says('Also web-05')).toEqual({ outcome: 'waiting' });
-    await expect(sendToChat(after.deps, { chatId: CHAT, text: 'From the phone' })).rejects.toThrow('A reply is still running in this chat.');
+    await expect(sendToChat(after.deps, CHAT, after.host.typed('From the phone'))).rejects.toThrow('A reply is still running in this chat.');
     expect(after.provider().sent).toEqual([]);
     answer();
     await opened;
@@ -622,7 +622,7 @@ describe('a message nobody knows was read, when its chat is opened again', () =>
 
   it('lets nothing out before the answer after Continue alone either', async () => {
     const { after, opened, answer } = await asking(false, {});
-    await expect(sendToChat(after.deps, { chatId: CHAT, text: 'From the phone' })).rejects.toThrow('A reply is still running in this chat.');
+    await expect(sendToChat(after.deps, CHAT, after.host.typed('From the phone'))).rejects.toThrow('A reply is still running in this chat.');
     expect(after.provider().sent).toEqual([]);
     answer();
     await opened;

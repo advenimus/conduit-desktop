@@ -278,9 +278,10 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
   async function startNew({ startId: _id, ...start }: RemoteChatStart, text: string): Promise<{ chatId: string }> {
     if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
+    const words = chat.host.typed(text);
     const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
     try {
-      await sendToChat(chat, { chatId, text });
+      await sendToChat(chat, chatId, words);
     } catch (err) {
       chat.host.close(chatId);
       throw err;
@@ -369,14 +370,16 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async send(chatId, text) {
+      const words = chat.host.typed(text);
       await mustSee(chatId);
-      if (chat.host.isOpen(chatId)) await sendToChat(chat, { chatId, text });
-      else await continueChat(chat, { chatId, text });
+      if (chat.host.isOpen(chatId)) await sendToChat(chat, chatId, words);
+      else await continueChat(chat, chatId, words);
     },
 
     async submit(chatId, text) {
+      const words = chat.host.typed(text);
       await mustSee(chatId);
-      const submitted = await submitOrContinue(chat, { chatId, text });
+      const submitted = await submitOrContinue(chat, chatId, words);
       // A phone knows two outcomes, and keeps the text in its box when refused.
       if (submitted.outcome === 'stopped') throw new Error(STOPPED_FIRST);
       return submitted;
@@ -437,7 +440,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     async continue(chatId) {
       await mustSee(chatId);
       if (chat.host.isOpen(chatId)) throw new Error('This chat is already running here. Send it a message instead.');
-      await continueChat(chat, { chatId });
+      await continueChat(chat, chatId, null);
     },
 
     async mark(chatId, mark: RemoteChatMark) {

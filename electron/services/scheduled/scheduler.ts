@@ -42,7 +42,7 @@ export interface ScheduledChatsStore {
 
 export interface SchedulerDeps {
   readonly store: ScheduledChatsStore;
-  readonly host: Pick<ChatHost, 'start' | 'send' | 'fail' | 'isWorking' | 'firstEvent'>;
+  readonly host: Pick<ChatHost, 'start' | 'typed' | 'send' | 'fail' | 'isWorking' | 'firstEvent'>;
   now(): number;
   newId(): string;
   /** The account signed in now; null in local mode. */
@@ -262,6 +262,7 @@ export class Scheduler {
   }
 
   private async fire(chat: ScheduledChat, due: number, since: number): Promise<{ chatId: string; sent: Promise<void> }> {
+    const instructions = this.deps.host.typed(chat.instructions);
     const chatId = this.deps.host.start(chat.provider, {
       model: chat.model,
       effort: chat.effort,
@@ -284,7 +285,7 @@ export class Scheduler {
     }
     // Not awaited: a reply can wait on the user for as long as it takes. A run that could not start
     // ends with the reason, so it shows as a failed run like one that failed later.
-    const sent = this.deps.host.send(chatId, chat.instructions);
+    const sent = this.deps.host.send(chatId, instructions);
     sent.catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
       console.warn(`${LOG} a run did not take its instructions`, { message });

@@ -6,7 +6,8 @@
 
 import { ipcMain } from 'electron';
 import { AppState } from '../services/state.js';
-import type { ChatHost, ChatStartOptions, SavedChatSource, Submitted } from '../services/chats/chat-host.js';
+import type { ChatHost, ChatStartOptions, SavedChatSource, Submitted, SendNow } from '../services/chats/chat-host.js';
+import type { TypedWords } from '../services/chats/typed-words.js';
 import type { RewindPlan } from '../services/chats/rewind-plan.js';
 import { parseChatContext } from '../services/chats/chat-context.js';
 import type { ChatEvent, ChatProvider, WaitingList } from '../services/chats/chat-events.js';
@@ -35,7 +36,7 @@ import { FULL_AUTO_LOCKED, modeUnderLock } from '../services/ai/full-auto-lock.j
 import type { IpcRegistrar } from './sync-errors.js';
 
 export interface ChatIpcDeps {
-  host: Pick<ChatHost, 'start' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isContinuing' | 'begun' | 'isRunning' | 'openSaved' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow'>;
+  host: Pick<ChatHost, 'start' | 'typed' | 'send' | 'submit' | 'interrupt' | 'close' | 'setModel' | 'setEffort' | 'setApprovalMode' | 'setReach' | 'isOpen' | 'isContinuing' | 'begun' | 'isRunning' | 'openSaved' | 'rewindPlan' | 'rewind' | 'switchBack' | 'queue' | 'sendNow'>;
   saved: Pick<SavedChats, 'status' | 'list' | 'sees' | 'read' | 'readNamed' | 'picture' | 'mark' | 'remove' | 'startOver' | 'begin' | 'screenshotCount' | 'deleteScreenshots'>;
   /** What a running chat has not saved yet; absent, a read holds what is saved so far. */
   recorder?: Pick<ChatRecorder, 'unsaved' | 'forget'>;
@@ -253,6 +254,9 @@ function textOf(raw: unknown): string {
   return text;
 }
 
+/** The words a call brings, with their copy to keep. Asked for before the call waits for anything. */
+const wordsOf = (deps: ChatIpcDeps, raw: unknown): TypedWords => deps.host.typed(textOf(raw));
+
 /** A saved chat as the window opens it: one running here holds its streaming text too, up to the event `seq` names. */
 async function openedChat(deps: ChatIpcDeps, chatId: string, viewer: string | null): Promise<LatestSavedChat['chat']> {
   const { seq, streaming } = deps.recorder?.unsaved(chatId) ?? { seq: 0, streaming: null };
@@ -358,18 +362,15 @@ function viewersChat(deps: ChatIpcDeps, chatId: string): SavedChatSource {
  * Opens a saved chat of the viewer again on its provider's conversation; what it says next is saved with
  * it. A paused chat carries on with the words the user typed, when any.
  */
-export async function continueChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
-  const chatId = chatIdOf(raw);
-  const text = field(raw, 'text') === undefined ? null : textOf(raw);
-  await deps.host.openSaved(chatId, viewersChat(deps, chatId), text === null ? null : { alone: text });
+export async function continueChat(deps: ChatIpcDeps, chatId: string, words: TypedWords | null): Promise<void> {
+  await deps.host.openSaved(chatId, viewersChat(deps, chatId), words && { alone: words });
 }
 
 /** As `continueChat`, from the window: the words the user typed take the held messages along, and Continue alone leaves them held. */
 async function continueFromWindow(deps: ChatIpcDeps, raw: unknown): Promise<void> {
-  if (field(raw, 'text') === undefined) return continueChat(deps, raw);
-  const message = textOf(raw);
   const chatId = chatIdOf(raw);
-  await deps.host.openSaved(chatId, viewersChat(deps, chatId), { message });
+  if (field(raw, 'text') === undefined) return continueChat(deps, chatId, null);
+  await deps.host.openSaved(chatId, viewersChat(deps, chatId), { message: wordsOf(deps, raw) });
 }
 
 /**
@@ -427,22 +428,20 @@ export async function setChatEffort(deps: ChatIpcDeps, raw: unknown): Promise<vo
 }
 
 /** Sends the user's message to a chat open here. */
-export async function sendToChat(deps: ChatIpcDeps, raw: unknown): Promise<void> {
-  const chatId = chatIdOf(raw);
-  await deps.host.send(chatId, textOf(raw));
+export async function sendToChat(deps: ChatIpcDeps, chatId: string, words: TypedWords): Promise<void> {
+  await deps.host.send(chatId, words);
 }
 
 /** Takes the user's message from the window: it goes out now, or waits while the chat works. */
 export async function submitToChat(deps: ChatIpcDeps, raw: unknown): Promise<Submitted> {
   const chatId = chatIdOf(raw);
-  return deps.host.submit(chatId, textOf(raw));
+  return deps.host.submit(chatId, wordsOf(deps, raw));
 }
 
 /** As `submitToChat`, for a screen that cannot tell whether the chat is open here: a saved one opens again with the message. */
-export async function submitOrContinue(deps: ChatIpcDeps, raw: unknown): Promise<Submitted> {
-  const chatId = chatIdOf(raw);
-  if (deps.host.isOpen(chatId) || deps.host.isContinuing(chatId)) return submitToChat(deps, raw);
-  return deps.host.openSaved(chatId, viewersChat(deps, chatId), { message: textOf(raw) });
+export async function submitOrContinue(deps: ChatIpcDeps, chatId: string, words: TypedWords): Promise<Submitted> {
+  if (deps.host.isOpen(chatId) || deps.host.isContinuing(chatId)) return deps.host.submit(chatId, words);
+  return deps.host.openSaved(chatId, viewersChat(deps, chatId), { message: words });
 }
 
 /** Runs `act` on the queue once what waits in the chat is read in, in the same step as the last check of the account. Refuses a chat the viewer cannot see; one open here is theirs, saved yet or not. */
@@ -478,8 +477,9 @@ export async function sendNowToChat(deps: ChatIpcDeps, raw: unknown): Promise<Su
   const chatId = chatIdOf(raw);
   const named = field(raw, 'id') !== undefined;
   if (named && field(raw, 'text') !== undefined) throw new Error('Name a waiting message or write one, not both.');
-  const what = named ? { id: waitingIdOf(raw) } : { text: textOf(raw) };
-  return deps.host.isOpen(chatId) ? deps.host.sendNow(chatId, what) : deps.host.openSaved(chatId, viewersChat(deps, chatId), { now: what });
+  const what: SendNow = named ? { id: waitingIdOf(raw) } : { words: wordsOf(deps, raw) };
+  if (deps.host.isOpen(chatId)) return deps.host.sendNow(chatId, what);
+  return deps.host.openSaved(chatId, viewersChat(deps, chatId), 'id' in what ? { waiting: what.id } : { alone: what.words });
 }
 
 /** Stops the reply running in a chat open here; a chat with no reply running is left as it is. */

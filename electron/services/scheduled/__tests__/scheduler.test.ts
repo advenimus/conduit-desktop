@@ -5,6 +5,8 @@ import type { ScheduledChatSetup } from '../scheduled-chat.js';
 import { runWhileWanted } from '../../request-caller.js';
 import type { ChatStartOptions } from '../../chats/chat-host.js';
 import type { ChatProvider } from '../../chats/chat-events.js';
+import { typed } from '../../../ipc/__tests__/open-saved-fake.js';
+import { TypedWords } from '../../chats/typed-words.js';
 
 // Set before the tables below are built, so every time in this file is in one zone with daylight saving time.
 const zoneBefore = process.env.TZ;
@@ -64,13 +66,14 @@ function world() {
       startOver: async () => {},
     },
     host: {
+      typed,
       start: (provider, options = {}) => {
         const chatId = `0000000${++chats}-0000-4000-8000-000000000000`.slice(-36);
         started.push({ chatId, provider, options, sent: [] });
         return chatId;
       },
-      send: async (chatId, text) => {
-        started.find((s) => s.chatId === chatId)!.sent.push(text);
+      send: async (chatId, words) => {
+        started.find((s) => s.chatId === chatId)!.sent.push(words.text);
       },
       fail: () => true,
       isWorking: (chatId) => working.has(chatId),
@@ -229,6 +232,24 @@ describe('runs on a timer', () => {
       run: { scheduleId: id, due: at(2026, 12, 3, 9, 0), late: false },
     });
     expect(run.sent).toEqual(['Check the backups on nas-01.']);
+    scheduler.stop();
+  });
+
+  it('sends the copy to keep that was made before the run was saved, as a vault may lock meanwhile', async () => {
+    const w = world();
+    let open = true;
+    const sent: TypedWords[] = [];
+    w.deps.host.typed = (text) => new TypedWords(text, (words) => (open ? { text: words.replace('nightingale', '[hidden]'), masked: true } : { text: words }));
+    w.deps.host.send = async (_chatId, words) => void sent.push(words);
+    const scheduler = await running(w);
+    await scheduler.create(setup({ instructions: 'Log in with nightingale' }));
+    const { save } = w.deps.store;
+    w.deps.store.save = async (list) => {
+      open = false;
+      await save(list);
+    };
+    await pass(24 * 60 * 60_000);
+    expect(sent.map((words) => words.kept)).toEqual([{ text: 'Log in with [hidden]', masked: true }]);
     scheduler.stop();
   });
 

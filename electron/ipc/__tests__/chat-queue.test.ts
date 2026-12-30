@@ -140,7 +140,7 @@ describe('a message written while the chat goes back to an earlier point', () =>
 
   it('is refused from a phone', async () => {
     const { w, back, rewound } = await goingBack();
-    await expect(w.host.send(CHAT, 'From the phone')).rejects.toThrow('A reply is still running in this chat.');
+    await expect(w.host.send(CHAT, w.host.typed('From the phone'))).rejects.toThrow('A reply is still running in this chat.');
     back.resolve();
     await rewound;
   });

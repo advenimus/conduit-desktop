@@ -7,7 +7,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
 vi.mock('../../services/state.js', () => ({ AppState: { getInstance: () => ({}) } }));
 vi.mock('../../services/chats/app-saved-chats.js', () => ({ appSavedChats: () => ({}), openVaultsScrub: () => null }));
 
-const { CHAT, deferred, settle, world } = await import('./chat-queue-world.js');
+const { CHAT, FAILED, deferred, settle, world } = await import('./chat-queue-world.js');
 const { CHAT_IDLE_STOP_MS } = await import('../../services/chats/chat-host.js');
 
 type World = ReturnType<typeof world>;
@@ -70,7 +70,7 @@ describe('Send now on a message of a quiet chat that nobody knows was read', () 
 });
 
 describe('a send that settles after its chat was closed and opened again', () => {
-  it('goes back to the list, and neither holds nor ends anything in the chat as it is now', async () => {
+  it('stays as closing left it, unsure, and neither holds nor ends anything in the chat as it is now', async () => {
     const w = world();
     const old = await w.replying();
     old.emit({ type: 'conversation', id: 'session-1', model: null });
@@ -88,7 +88,7 @@ describe('a send that settles after its chat was closed and opened again', () =>
     start.resolve();
     await settle();
     expect(w.events().slice(before)).toEqual([]);
-    expect(await w.list()).toEqual({ held: false, messages: [['Second', 'waiting'], ['Fourth', 'waiting']] });
+    expect(await w.list()).toEqual({ held: false, messages: [['Second', 'unsure'], ['Fourth', 'waiting']] });
   });
 });
 
@@ -221,7 +221,7 @@ describe('Send now while Continue still reads a chat that is open', () => {
     expect(listed(w)).toEqual([['Look at web-03', 'waiting']]);
   });
 
-  it('goes after the words of Continue, and is not left on its way for good', async () => {
+  it('goes first, and the words of Continue after it', async () => {
     const w = world();
     (await w.replying()).end();
     w.saved.sees.mockResolvedValue(true);
@@ -237,10 +237,10 @@ describe('Send now while Continue still reads a chat that is open', () => {
     reading.resolve();
     await continued;
     await settle();
-    expect(listed(w)).toEqual([['Look at web-03', 'waiting']]);
+    expect(listed(w)).toEqual([['Go on', 'waiting']]);
     w.provider().end();
     await settle();
-    expect(w.provider().sent).toEqual(['Go on', 'Look at web-03']);
+    expect(w.provider().sent).toEqual(['Look at web-03', 'Go on']);
   });
 });
 
@@ -275,5 +275,24 @@ describe('a message sent by itself to a free chat with messages that stay behind
     expect((await w.list()).held).toBe(true);
     await w.says('And the logs');
     expect((await w.list()).held).toBe(false);
+  });
+});
+
+describe('Stop on a reply whose end is not told yet', () => {
+  it('tells it as stopped, not as the error it ended with, also when a vault locks before the Stop is through', async () => {
+    const w = world();
+    const claude = await w.replying();
+    claude.end();
+    const settles = deferred();
+    claude.settles = settles.promise;
+    const sent = w.says('Skip web-02');
+    await settle();
+    claude.end(FAILED);
+    const stopped = w.ipc.invoke('chat_interrupt', { chatId: CHAT });
+    w.host.pause(CHAT, LOCK);
+    settles.resolve();
+    await Promise.all([sent, stopped]);
+    const told = w.events().slice(3);
+    expect(told.map((e) => (e.type === 'turn_ended' ? e.outcome : e.type === 'notice' ? e.text : e.type))).toEqual(['done', 'Stopped', 'paused']);
   });
 });

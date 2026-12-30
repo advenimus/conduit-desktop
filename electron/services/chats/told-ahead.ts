@@ -68,10 +68,12 @@ export class ToldAhead {
     this.firsts.set(chatId, untold(this.contexts.get(chatId) ?? null));
   }
 
-  /** Shows the message sent as `asSent` as the user's own words instead; null stops that. */
-  showAs(chatId: string, note: ShownAs | null): void {
-    if (note) this.notes.set(chatId, note);
-    else this.notes.delete(chatId);
+  /** Shows the message sent as `asSent` as the user's own words instead, until the returned function is called. */
+  showAs(chatId: string, note: ShownAs): () => void {
+    this.notes.set(chatId, note);
+    return () => {
+      if (this.notes.get(chatId) === note) this.notes.delete(chatId);
+    };
   }
 
   forget(chatId: string): void {

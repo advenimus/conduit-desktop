@@ -154,14 +154,14 @@ describe('a chat that carries on after asking a question again', () => {
     expect(w.provider().sent[1]).toBe('Also web-05');
   });
 
-  it('sends nothing once stopped, and only what the user writes after that, with what was held', async () => {
+  it('sends nothing once stopped, and carries on with what the user writes after that, and what was held', async () => {
     const { w, allow } = await asking();
     await w.ipc.invoke('chat_interrupt', { chatId: CHAT });
     expect((await w.list()).held).toBe(true);
     await w.says('Only web-05');
     allow();
     await settle();
-    expect(w.provider().sent).toEqual(['Skip web-02\n\nGo on\n\nOnly web-05']);
+    expect(w.provider().sent).toEqual([expect.stringMatching(/^Context from Conduit: Conduit closed while you were working[^]*\n\nSkip web-02\n\nGo on\n\nOnly web-05$/)]);
   });
 
   it('holds the words when the question went away without an answer', async () => {
@@ -207,9 +207,9 @@ describe("a phone's message", () => {
     const w = world();
     const claude = await w.replying('Check the backups');
     await w.says('Skip web-02');
-    await expect(sendToChat(w.deps, { chatId: CHAT, text: 'From the phone' })).rejects.toThrow('Wait for the reply before sending another message.');
+    await expect(sendToChat(w.deps, CHAT, w.host.typed('From the phone'))).rejects.toThrow('Wait for the reply before sending another message.');
     await w.ipc.invoke('chat_interrupt', { chatId: CHAT });
-    await sendToChat(w.deps, { chatId: CHAT, text: 'From the phone' });
+    await sendToChat(w.deps, CHAT, w.host.typed('From the phone'));
     claude.end();
     await settle();
     expect(claude.sent).toEqual(['Check the backups', 'From the phone']);
@@ -221,14 +221,14 @@ describe("a phone's message", () => {
     const claude = await w.replying('Check the backups');
     await w.says('Skip web-02');
     claude.end();
-    await expect(sendToChat(w.deps, { chatId: CHAT, text: 'From the phone' })).rejects.toThrow('A reply is still running in this chat.');
+    await expect(sendToChat(w.deps, CHAT, w.host.typed('From the phone'))).rejects.toThrow('A reply is still running in this chat.');
     await settle();
     expect(claude.sent).toEqual(['Check the backups', 'Skip web-02']);
   });
 
   it('continues a chat that is not open by itself, leaving held messages held', async () => {
     const w = await closedChat('ended', 'Skip web-02');
-    await continueChat(w.deps, { chatId: CHAT, text: 'From the phone' });
+    await continueChat(w.deps, CHAT, w.host.typed('From the phone'));
     w.provider().end();
     await settle();
     expect(w.provider().sent).toEqual(['From the phone']);

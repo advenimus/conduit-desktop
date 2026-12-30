@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleScheduledRequest, previewScheduledRequest, type ScheduledRequestDeps } from '../handlers/scheduled.js';
 import { Scheduler } from '../../services/scheduled/scheduler.js';
 import type { VaultReach } from '../../services/chats/vault-reach.js';
+import { typed } from '../../ipc/__tests__/open-saved-fake.js';
 
 const NOW = Date.UTC(2026, 11, 3, 13);
 const schedulers: Array<{ stop(): void }> = [];
@@ -18,7 +19,7 @@ function setup(reach: VaultReach | null = null) {
   const start = vi.fn(() => 'chat-1');
   const scheduler = new Scheduler({
     store: { status: async () => 'saved', load: async () => [], save: async () => {}, startOver: async () => {} },
-    host: { start, send: vi.fn(async () => {}), fail: () => true, isWorking: () => false, firstEvent: async () => {} },
+    host: { typed, start, send: vi.fn(async () => {}), fail: () => true, isWorking: () => false, firstEvent: async () => {} },
     now: () => clock.now,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
     viewer: () => 'user-1',

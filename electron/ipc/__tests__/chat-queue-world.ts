@@ -19,6 +19,8 @@ export class FakeProvider implements ProviderChat {
   closed = false;
   interrupted = 0;
   suspended = 0;
+  /** Its process stopped, until the next message starts one. */
+  asleep = false;
   /** Every message whose reply started, as the agent got it. */
   readonly sent: string[] = [];
   /** The next send waits for this, as one does while a provider starts up. */
@@ -26,6 +28,8 @@ export class FakeProvider implements ProviderChat {
   refusal: Error | null = null;
   /** Takes a message although the user stopped it on its way, as when Stop comes a moment too late. */
   ignoresStop = false;
+  /** Messages it took although their Stop came first. */
+  readonly tooLate: string[] = [];
   /** The next send settles only after this, although its reply already started. */
   settles: Promise<void> | null = null;
   /** What Stop makes the provider say; null: nothing yet. */
@@ -46,8 +50,12 @@ export class FakeProvider implements ProviderChat {
     if (!this.ignoresStop) stopped?.throwIfAborted();
     if (this.refusal) throw this.refusal;
     if (this.running) throw new Error('Wait for the reply before sending another message.');
+    if (stopped?.aborted) this.tooLate.push(text);
     this.sent.push(text);
+    // As Codex, when a turn starts in the moment its chat closed: it has the message, and shows and runs nothing.
+    if (this.closed) return;
     this.running = true;
+    this.asleep = false;
     this.emit({ type: 'user_message', text, id: `m-${this.sent.length}` });
     await this.settles;
   }
@@ -66,6 +74,7 @@ export class FakeProvider implements ProviderChat {
 
   suspend(): void {
     this.suspended += 1;
+    this.asleep = true;
   }
 
   async rewind(): Promise<void> {}

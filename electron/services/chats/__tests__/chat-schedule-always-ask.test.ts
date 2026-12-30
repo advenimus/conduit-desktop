@@ -13,6 +13,7 @@ import { SessionRegistry } from '../../session-record.js';
 import { Scheduler } from '../../scheduled/scheduler.js';
 import { describeToolCall, type ToolCallState } from '../../../ipc-server/tool-call-question.js';
 import type { ApprovalMode } from '../chat-events.js';
+import { typed } from '../../../ipc/__tests__/open-saved-fake.js';
 
 vi.mock('../../../ipc/settings.js', () => ({ readSettings: () => ({ full_auto_allowed: true }), fullAutoAllowed: () => true }));
 
@@ -28,7 +29,7 @@ async function setUp(mode: ApprovalMode) {
   let ids = 0;
   const scheduler = new Scheduler({
     store: { status: async () => 'saved', load: async () => [], save: async () => {}, startOver: async () => {} },
-    host: { start: () => 'run-1', send: async () => {}, fail: () => true, isWorking: () => false, firstEvent: async () => {} },
+    host: { typed, start: () => 'run-1', send: async () => {}, fail: () => true, isWorking: () => false, firstEvent: async () => {} },
     now: () => 0,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
     viewer: () => null,

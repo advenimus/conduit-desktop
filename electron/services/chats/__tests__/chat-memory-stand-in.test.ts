@@ -103,7 +103,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
 
     const before = appRun(standIn, workDir);
     const chatId = before.host.start('claude', { context: { kind: 'asset', asset: { id: 'e1', name: 'web-01', type: 'ssh' }, vault: { id: 'lin-1', name: 'Personal' } } });
-    await before.turn(() => before.host.send(chatId, 'Remember the code word PELICAN. Reply ok.'));
+    await before.turn(() => before.host.send(chatId, before.host.typed('Remember the code word PELICAN. Reply ok.')));
     const saved: ChatEvent[] = before.events();
     await before.closeAll();
 
@@ -137,7 +137,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
 
     const run = appRun(standIn, folder());
     const chatId = run.host.start('claude', { memoryOff: true });
-    await run.turn(() => run.host.send(chatId, 'Remember the code word PELICAN. Reply ok.'));
+    await run.turn(() => run.host.send(chatId, run.host.typed('Remember the code word PELICAN. Reply ok.')));
     const saved: ChatEvent[] = run.events();
     await run.closeAll();
 
@@ -166,7 +166,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     });
 
     const chatId = run.host.start('claude');
-    await run.turn(() => run.host.send(chatId, 'Hello'));
+    await run.turn(() => run.host.send(chatId, run.host.typed('Hello')));
     const [first] = await userTexts(resumePoint(run.events())!.conversationId);
     await run.closeAll();
 
@@ -193,7 +193,7 @@ describe("a Claude chat's memories (provider stand-ins)", () => {
     const run = appRun(standIn, folder(), { ...MEMORIES, leftOut: 3 });
 
     const chatId = run.host.start('claude');
-    await run.turn(() => run.host.send(chatId, 'Hello'));
+    await run.turn(() => run.host.send(chatId, run.host.typed('Hello')));
     const [first] = await userTexts(resumePoint(run.events())!.conversationId);
     await run.closeAll();
 

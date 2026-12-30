@@ -159,8 +159,8 @@ describe('a chat of the chat host on Claude Code (provider stand-ins)', () => {
       ({ event }) => void (isSavedEvent(event) && events.push(event)),
     );
     const chatId = host.start('claude');
-    await host.submit(chatId, TOOL_PROMPT);
-    expect(await host.submit(chatId, text)).toEqual({ outcome: 'waiting' });
+    await host.submit(chatId, host.typed(TOOL_PROMPT));
+    expect(await host.submit(chatId, host.typed(text))).toEqual({ outcome: 'waiting' });
     const free = () => vi.waitFor(() => expect(host.isRunning(chatId)).toBe(false), { timeout: 10_000 });
     const story = () => events.flatMap((e) => (e.type === 'user_message' ? [e.midReply ? `mid-reply: ${e.text}` : `user: ${e.text}`] : e.type === 'text_delta' || e.type === 'notice' ? [e.text] : e.type === 'turn_ended' ? [e.outcome] : []));
     return { host, chatId, free, story, standIn };
@@ -179,7 +179,7 @@ describe('a chat of the chat host on Claude Code (provider stand-ins)', () => {
     await free();
     expect(story()).toEqual([`user: ${TOOL_PROMPT}`, 'done', 'Stopped']);
     expect(host.queue.list(chatId)).toMatchObject({ held: true, messages: [{ text: BANANA, state: 'waiting' }] });
-    await host.submit(chatId, 'Reply ok.');
+    await host.submit(chatId, host.typed('Reply ok.'));
     await free();
     expect(story().slice(3)).toEqual([`user: ${BANANA}\n\nReply ok.`, 'ok', 'done']);
     expect(standIn.state().diverged).toBeNull();

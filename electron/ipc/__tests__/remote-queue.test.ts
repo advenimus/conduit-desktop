@@ -229,7 +229,7 @@ describe('a phone that watches a chat with its waiting messages', () => {
 
   it('gets nothing about another chat', async () => {
     const { a, phone } = await watched([]);
-    a.host.queue.add('7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10', 'Not yours to see');
+    a.host.queue.add('7c1e2d34-1111-4a3c-9e55-2f0c1f6a7d10', a.host.typed('Not yours to see'));
     expect(phone.got()).toEqual([]);
   });
 
@@ -248,7 +248,7 @@ describe('a phone that watches a chat with its waiting messages', () => {
     load.mockRestore();
     a.viewer.id = VIEWER;
     a.host.queue.hold(CHAT);
-    a.host.queue.add(CHAT, 'Later');
+    a.host.queue.add(CHAT, a.host.typed('Later'));
     expect(phone.got()).toEqual([]);
   });
 

@@ -3,6 +3,7 @@
 // user with Once or Deny only, in every approval mode, whether it comes from a chat Conduit runs, a
 // terminal chat or an external agent. Nothing changes until the user says Once.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { typed } from '../../ipc/__tests__/open-saved-fake.js';
 
 const settings: Record<string, unknown> = {};
 
@@ -40,7 +41,7 @@ function fakeState() {
   let ids = 0;
   const scheduler = new Scheduler({
     store: { status: async () => 'saved', load: async () => [], save: async () => {}, startOver: async () => {} },
-    host: { start: () => 'run-1', send: async () => {}, fail: () => true, isWorking: () => false, firstEvent: async () => {} },
+    host: { typed, start: () => 'run-1', send: async () => {}, fail: () => true, isWorking: () => false, firstEvent: async () => {} },
     now: () => NOW,
     newId: () => `0000000${++ids}-1111-4222-8333-444455556666`.slice(-36),
     viewer: () => null,

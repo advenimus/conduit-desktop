@@ -13,6 +13,7 @@ import type { ChatEvent, ChatProvider, WaitingList } from '../../services/chats/
 import type { ChatApprovals } from '../../services/chats/chat-approvals.js';
 import { savedWaiting } from '../../services/chats/chat-queue-file.js';
 import { chatRecorder } from '../../services/chats/chat-recorder.js';
+import { savedResume } from '../../services/chats/saved-resume.js';
 import { savedEventTap } from '../../services/chats/saved-event-tap.js';
 import { createSavedChats } from '../../services/chats/saved-chats.js';
 import { fakeSecureStore } from '../../services/secure-store/__tests__/fake-secure-store.js';
@@ -56,6 +57,8 @@ export interface AppOptions {
   rules?: ChatApprovals;
   /** false: a new chat does not name its conversation at once. */
   names?: boolean;
+  /** A chat with no reply for a while keeps nothing here, and opens again from its saved record. */
+  goesQuiet?: boolean;
 }
 
 export function app(options: AppOptions = {}) {
@@ -102,7 +105,7 @@ export function app(options: AppOptions = {}) {
         return provider;
       },
     },
-    { now: () => 0, closeSessions: async () => {}, waiting: savedWaiting({ store: () => tap.store, scrub: () => scrub.fn() }) },
+    { now: () => 0, closeSessions: async () => {}, ...(options.goesQuiet ? { reopen: (chatId: string) => savedResume(tap.store, chatId, viewer.id) } : {}), waiting: savedWaiting({ store: () => tap.store, scrub: () => scrub.fn() }) },
     options.rules,
   );
   const deps = { host, saved: tap.store, recorder, viewerId: () => viewer.id, scrub: () => scrub.fn(), removeWorkFolder: () => {}, autoDeleteDays: () => 0, now: () => clock } as unknown as ChatIpcDeps;

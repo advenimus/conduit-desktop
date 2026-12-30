@@ -77,7 +77,7 @@ function codexHost(s: CodexStandIn) {
 
 /** Sends a message and waits for its reply to end. */
 async function say(host: ChatHost, chatId: string, text: string): Promise<void> {
-  await host.send(chatId, text);
+  await host.send(chatId, host.typed(text));
   await replyEnded(() => host.isRunning(chatId));
 }
 
@@ -191,8 +191,8 @@ async function steeredChat(tapes: string[]) {
   const s = standIn(tapes);
   const before = codexHost(s);
   const chatId = before.host.start('codex');
-  await before.host.submit(chatId, LOOK);
-  await before.host.submit(chatId, 'Skip web-02');
+  await before.host.submit(chatId, before.host.typed(LOOK));
+  await before.host.submit(chatId, before.host.typed('Skip web-02'));
   await replyEnded(() => before.host.isRunning(chatId));
   await say(before.host, chatId, 'SAY second answer');
   expect(before.events().filter((e) => e.type === 'user_message')).toMatchObject([{ text: LOOK }, { text: 'Skip web-02', midReply: true }, { text: 'SAY second answer' }]);

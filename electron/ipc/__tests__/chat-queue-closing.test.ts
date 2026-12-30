@@ -60,8 +60,8 @@ const ACTS = {
   'Continue with words': (a: App) => a.ask('chat_continue', { text: 'Go on' }),
   'Continue alone': (a: App) => a.ask('chat_continue'),
   'Send now': async (a: App) => a.ask('chat_send_now', { id: heldId(a) }),
-  "a phone's message": (a: App) => submitOrContinue(a.deps, { chatId: CHAT, text: 'Go on' }),
-  "an older phone's message": (a: App) => continueChat(a.deps, { chatId: CHAT, text: 'Go on' }),
+  "a phone's message": (a: App) => submitOrContinue(a.deps, CHAT, a.host.typed('Go on')),
+  "an older phone's message": (a: App) => continueChat(a.deps, CHAT, a.host.typed('Go on')),
 } as const;
 
 const ids = new WeakMap<App, string>();
