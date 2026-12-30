@@ -1380,9 +1380,18 @@ export class WebSessionManager implements EndsSessions {
       scripted: tab.agentScripted,
       secretTyped: tab.secret.held,
       secretGiven: tab.secret.given,
-      secretInAddress: session.tabs.some((t) => holdsAnyValue(t.url, t.secret.maybeInAddress) || holdsAnyValue(t.title ?? '', t.secret.maybeInAddress)),
+      secretInAddress: session.tabs.some((t) => this.addressTexts(t).some((text) => holdsAnyValue(text, t.secret.maybeInAddress))),
       anyPageHoldsSecret: this.anyPageHoldsSecret(),
     };
+  }
+
+  /**
+   * The addresses and titles agents can read of the tab. The page's own differ from the tab's when a
+   * redirect led to an address that was refused.
+   */
+  private addressTexts(tab: WebTab): string[] {
+    const contents = tab.view && !tab.view.webContents.isDestroyed() ? tab.view.webContents : null;
+    return [tab.url, tab.title ?? '', contents?.getURL() ?? '', contents?.getTitle() ?? ''];
   }
 
   private anyPageHoldsSecret(): boolean {
@@ -1883,6 +1892,8 @@ export class WebSessionManager implements EndsSessions {
     view.webContents.on('did-finish-load', () => {
       // The webPreferences flag alone leaves a view in a never-shown window throttled and uncapturable.
       view.webContents.setBackgroundThrottling(false);
+      // The browser's error page of a refused load ends here too; the login waits for the site's own page.
+      if (tab.certWarning) return;
       if (session.entryId && !tab.autoAutofilled && this.onPageLoaded) {
         tab.autoAutofilled = true;
         this.onPageLoaded(sessionId, session.entryId, tab.id);

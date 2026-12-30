@@ -181,6 +181,8 @@ export class PageSecret {
   carried: readonly string[] = [];
   /** Values typed into the page loaded now whose mark ended early. */
   private ended: readonly string[] = [];
+  /** Values typed into the page before this one whose mark ended early there: its scripts could still put them in the next address. */
+  private endedBefore: readonly string[] = [];
 
   constructor(
     private readonly frame: () => PageFrame | null,
@@ -211,7 +213,7 @@ export class PageSecret {
    * one, even when it no longer holds them. A load that is refused leaves its address on this page.
    */
   get maybeInAddress(): readonly string[] {
-    return unique([...this.carried, ...this.ended, ...this.typed]);
+    return unique([...this.carried, ...this.endedBefore, ...this.ended, ...this.typed]);
   }
 
   /** The page holds a secret and an agent's request reached it: the copy guard and the clipboard refusal apply. */
@@ -307,6 +309,7 @@ export class PageSecret {
     this.carried = unique(own.map((r) => r.value));
     this.leftBehind = unique([...this.leftBehind, ...own.filter((r) => !NOT_PUT_BACK.has(r.how) || this.edited).map((r) => r.value)]);
     this.marked = false;
+    this.endedBefore = this.ended;
     this.ended = [];
     this.records = [];
     this.edited = false;

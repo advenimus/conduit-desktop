@@ -377,6 +377,23 @@ describe('the certificate warning of a tab', () => {
     expect(await certError(other, STATUS, FORGED_CERT)).toBe(false);
   });
 
+  it('leaves the automatic login for the page that loads once the user goes on', async () => {
+    const logins: string[] = [];
+    manager.onPageLoaded = (_sessionId, entryId) => void logins.push(entryId);
+    const sessionId = manager.createSession(ROUTER, undefined, false, 'entry-1');
+    await manager.createWebview(sessionId, 0, 0, 800, 600);
+    const page = views[views.length - 1].webContents;
+    await certError(page, ROUTER, ROUTER_CERT);
+    page.emit('did-finish-load');
+    expect(logins).toEqual([]);
+
+    accept(sessionId);
+    page.emit('did-navigate', {}, ROUTER);
+    page.emit('did-finish-load');
+
+    expect(logins).toEqual(['entry-1']);
+  });
+
   it('is nothing to accept once it is over or its tab is closed', async () => {
     const { sessionId, page } = await open(ROUTER);
     const seen = activeTab(sessionId).id;

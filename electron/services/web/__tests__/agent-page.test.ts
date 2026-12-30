@@ -115,9 +115,10 @@ class FakeWebContents extends EventEmitter {
     };
   }
 
-  /** A link or an address is refused for its certificate: the page shown stays, and no new document comes. */
-  refuse(url: string): void {
-    this.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false });
+  /** A link or an address, or the one it redirects to (`url`), is refused for its certificate: no 'did-navigate' comes. */
+  refuse(url: string, asked = url): void {
+    this.emit('did-start-navigation', { url: asked, isMainFrame: true, isSameDocument: false });
+    this.url = url;
     this.emit('certificate-error', { preventDefault: () => undefined }, url, 'net::ERR_CERT_AUTHORITY_INVALID', { fingerprint: 'sha256/bad', issuerName: 'x', subjectName: 'x' }, () => undefined, true);
     this.emit('did-fail-load', {}, -202, 'net::ERR_CERT_AUTHORITY_INVALID', url, true);
     this.emit('did-stop-loading');
@@ -296,6 +297,16 @@ describe('what agents did to the page in a tab', () => {
     expect(manager.agentPage(sessionId)).toMatchObject({ secretInAddress: shows });
   });
 
+  it('shows a secret that a redirect put in the refused address', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET]);
+
+    page.refuse('https://portal.example.com:8443/login?pw=s3cret+pass', 'https://portal.example.com/signin');
+
+    expect(manager.getUrl(sessionId)).toContain('s3cret+pass');
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretInAddress: true });
+  });
+
   it('still shows it once the page took its login form away and holds the secret no more', async () => {
     const { manager, sessionId, page } = await openPage();
     manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
@@ -309,6 +320,20 @@ describe('what agents did to the page in a tab', () => {
     page.load('https://portal.example.com/home');
     page.load('https://portal.example.com/home?pw=s3cret+pass');
     expect(manager.agentPage(sessionId)).toMatchObject({ secretInAddress: false });
+  });
+
+  it('still shows it when the user goes on to the refused address after the page let the secret go', async () => {
+    const { manager, sessionId, page } = await openPage();
+    manager.markAgentPage(sessionId, 'secret', [SECRET], 'fill');
+    await manager.fillInput(sessionId, '#pw', SECRET, true);
+    page.inPage("document.getElementById('login').remove()");
+    const refused = 'https://portal.example.com:8443/login?pw=s3cret+pass';
+    page.refuse(refused);
+    await manager.beforeAgentRequest(sessionId);
+
+    page.load(refused);
+
+    expect(manager.agentPage(sessionId)).toMatchObject({ secretTyped: false, secretInAddress: true, anyPageHoldsSecret: false });
   });
 
   it("on a page an agent reached, starts the page's copy guard with the typed values when a secret is typed, before the secret is sent", async () => {
