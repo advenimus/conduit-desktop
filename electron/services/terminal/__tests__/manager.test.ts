@@ -492,6 +492,38 @@ describe('TerminalManager tells the window how a session ended', () => {
     expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: 'Process exited with code 1', ended: false }]);
   });
 
+  describe('the reason on the screen of a shell that failed before the person typed', () => {
+    async function fails(output: string, exitCode = 1): Promise<string | null> {
+      const { id, ssh } = await openSsh();
+      manager.startReading(id);
+      if (output) ssh.emit('data', Buffer.from(output));
+      ssh.emit('close', exitCode);
+      return statuses.at(-1)!.error;
+    }
+
+    it('is what the server printed, after how the session ended', async () => {
+      expect(await fails('This account is currently not available.\r\n')).toBe(
+        'The server ended the session (exit code 1).\nThis account is currently not available.',
+      );
+    });
+
+    it('is only how it ended when the server printed nothing', async () => {
+      expect(await fails('', 127)).toBe('The server ended the session (exit code 127).');
+    });
+
+    it('keeps the last three lines as plain text', async () => {
+      expect(await fails('Welcome\r\n\x1b[1mone\x1b[0m\r\n\r\ntwo\r\n\x1b]0;title\x07three\r\n\r\n')).toBe(
+        'The server ended the session (exit code 1).\none\ntwo\nthree',
+      );
+    });
+
+    it('cuts a long one to its end', async () => {
+      const reason = await fails(`${'x'.repeat(5_000)} goodbye`);
+
+      expect(reason).toBe(`The server ended the session (exit code 1).\n...${'x'.repeat(289)} goodbye`);
+    });
+  });
+
   it('does not say so for a shell that was killed or a link that dropped', async () => {
     const killed = await openSsh();
     manager.startReading(killed.id);

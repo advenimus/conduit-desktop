@@ -33,6 +33,7 @@ import type { ChatProvider } from '../chats/chat-events.js';
 import { agentTerminalActive, TerminalChats, type TerminalChatInfo } from './terminal-chats.js';
 import { RawOutput } from './raw-output.js';
 import { ScreenMirror, type ScreenSnapshot } from './screen-mirror.js';
+import { serverEndedReason } from './server-ended-reason.js';
 import {
   detectShellKind,
   newMarkerId,
@@ -117,6 +118,8 @@ const POLL_MS = 50;
 const DEFAULT_IDLE_MS = 400;
 const SEND_KEYS_OUTPUT_CHARS = 16_000;
 const SCREEN_TAIL_LINES = 15;
+/** Lines of raw output searched for what the server last said; blank ones are many. */
+const REASON_SCAN_LINES = 50;
 const CTRL_C = 0x03;
 const COMMAND_GOING_OUT =
   'Nothing was sent. A command was sent to this session and has not started yet. Send the keys again when its ' +
@@ -129,6 +132,13 @@ const QUERY_REPLY = /^(?:\x1b\[[?>]?[\d;]*(?:c|n|R|t|\$y)|\x1b\][^\x07\x1b]*(?:\
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** A shell that fails before the person typed anything (a nologin account) stays up, saying what the server said. */
+function sshEnd(entry: SshEntry, exitCode: number | null): SessionEnd {
+  if (entry.lastError !== null || exitCode === null) return { error: entry.lastError, ended: false };
+  if (exitCode === 0 || entry.personTyped) return { error: null, ended: true };
+  return { error: serverEndedReason(exitCode, entry.rawOutput.read(REASON_SCAN_LINES)), ended: false };
 }
 
 // ── TerminalManager ──────────────────────────────────────────────────
@@ -284,11 +294,7 @@ export class TerminalManager implements EndsSessions {
     // Attached BEFORE connect() so MOTD/banner data is never lost. The decoder
     // keeps multi-byte characters intact across chunk boundaries.
     session.on('data', (data: Buffer) => this.ingest(entry, decoder.write(data)));
-    session.on('close', (exitCode: number | null) => {
-      // A shell that fails before the person typed anything (a nologin account) stays up to be read.
-      const ended = entry.lastError === null && exitCode !== null && (exitCode === 0 || entry.personTyped);
-      this.ended(id, entry, { error: entry.lastError, ended });
-    });
+    session.on('close', (exitCode: number | null) => this.ended(id, entry, sshEnd(entry, exitCode)));
     this.answerQueries(id, entry);
 
     this.connecting.add(session);

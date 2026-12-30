@@ -328,3 +328,23 @@ describe("mayBeLocalNetworkBlock", () => {
     expect(mayBeLocalNetworkBlock(raw)).toBe(false);
   });
 });
+
+/** A shell that failed before the person typed: the first line is Conduit's, the rest is whatever the server printed. */
+describe("a session the server ended", () => {
+  const HOW = "The server ended the session (exit code 1).";
+  const raw = `${HOW}\nSession timed out: connection refused, No route to host.`;
+
+  it("is told as that, with the server's own words beneath, not read as a known error", () => {
+    expect(friendlyConnectionError(raw, "ssh")).toBe(HOW);
+    expect(connectionErrorText(raw)).toBe("Session timed out: connection refused, No route to host.");
+  });
+
+  it("never asks about macOS local network access, whatever the server printed", () => {
+    expect(mayBeLocalNetworkBlock(raw)).toBe(false);
+  });
+
+  it("shows one line when the server printed nothing", () => {
+    expect(friendlyConnectionError(HOW, "ssh")).toBe(HOW);
+    expect(connectionErrorText(HOW)).toBe(HOW);
+  });
+});
