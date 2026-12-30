@@ -39,6 +39,8 @@ export const RECORDED_LATER = {
   'waiting-runs-after-reply': '2.1.358',
   'stop-with-waiting': '2.1.358',
   'killed-with-waiting': '2.1.358',
+  'stop-then-replies': '2.1.358',
+  'restart-with-waiting': '2.1.358',
 };
 
 export function claudeTapePath(nameOrPath) {

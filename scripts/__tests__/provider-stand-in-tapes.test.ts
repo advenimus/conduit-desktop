@@ -53,7 +53,7 @@ describe('provider recordings', () => {
     expect(pinnedVersions().claude).toEqual({ agentSdkVersion: sdk.version, claudeCodeVersion: sdk.claudeCodeVersion });
     const later = claudeTapes.RECORDED_LATER;
     for (const name of claudeTapes.listClaudeTapes()) expect([name, claudeTapes.loadClaudeTape(name).header.claudeCodeVersion]).toEqual([name, later[name] ?? sdk.claudeCodeVersion]);
-    expect(Object.keys(later).sort()).toEqual(['killed-with-waiting', 'stop-with-waiting', 'waiting-read-mid-reply', 'waiting-runs-after-reply']);
+    expect(Object.keys(later).sort()).toEqual(['killed-with-waiting', 'restart-with-waiting', 'stop-then-replies', 'stop-with-waiting', 'waiting-read-mid-reply', 'waiting-runs-after-reply']);
   });
 
   it('fail loudly when a recording carries another version stamp', () => {
@@ -101,6 +101,8 @@ describe('provider recordings', () => {
     expect(claudeTapes.loadClaudeTape('error-result').constructed).toBe(true);
     expect(claudeTapes.loadClaudeTape('signed-out').constructed).toBe(true);
     expect(claudeTapes.loadClaudeTape('restart-mid-approval').constructed).toBe(true);
+    expect(claudeTapes.loadClaudeTape('stop-then-replies').constructed).toBe(true);
+    expect(claudeTapes.loadClaudeTape('restart-with-waiting').constructed).toBe(true);
     expect(claudeTapes.loadClaudeTape('mode-ask').constructed).toBe(false);
   });
 });

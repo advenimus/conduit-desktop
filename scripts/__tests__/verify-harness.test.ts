@@ -446,6 +446,16 @@ describe('the chats suite', () => {
       ['thinking-inline', false],
       ['chats-named-after-first-message', false],
       ['stays-fast-and-in-place', false],
+      ['waiting-read-mid-reply', false],
+      ['codex-waiting-read-mid-reply', false],
+      ['stop-holds-waiting', false],
+      ['codex-stop-holds-waiting', false],
+      ['send-now', false],
+      ['codex-send-now', false],
+      ['change-waiting', false],
+      ['waiting-kept-after-quit', false],
+      ['waiting-kept-after-kill', false],
+      ['lock-holds-waiting', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

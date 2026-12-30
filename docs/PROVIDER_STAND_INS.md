@@ -180,6 +180,9 @@ Extra fields are allowed. Values are only compared for thread and turn ids and f
   with a slash is not read that way: it runs as a turn of its own once the result came.
 - Claude: `interrupt` and `cancel_async_message` are answered only where the recording has them. A
   stopped turn ends in an error result, and the process lives on.
+- Claude: where a recording stops the turn with such a message queued, the stand-in keeps the turn open until the
+  host's `interrupt` comes, and the Codex one leaves `turn/steer` unanswered until `turn/interrupt` does. A live
+  scenario can so act for as long as it needs on a message that is being sent.
 - Claude: a process killed with such a message queued leaves no trace of it that a resume picks up.
 - Codex: a process killed with a question open, then a new process: `thread/turns/list` reads the
   turn as `interrupted`, the question is not asked again, and a new turn asks afresh.
@@ -219,6 +222,8 @@ real provider.
 | `waiting-runs-after-reply` | A handed over message that starts with a slash: not read mid-reply, not given back, run as its own turn |
 | `stop-with-waiting` | `interrupt` with `cancel_queued` while a handed over message is queued: it is cancelled, the turn ends, and the same process takes the next message. A turn between the two was cut |
 | `killed-with-waiting` | Killed with a handed over message queued, then resumed with a message |
+| `stop-then-replies` | Constructed from `stop-with-waiting`: the same, with the reply after the Stop repeated twice more under ids of its own, so what waited can go out one message after another |
+| `restart-with-waiting` | Constructed from `killed-with-waiting`: the host quits (`hostQuits` in place of the kill) while a handed over message is queued, then a second process resumes with a message |
 | `defer-and-resume`, `defer-resume-with-message`, `defer-resume-input-closed` | Reference only (the defer hook, which Conduit does not use) |
 | `resume-session-at-in-place` | Reference only (starts in a session recorded elsewhere) |
 
@@ -232,6 +237,7 @@ real provider.
 | `steer-part1` | `turn/steer` sent as a tool call completes: the same turn reads it and names it back as a `userMessage` item with the client's id; then a second turn |
 | `steer-part2`, `steer-fork-rewind` | That thread resumed (its turn list names only the message that opened each turn), and forked at its first turn, which keeps the steered message |
 | `steer-stop` | `turn/interrupt` right after an accepted `turn/steer`: the message is dropped, never named back |
+| `steer-stop-then-replies` | Constructed from `steer-stop` and the second turn of `steer-part1`, played twice under ids of its own on the stopped thread, so what waited can go out one message after another |
 | `steer-process-dies-part1`, `-part2` | Killed just after `turn/steer`, then a new process reads the thread's last turn with every item, the steered message in it. Part 1 is constructed: what the app-server still wrote after the steer is left out, as lines lost with the process |
 | `signed-out` | The real provider with an expired sign-in |
 | `account-read-signed-out`, `account-read-chatgpt`, `account-read-api-key` | Constructed from `signed-out`: the install check's `initialize` and `account/read` alone, answered with no login, with a ChatGPT login and with an API key login |

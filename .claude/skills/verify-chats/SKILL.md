@@ -1,6 +1,6 @@
 ---
 name: verify-chats
-description: Run only the live chats suite (native Claude and Codex chats, always on the provider stand-ins, never the real Claude Code or Codex) against the real Conduit app. Use after changing chats, the Claude or Codex engines, the provider install and sign-in checks, chat saving, restart recovery, rewind, locking a vault a chat uses, or the provider stand-ins, or when asked to verify chats live. Fully isolated; takes about 3 minutes.
+description: Run only the live chats suite (native Claude and Codex chats, always on the provider stand-ins, never the real Claude Code or Codex) against the real Conduit app. Use after changing chats, the Claude or Codex engines, the provider install and sign-in checks, chat saving, restart recovery, rewind, locking a vault a chat uses, waiting messages, Stop and Send now, or the provider stand-ins, or when asked to verify chats live. Fully isolated; takes about 5 minutes.
 ---
 
 # /verify-chats: chats suite
@@ -43,6 +43,16 @@ is the `verify` skill.
 | `thinking-inline` | runs | A Codex chat (`codex-thinking`) and a Claude chat (`thinking-text`) each start their reply with a folded Thinking row that opens to the thinking text, Markdown read; the reply text is the reply alone; after a restart the saved Claude chat holds the thinking text whole and shows the same row. |
 | `chats-named-after-first-message` | runs | With "Name chats automatically" on (the other scenarios run with it off), a Claude chat's reply comes while its name is still being made (held by the stand-in); the row and header then reveal the stand-in's name once (photographed at four points); a rename made while the second chat's name is being made wins and the made name is dropped; a Codex chat is named on a `codex app-server` of its own under a permission profile that denies every path, on one ephemeral thread on gpt-6-luna at low effort; after a restart the names stay and no chat is named again. |
 | `stays-fast-and-in-place` | runs | Beside a reply 200 tool calls long, the user allows a question in the chat and the agent prints 400 lines into a shell out of sight, one never shown, one that gave up its place on the graphics card and one that lost the card on screen, while the reply streams and the user types and scrolls: the window is never at work for more than 100 ms at a time. The chat then stays put 3px above its end and after a slow scroll of 1px at a time, keeps its place hidden and shown again, ends a jump at the latest words, stays at its end when a shell beside it makes it narrower and follows the reply again once the user answers a question they jumped to. Opened again after a new chat, it draws at most 60 blocks at its end, the window at work for no more than 100 ms at a time (the middle of three switches); one flick to the very top and then the wheel, while words arrive, reach the first message with older messages coming above and no row jumping, and a tool row the user opened stays open when the reply ends. |
+| `waiting-read-mid-reply` | runs | Two messages sent with Enter while Claude waits on a question stand in the list over the message box; after Allow once Claude reads both, as one message, in the same reply, which ends once. The chat shows them between the step and the answer. |
+| `codex-waiting-read-mid-reply` | runs | The same in a Codex chat: one `turn/steer` after the tool call. |
+| `stop-holds-waiting` | runs | Stop while one message is "Being sent" and another waits: both are on hold, the agent gets neither, and the next message takes them along, in order, in the same Claude process. |
+| `codex-stop-holds-waiting` | runs | The same in a Codex chat. |
+| `send-now` | runs | Send now on the last of three stops the reply and sends it alone; the other two stay waiting meanwhile and go together once its reply ended. |
+| `codex-send-now` | runs | The same in a Codex chat. |
+| `change-waiting` | runs | Edit puts a message ahead of what was typed, Up brings back the newest, Remove drops one, the 21st is refused with its text back in the box, and Cmd or Ctrl+Enter stops the reply and sends what was typed by itself. |
+| `waiting-kept-after-quit` | runs | After a quit the messages are there on hold and no process starts; Continue leaves them on hold; deleting the chat deletes their file. |
+| `waiting-kept-after-kill` | runs | Conduit is killed (SIGKILL) with a message handed over: it comes back saying "May already have been read", nothing starts, and its own Send now sends it once while the other stays on hold. |
+| `lock-holds-waiting` | runs | Locking a vault the chat uses pauses the chat and puts its messages on hold; unlocking and Continue send none of them. |
 
 The chat checks of the `approvals` and `external-agents` suites (`verify-agents`) follow the same rule.
 
@@ -77,7 +87,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 3 minutes with setup (about 8 s of build and Vite, then 28 scenarios of a few seconds each).
+About 5 minutes with setup (about 8 s of build and Vite, then 38 scenarios of a few seconds each).
 
 ## When something fails
 
