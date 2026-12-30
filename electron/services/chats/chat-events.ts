@@ -38,6 +38,8 @@ export interface WaitingMessage {
 export interface WaitingList {
   readonly held: boolean;
   readonly messages: readonly WaitingMessage[];
+  /** The agent can read them during the reply that runs, after its current step; absent: only once the reply ended. */
+  readonly midReply?: true;
 }
 
 export interface WaitingListEnvelope extends WaitingList {

@@ -404,6 +404,20 @@ describe('a saved Codex chat continuing', () => {
     expect(before.forks).toEqual(['turn-1']);
   });
 
+  it.each(['new', 'saved'])('says Codex reads what waits during a reply: a %s chat', async (which) => {
+    const opener = {
+      start: async () => new FakeCodexChat(),
+      resume: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      fork: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      listTurns: async () => [],
+    };
+    const said: boolean[] = [];
+    const ports = { beginHandover: () => null, takesMidReply: (able: boolean) => void said.push(able) };
+    if (which === 'new') codexChatFactory(opener)('chat-1', () => {}, { model: null }, ports);
+    else await codexChatResumer(opener)('chat-1', () => {}, { conversationId: 'thread-a', model: null }, ports);
+    expect(said).toEqual([true]);
+  });
+
   it('asks Codex whether the thread in front holds what was handed over, and cannot tell without a thread', async () => {
     const asked: string[][] = [];
     const opener = {

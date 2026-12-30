@@ -45,6 +45,8 @@ export interface ClaudeChatDeps {
   effort?: ChatEffort | null;
   /** Asked as a step of a reply ends for what waits in the chat; absent: nothing is handed over while a reply runs. */
   beginHandover?(): Handover | null;
+  /** Told whether the running Claude Code can take what waits during a reply. */
+  takesMidReply?(able: boolean): void;
   /** A saved chat carrying on: the sessions its lines are on, and its first message. */
   resume?: ClaudeChatResume;
 }
@@ -369,8 +371,13 @@ export class ClaudeChat implements ProviderChat {
       const order = new RowsBeforeQuestions(this.emit);
       approval = this.deps.toolApproval(launch.env[AGENT_TOKEN_ENV], () => this.chat(), (event) => order.approval(event));
       const input = new InputQueue<SDKUserMessage>();
+      // The new process may be another version, which says what it can do with its first message.
+      this.deps.takesMidReply?.(false);
       const handovers = new ClaudeHandovers({
         begin: () => (running === this.process ? (this.deps.beginHandover?.() ?? null) : null),
+        able: (able) => {
+          if (running === this.process) this.deps.takesMidReply?.(able);
+        },
         input,
         query: () => running.query,
         saved: (id) => this.holdsMessage(id),

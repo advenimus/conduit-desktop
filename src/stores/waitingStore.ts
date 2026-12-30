@@ -20,9 +20,9 @@ const asks = new Map<string, symbol>();
 export const useWaitingStore = create<WaitingState>((set) => ({
   lists: {},
 
-  receive: ({ chatId, held, messages }) => {
+  receive: ({ chatId, ...list }) => {
     asks.delete(chatId);
-    set((s) => ({ lists: { ...s.lists, [chatId]: { held, messages } } }));
+    set((s) => ({ lists: { ...s.lists, [chatId]: list } }));
   },
 
   load: async (chatId) => {

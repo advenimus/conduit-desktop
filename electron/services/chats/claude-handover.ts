@@ -67,6 +67,8 @@ export type ReplyEnd = 'over' | 'lost' | { readonly runs: string };
 
 export interface ClaudeHandoverPorts {
   begin(): Handover | null;
+  /** Told whether the process can take a message during a reply, each time it says. */
+  able(able: boolean): void;
   input: InputQueue<SDKUserMessage>;
   query(): Query;
   /** Whether Claude Code's saved session holds the user's message with this id. */
@@ -99,7 +101,10 @@ export class ClaudeHandovers {
   /** Reads what a message says about the handover. True when Claude Code dropped `awaited`, the message whose turn is waited for, so no result comes. */
   observe(msg: SDKMessage, awaited: string | null): boolean {
     const { type, subtype, capabilities, command_uuid: about, state } = fieldsOf(msg);
-    if (type === 'system' && subtype === 'init') this.able = NEEDED_CAPABILITIES.every((c) => names(capabilities, c));
+    if (type === 'system' && subtype === 'init') {
+      this.able = NEEDED_CAPABILITIES.every((c) => names(capabilities, c));
+      this.ports.able(this.able);
+    }
     if (type !== 'command_lifecycle') return false;
     if (this.out && about === this.out.handover.id) {
       if (state === 'queued') this.out.arrived();

@@ -57,15 +57,22 @@ describe("a Claude chat's tool server", () => {
     cleanups.push(() => fs.rmSync(dataDir, { recursive: true, force: true }));
     const options = { mcpServerPath: () => script.file, dataDir: () => dataDir, approvals: () => ({ describe: () => ({ kind: 'refused' as const, message: 'not asked here' }), asksItself: () => false, queue: new ApprovalQueue() }) };
     const beginHandover = vi.fn(() => null);
+    const said: boolean[] = [];
+    const ports = { beginHandover, takesMidReply: (able: boolean) => said.push(able) };
     const chat = which === 'new'
-      ? claudeChatFactory(options)('chat-1', () => {}, { model: null }, { beginHandover })
-      : await claudeChatResumer(options)('chat-1', () => {}, { conversationId: 'session-a', model: null }, { beginHandover });
+      ? claudeChatFactory(options)('chat-1', () => {}, { model: null }, ports)
+      : await claudeChatResumer(options)('chat-1', () => {}, { conversationId: 'session-a', model: null }, ports);
     await chat.send('hello');
     sdk.fake.emit({ type: 'system', subtype: 'init', capabilities: ['msg_lifecycle_v1', 'interrupt_cancel_queued_v1'], session_id: 'session-a' });
     await settle();
     const { PostToolBatch } = sdk.fake.calls[0].options.hooks as { PostToolBatch: Array<{ hooks: Array<(...args: unknown[]) => Promise<unknown>> }> };
     expect(await PostToolBatch[0].hooks[0]({}, undefined, { signal: new AbortController().signal })).toEqual({});
     expect(beginHandover).toHaveBeenCalledTimes(1);
+    // Not known until Claude Code says what it can do.
+    expect(said).toEqual([false, true]);
+    sdk.fake.emit({ type: 'system', subtype: 'init', capabilities: ['msg_lifecycle_v1'], session_id: 'session-a' });
+    await settle();
+    expect(said.at(-1)).toBe(false);
     chat.close();
   });
 

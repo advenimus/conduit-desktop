@@ -4,7 +4,7 @@
 import { vi } from 'vitest';
 import { FakeIpc } from './sync-fakes.js';
 import { registerChatHandlers, type ChatIpcDeps } from '../chats.js';
-import { ChatHost, type ChatHostOptions, type Handover, type ProviderChat } from '../../services/chats/chat-host.js';
+import { ChatHost, type ChatHostOptions, type Handover, type ProviderChat, type ProviderChatPorts } from '../../services/chats/chat-host.js';
 import { isSavedEvent, type ChatEvent, type ChatEventEnvelope, type WaitingList } from '../../services/chats/chat-events.js';
 import type { SavedChats } from '../../services/chats/saved-chats.js';
 
@@ -35,6 +35,7 @@ export class FakeProvider implements ProviderChat {
     readonly emit: (event: ChatEvent) => void,
     /** What a real provider asks as a step of its reply ends. */
     readonly beginHandover: () => Handover | null = () => null,
+    readonly takesMidReply: (able: boolean) => void = () => {},
   ) {}
 
   /** What the provider's own history holds, by the handover's id. */
@@ -94,13 +95,13 @@ export function world(options: Partial<ChatHostOptions> = {}) {
   /** How a saved chat opens again: after `wait`, unless refused; `startUp` and `sendRefusal` hold up and refuse its messages. */
   const opening = { wait: null as Promise<void> | null, refusal: null as Error | null, sendRefusal: null as Error | null, startUp: null as Promise<void> | null };
   const events = () => published.map((p) => p.event).filter(isSavedEvent);
-  const make = (emit: (event: ChatEvent) => void, beginHandover?: () => Handover | null) => {
-    const provider = new FakeProvider(emit, beginHandover);
+  const make = (emit: (event: ChatEvent) => void, ports?: ProviderChatPorts) => {
+    const provider = new FakeProvider(emit, ports?.beginHandover, ports?.takesMidReply);
     providers.push(provider);
     return provider;
   };
   const host = new ChatHost(
-    { claude: (_id, emit, _options, ports) => make(emit, ports?.beginHandover) },
+    { claude: (_id, emit, _options, ports) => make(emit, ports) },
     (envelope) => {
       published.push(envelope);
       if (isSavedEvent(envelope.event)) for (const listener of listeners) listener(envelope.event);
@@ -111,7 +112,7 @@ export function world(options: Partial<ChatHostOptions> = {}) {
       claude: async (_id, emit, _options, ports) => {
         await opening.wait;
         if (opening.refusal) throw opening.refusal;
-        const provider = make(emit, ports?.beginHandover);
+        const provider = make(emit, ports);
         provider.refusal = opening.sendRefusal;
         provider.startUp = opening.startUp;
         return provider;

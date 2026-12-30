@@ -8,8 +8,8 @@ interface Props {
   name: string;
   /** A reply runs, so Send now stops it. */
   working: boolean;
-  /** The agent gets every message here once its step is done. */
-  readsNext: boolean;
+  /** A reply runs in the open chat, so the agent gets what waits during it or after it. */
+  replying: boolean;
   /** Why no message can be edited, for example a box that is off. */
   noEdit?: string;
   onSendNow: (id: string) => Promise<void>;
@@ -20,6 +20,12 @@ interface Props {
 
 function titleOf({ held, messages }: WaitingList): string {
   return `${messages.length} ${messages.length === 1 ? "message" : "messages"} ${held ? "on hold" : "waiting"}`;
+}
+
+/** When the agent gets every message here; null when that is not true of each of them. */
+function whenRead({ held, messages, midReply }: WaitingList, name: string): string | null {
+  if (held || messages.some((m) => m.state !== "waiting" || m.needsEdit)) return null;
+  return `${name} reads ${messages.length === 1 ? "it" : "them"} after this ${midReply ? "step" : "reply"}`;
 }
 
 function heldWords({ messages }: WaitingList): string {
@@ -90,10 +96,11 @@ function WaitingRow({ message, working, noEdit, onSendNow, onEdit, onRemove, foc
 }
 
 /** What the user sent while a reply ran, oldest first, in a tray the message box lies on. */
-export default function ChatWaitingList({ list, name, working, readsNext, noEdit, onSendNow, onEdit, onRemove, focusBox }: Props) {
+export default function ChatWaitingList({ list, name, working, replying, noEdit, onSendNow, onEdit, onRemove, focusBox }: Props) {
   const { held, messages } = list;
   const scroller = useRef<HTMLUListElement>(null);
   const count = messages.length;
+  const when = replying ? whenRead(list, name) : null;
   const before = useRef(count);
   useEffect(() => {
     // The newest one stands last, where a long list hides it.
@@ -125,7 +132,7 @@ export default function ChatWaitingList({ list, name, working, readsNext, noEdit
             leading={<IconSlot icon={held ? "pauseCircle" : "clock"} className="text-ink-muted" />}
             description={held ? heldWords(list) : undefined}
             wrapDescription
-            meta={readsNext && !messages.some((m) => m.needsEdit) && <span className="hidden @min-[480px]/chat:inline">{`${name} reads ${count === 1 ? "it" : "them"} after this step`}</span>}
+            meta={when !== null && <span className="hidden @min-[480px]/chat:inline">{when}</span>}
           />
           <ul ref={scroller} aria-label="Waiting messages" className="max-h-41 overflow-y-auto px-1 pb-1">
             {messages.map((message) => (

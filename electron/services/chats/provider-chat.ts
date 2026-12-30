@@ -30,6 +30,11 @@ export interface ProviderChatPorts {
    * earlier handover is not settled.
    */
   beginHandover(): Handover | null;
+  /**
+   * Told whether the agent can read what waits during a reply, when the provider learns it and each time
+   * it changes; until then, and where it cannot, the user reads that it goes after the reply.
+   */
+  takesMidReply(able: boolean): void;
 }
 
 /** One chat on one provider. Implemented per provider; emits ChatEvents through the factory's emit. */

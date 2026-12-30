@@ -21,6 +21,8 @@ export interface OutboxDeps {
   chatOf(chatId: string): ProviderChat | undefined;
   /** As `chatOf`, opening a quiet chat first; rejects for a chat that is not open. */
   awake(chatId: string): Promise<ProviderChat>;
+  /** The chat holds a message of the user; one the agent never got a message in is no chat yet. */
+  begun(chatId: string): boolean;
   /** Hands the user's message to the provider, with what it is told ahead of it. */
   deliver(chatId: string, chat: ProviderChat, text: string, stopped: AbortSignal): Promise<void>;
   /** Publishes as the chat's provider would; nothing for a chat that is not open. */
@@ -42,6 +44,7 @@ interface Going {
 }
 
 export const CLOSED = 'This chat was closed.';
+export const STOPPED_FIRST = 'The chat was stopped before the message was sent.';
 const NOT_SENT = 'Your waiting messages were not sent.';
 
 export class ChatOutbox {
@@ -97,13 +100,15 @@ export class ChatOutbox {
       batch?.sent();
       return true;
     } catch (err) {
-      if (going.cancelled) {
+      // Stopped before the chat ever began, with nothing sent since: there is no chat to keep the message in.
+      const neverBegan = going.cancelled && !this.deps.begun(chatId) && this.deps.queue.isHeld(chatId);
+      if (going.cancelled && !neverBegan) {
         batch?.back();
         return false;
       }
       this.deps.queue.hold(chatId);
       batch?.refused();
-      throw err;
+      throw neverBegan ? new Error(STOPPED_FIRST) : err;
     } finally {
       if (this.going.get(chatId) === going) {
         this.going.delete(chatId);

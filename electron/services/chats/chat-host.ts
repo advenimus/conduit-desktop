@@ -13,7 +13,7 @@ import type { ApprovalMode } from '../ai/approval-mode.js';
 import { savedRules, type ChatApprovals } from './chat-approvals.js';
 import { pausedChat, type PausedChat, type PausedQuestion } from './chat-pause.js';
 import { chatName } from './chat-name.js';
-import { ChatOutbox, CLOSED, type Submitted } from './chat-outbox.js';
+import { ChatOutbox, CLOSED, STOPPED_FIRST, type Submitted } from './chat-outbox.js';
 import { ChatQueue, type Batch } from './chat-queue.js';
 import type { WaitingStore } from './chat-queue-file.js';
 import type { ProviderChat, ProviderChatFactory, ProviderChatPorts, ProviderChatResume, ProviderChatResumer } from './provider-chat.js';
@@ -121,7 +121,6 @@ const lockedWords = (why: VaultLockPause): string => `Paused because ${why.vault
 
 const STOPPED_NOTE = 'Stopped';
 const CONTINUING = 'This chat is already continuing.';
-const STOPPED_FIRST = 'The chat was stopped before the message was sent.';
 const REPLY_RUNNING = 'A reply is still running in this chat.';
 const NO_MODEL_CHANGE = 'This chat cannot change its model.';
 
@@ -184,6 +183,8 @@ export class ChatHost {
       queue: this.queue,
       chatOf: (chatId) => this.chats.get(chatId),
       awake: (chatId) => this.awake(chatId),
+      // A quiet chat has no transcript here, and is quiet because it had a reply.
+      begun: (chatId) => this.transcripts.get(chatId)?.messages.some((m) => m.role === 'user') ?? true,
       deliver: (chatId, chat, text, stopped) => this.ahead.deliver(chatId, chat, text, stopped),
       emit: (chatId, event) => this.emitters.get(chatId)?.(event),
       workChanged: () => this.options.workChanged?.(),
@@ -679,7 +680,12 @@ export class ChatHost {
   /** What the provider chat that tells its events to `emit` may take during a reply; one replaced since asks for a chat no longer its own. */
   private portsFor(chatId: string, emit: (event: ChatEvent) => void): ProviderChatPorts {
     const own = () => (this.providerEmits.get(chatId) ?? this.emitters.get(chatId)) === emit;
-    return { beginHandover: () => (own() ? this.outbox.beginHandover(chatId, emit) : null) };
+    return {
+      beginHandover: () => (own() ? this.outbox.beginHandover(chatId, emit) : null),
+      takesMidReply: (able) => {
+        if (own()) this.queue.setMidReply(chatId, able);
+      },
+    };
   }
 
   /** What rewinding to before the message would change; null when the message is not shown. */
@@ -783,6 +789,7 @@ export class ChatHost {
     this.providerEmits.delete(chatId);
     this.memoryOffChats.delete(chatId);
     this.outbox.forget(chatId);
+    this.queue.setMidReply(chatId, false);
     // In the same turn as the chat's close, so no request of its token runs between with no reach.
     if (!keepReach) this.options.reaches?.end(chatId);
     this.options.ended?.(chatId);

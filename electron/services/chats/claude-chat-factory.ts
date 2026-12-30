@@ -67,7 +67,7 @@ function claudeChat(opts: ClaudeChatFactoryOptions, chatId: string, emit: (event
         }),
       model,
       effort,
-      ...(ports ? { beginHandover: () => ports.beginHandover() } : {}),
+      ...(ports ? { beginHandover: () => ports.beginHandover(), takesMidReply: (able: boolean) => ports.takesMidReply(able) } : {}),
       ...(resume ? { resume } : {}),
     },
     emit,

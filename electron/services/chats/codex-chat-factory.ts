@@ -80,7 +80,9 @@ class CodexLinesChat implements ProviderChat {
     private lines: ChatLines = NO_LINES,
     private effort: ChatEffort | null = null,
     private readonly ports: Partial<ProviderChatPorts> = {},
-  ) {}
+  ) {
+    ports.takesMidReply?.(true);
+  }
 
   private readonly chatRef = (): ChatRef => ({ id: this.chatId, name: chatTitleNow(this.chatId, chatName('codex', this.firstMessage ?? this.lines.current.messages[0]?.text ?? null)) });
 

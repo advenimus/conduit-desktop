@@ -71,9 +71,9 @@ const joined = (messages: readonly { readonly text: string }[]): string => messa
 const NONE: Waiting = { held: false, entries: [] };
 
 /** The list as the user sees it. */
-function listOf({ held, entries }: Waiting): WaitingList {
+function listOf({ held, entries }: Waiting, midReply: boolean): WaitingList {
   const listed = entries.filter((e) => !(e.straight && e.state === 'sending'));
-  return { held: held && listed.length > 0, messages: listed.map(({ id, text, state, needsEdit }) => ({ id, text, state, ...(needsEdit ? { needsEdit } : {}) })) };
+  return { held: held && listed.length > 0, messages: listed.map(({ id, text, state, needsEdit }) => ({ id, text, state, ...(needsEdit ? { needsEdit } : {}) })), ...(midReply ? { midReply } : {}) };
 }
 
 /** The list as it is kept: a message sent straight to a free chat is not, nor is one only picked to go marked as handed over. */
@@ -92,6 +92,7 @@ function keptOf({ entries }: Waiting): KeptWaiting[] {
 const free = (e: Entry): boolean => e.state === 'waiting' && !e.needsEdit;
 
 const sameList = (a: WaitingList, b: WaitingList): boolean =>
+  (a.messages.length === 0 || a.midReply === b.midReply) &&
   a.held === b.held && a.messages.length === b.messages.length && a.messages.every((m, i) => m.id === b.messages[i].id && m.state === b.messages[i].state);
 
 export type WaitingListener = (chatId: string, list: WaitingList) => void;
@@ -101,6 +102,9 @@ export class ChatQueue {
   private readonly listeners = new Set<WaitingListener>();
   /** The chats whose list is whole here: kept from before, or begun in this run. */
   private readonly loaded = new Set<string>();
+
+  /** The chats whose agent can read what waits during a reply. */
+  private readonly midReply = new Set<string>();
 
   /** Without a store, the lists last as long as the app runs. */
   constructor(private readonly store: WaitingStore | null = null) {}
@@ -135,7 +139,20 @@ export class ChatQueue {
   }
 
   list(chatId: string): WaitingList {
-    return listOf(this.of(chatId));
+    return listOf(this.of(chatId), this.midReply.has(chatId));
+  }
+
+  /** Whether the chat's agent can read what waits during a reply. */
+  setMidReply(chatId: string, able: boolean): void {
+    const before = this.list(chatId);
+    if (able) this.midReply.add(chatId);
+    else this.midReply.delete(chatId);
+    this.tell(chatId, before);
+  }
+
+  /** Whether nothing goes out until the user says so, a message on its way included. */
+  isHeld(chatId: string): boolean {
+    return this.of(chatId).held;
   }
 
   /** Told a chat's list each time it changes; returns the stop. */
@@ -278,6 +295,10 @@ export class ChatQueue {
       const kept = keptOf(this.of(chatId));
       if (JSON.stringify(kept) !== keptBefore) this.store.save(chatId, kept);
     }
+    this.tell(chatId, before);
+  }
+
+  private tell(chatId: string, before: WaitingList): void {
     const list = this.list(chatId);
     if (sameList(before, list)) return;
     for (const listener of [...this.listeners]) {

@@ -9,7 +9,7 @@ import { CodexRefusal } from './codex-rpc.js';
 type Params = Record<string, unknown>;
 
 /** What a chat needs to hand messages over: what waits, and a look at the thread as Codex saved it. */
-export interface HandoverPorts extends ProviderChatPorts {
+export interface HandoverPorts extends Pick<ProviderChatPorts, 'beginHandover'> {
   /** Whether the thread's latest turn holds the message handed over under `messageId`; asked also once the app-server is gone. */
   holdsMessage(messageId: string): Promise<boolean>;
 }

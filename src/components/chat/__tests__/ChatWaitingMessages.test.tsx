@@ -29,7 +29,7 @@ let answers: Record<string, unknown>;
 const emit = (event: LiveChatEvent, chatId = "chat-1") => act(() => listeners.get("chat:event")!({ payload: { chatId, event } }));
 const push = (list: WaitingList, chatId = "chat-1") => act(() => listeners.get("chat:queue")!({ payload: { chatId, ...list } }));
 const waits = (text: string, state: WaitingMessage["state"] = "waiting"): WaitingMessage => ({ id: `id of ${text}`, text, state });
-const waiting = (...texts: string[]): WaitingList => ({ held: false, messages: texts.map((t) => waits(t)) });
+const waiting = (...texts: string[]): WaitingList => ({ held: false, midReply: true, messages: texts.map((t) => waits(t)) });
 
 const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
@@ -203,10 +203,14 @@ describe("the list", () => {
     push(waiting("One", "Two"));
     expect(screen.getByRole("heading", { name: "2 messages waiting" })).toBeInTheDocument();
     expect(screen.getByText("Claude reads them after this step")).toBeInTheDocument();
-    push({ held: false, messages: [waits("One", "unsure"), waits("Two")] });
-    expect(screen.queryByText(/after this step/)).toBeNull();
-    push({ held: true, messages: [waits("One"), waits("Two")] });
-    expect(screen.queryByText(/after this step/)).toBeNull();
+    push({ held: false, messages: [waits("One")] });
+    expect(screen.getByText("Claude reads it after this reply")).toBeInTheDocument();
+    push({ held: false, messages: [waits("One"), waits("Two")] });
+    expect(screen.getByText("Claude reads them after this reply")).toBeInTheDocument();
+    push({ held: false, midReply: true, messages: [waits("One", "unsure"), waits("Two")] });
+    expect(screen.queryByText(/after this/)).toBeNull();
+    push({ held: true, midReply: true, messages: [waits("One"), waits("Two")] });
+    expect(screen.queryByText(/after this/)).toBeNull();
   });
 
   it("says that held messages were not sent and how to send them", async () => {
@@ -249,7 +253,7 @@ describe("the list", () => {
   it("does not say the agent reads a message next that needs an edit first", async () => {
     await replying();
     push({ held: false, messages: [{ ...waits("Log in with [secret]"), needsEdit: true }, waits("Two")] });
-    expect(screen.queryByText(/after this step/)).toBeNull();
+    expect(screen.queryByText(/after this/)).toBeNull();
   });
 
   it("is read out politely as it changes", async () => {

@@ -403,7 +403,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
             list={waiting.list}
             name={name}
             working={working}
-            readsNext={transcript.running && !closed && !waiting.list.held && waiting.list.messages.every((m) => m.state === "waiting")}
+            replying={transcript.running && !closed}
             noEdit={transcript.ended && paused === null ? "Continue the chat to edit this" : undefined}
             onSendNow={waiting.sendNow}
             onEdit={waiting.edit}

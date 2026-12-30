@@ -139,6 +139,20 @@ describe('waiting messages after a restart', () => {
     expect(await a.restart().list()).toEqual({ held: true, messages: [['Skip web-02', 'waiting']] });
   });
 
+  it('are written nowhere for a chat that never began, so nothing is left for the sweep to lose', async () => {
+    const a = app();
+    a.host.start('claude');
+    const start = deferred();
+    a.provider().startUp = start.promise;
+    const refused = expect(a.says('Check the backups')).rejects.toThrow('The chat was stopped before the message was sent.');
+    const stopped = a.ask('chat_interrupt');
+    start.resolve();
+    await Promise.all([refused, stopped]);
+    await a.written();
+    expect((await a.list()).messages).toEqual([]);
+    expect(waitingFiles(a)).toEqual([]);
+  });
+
   it('are kept sealed, in a file only the user can open', async () => {
     const a = await waitingApp(['Skip web-02']);
     expect(waitingFiles(a)).toEqual([`${CHAT}.waiting`]);

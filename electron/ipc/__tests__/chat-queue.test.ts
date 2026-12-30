@@ -233,9 +233,28 @@ describe('Stop', () => {
 });
 
 describe('Stop while a message is on its way', () => {
-  it('keeps the message, held, when the provider was still starting', async () => {
+  it('gives the first message of a chat back to the box: the chat never began', async () => {
     const w = world();
     w.host.start('claude');
+    const start = deferred();
+    w.provider().startUp = start.promise;
+    const sent = w.says('Check the backups');
+    await w.says('Skip web-02');
+    const refused = expect(sent).rejects.toThrow('The chat was stopped before the message was sent.');
+    const stopped = w.ipc.invoke('chat_interrupt', { chatId: CHAT });
+    start.resolve();
+    await Promise.all([refused, stopped]);
+    await settle();
+    expect(w.provider().sent).toEqual([]);
+    expect(w.host.isRunning(CHAT)).toBe(false);
+    // The one behind it is still there for the window to put in the box too.
+    expect(await w.list()).toEqual({ held: true, messages: [['Skip web-02', 'waiting']] });
+  });
+
+  it('keeps a later message, held, when the provider was still starting', async () => {
+    const w = world();
+    const claude = await w.replying('Hello');
+    claude.end();
     const start = deferred();
     w.provider().startUp = start.promise;
     const sent = w.says('Check the backups');
@@ -246,7 +265,7 @@ describe('Stop while a message is on its way', () => {
     expect(await sent).toEqual({ outcome: 'waiting' });
     await stopped;
     await settle();
-    expect(w.provider().sent).toEqual([]);
+    expect(w.provider().sent).toEqual(['Hello']);
     expect(w.host.isRunning(CHAT)).toBe(false);
     expect(await w.list()).toEqual({ held: true, messages: [['Check the backups', 'waiting']] });
   });
@@ -635,6 +654,41 @@ describe('Send now', () => {
     await expect(w.ipc.invoke('chat_send_now', { chatId: CHAT, id: '' })).rejects.toThrow('No message was named.');
     await expect(w.ipc.invoke('chat_send_now', { chatId: CHAT, id: 'x', text: 'y' })).rejects.toThrow('Name a waiting message or write one, not both.');
     await expect(w.ipc.invoke('chat_send_now', { chatId: CHAT, id: 'gone' })).rejects.toThrow('That message is not waiting any more.');
+  });
+});
+
+describe('whether the agent reads what waits during its reply', () => {
+  const midReply = (w: World) => w.host.queue.list(CHAT).midReply;
+
+  it('is as the provider says, told as it changes, and no longer so once the chat closed', async () => {
+    const w = world();
+    const claude = await w.replying('Check the backups');
+    await w.says('Skip web-02');
+    expect(midReply(w)).toBeUndefined();
+    const told: unknown[] = [];
+    w.host.queue.onChange((_chatId, list) => told.push(list.midReply));
+    claude.takesMidReply(true);
+    claude.takesMidReply(true);
+    expect(midReply(w)).toBe(true);
+    expect(((await w.ipc.invoke('chat_queue_list', { chatId: CHAT })) as { midReply?: true }).midReply).toBe(true);
+    claude.takesMidReply(false);
+    claude.takesMidReply(true);
+    expect(told).toEqual([true, undefined, true]);
+    w.host.close(CHAT);
+    expect(midReply(w)).toBeUndefined();
+    claude.takesMidReply(true);
+    expect(midReply(w)).toBeUndefined();
+  });
+
+  it('tells nothing while nothing waits', async () => {
+    const w = world();
+    const claude = await w.replying('Check the backups');
+    const told = vi.fn();
+    w.host.queue.onChange(told);
+    claude.takesMidReply(true);
+    expect(told).not.toHaveBeenCalled();
+    await w.says('Skip web-02');
+    expect(told).toHaveBeenCalledWith(CHAT, expect.objectContaining({ midReply: true }));
   });
 });
 
