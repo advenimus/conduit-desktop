@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -18,6 +20,7 @@ const { createCodexStandIn } = (await import('../provider-stand-ins/stand-in.mjs
 // Provider wire messages are untyped JSON that the tests read several levels deep.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Msg = Record<string, any>;
+const tapeFile = (name: string) => path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'provider-stand-ins', 'codex', 'tapes', `${name}.jsonl`);
 const standIns: CodexStandIn[] = [];
 const children: Array<{ kill(): void }> = [];
 afterEach(() => {
@@ -353,6 +356,49 @@ describe('the Codex stand-in app-server', () => {
     await third.request('turn/start', { threadId: forkId, ...say('on the branch') });
     await third.next((m) => m.method === 'turn/completed');
     expect(s.state().diverged).toBeNull();
+  });
+
+  /** The settings with each tool set to ask, as the steer recordings' client sent them. */
+  const askingSettings = (): Msg => {
+    const settings = chatSettings();
+    settings.config['mcp_servers.conduit_app'] = { ...CONDUIT_SERVER, tools: { entry_info: { approval_mode: 'prompt' } } };
+    return settings;
+  };
+
+  it('names a message steered into a turn back by the id its client gave it, also in a later process', async () => {
+    const s = standIn('steer-part1', 'steer-process-dies-part2');
+    const first = appServer(s);
+    await start(first);
+    const threadId = (await first.request('thread/start', askingSettings())).result.thread.id;
+    const turnId = (await first.request('turn/start', { threadId, ...say('look at web-01') })).result.turn.id;
+    const asked = await first.next((m) => m.method === 'mcpServer/elicitation/request');
+    first.answer(asked.id, { action: 'accept', content: null, _meta: null });
+    await first.next((m) => m.method === 'item/completed' && m.params.item.type === 'mcpToolCall');
+    expect((await first.request('turn/steer', { threadId, clientUserMessageId: 'mine', expectedTurnId: turnId, ...say('Skip web-02') })).result).toEqual({ turnId });
+    const read = await first.next((m) => m.method === 'item/started' && m.params.item.type === 'userMessage' && m.params.item.clientId !== null);
+    expect(read.params).toMatchObject({ turnId, item: { clientId: 'mine' } });
+    first.close();
+    await first.exit;
+
+    const second = appServer(s);
+    await start(second);
+    const later = JSON.parse(fs.readFileSync(tapeFile('steer-process-dies-part2'), 'utf8').split('\n').find((l) => l.includes('"thread/turns/list"'))!).msg.params.threadId;
+    const turns = (await second.request('thread/turns/list', { threadId: later, itemsView: 'full', limit: 1 })).result.data;
+    expect(turns[0].items.filter((i: Msg) => i.type === 'userMessage').map((i: Msg) => i.clientId)).toEqual([null, 'mine']);
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('fails loudly when a steer expects another turn than the one that runs', async () => {
+    const s = standIn('steer-part1');
+    const server = appServer(s);
+    await start(server);
+    const threadId = (await server.request('thread/start', askingSettings())).result.thread.id;
+    await server.request('turn/start', { threadId, ...say('look at web-01') });
+    const asked = await server.next((m) => m.method === 'mcpServer/elicitation/request');
+    server.answer(asked.id, { action: 'accept', content: null, _meta: null });
+    await server.request('turn/steer', { threadId, clientUserMessageId: 'mine', expectedTurnId: 'another-turn', ...say('Skip web-02') });
+    expect((await server.exit).code).toBe(3);
+    expect(s.state().diverged).toContain('expectedTurnId is "another-turn"');
   });
 
   it('serves two chats at once, every event naming its thread', async () => {

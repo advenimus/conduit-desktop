@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentSessionTokens } from '../../agent-session-tokens.js';
 import { findInstall } from '../../ai/providers/provider-check.js';
 import { CodexChats } from '../../ai/codex/codex-chats.js';
@@ -21,6 +21,12 @@ import { createCodexStandIn, type CodexStandIn } from '../../ai/codex/__tests__/
 const ORIGINAL = '01a23a00-5519-7611-8a19-fc78cce1dd22';
 const FIRST_TURN = '01a23a00-5552-7b61-927a-1161dc5197f9';
 const FORK = '01a23a00-60f5-7441-9c58-321480a478e1';
+
+/** The thread and first turn of the recordings `steer-part1`, `steer-part2` and `steer-fork-rewind`. */
+const STEERED = '01a2c46c-4917-7111-b6e0-7f60a08a29a2';
+const STEERED_TURN = '01a2c46c-495c-7390-85eb-981ef3ebd8df';
+/** The message that opened that turn. */
+const LOOK = 'JS const r = await tools.mcp__conduit_app__entry_info({entry_id: "11111111-1111-4111-8111-111111111111"}); text(JSON.stringify(r));';
 
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
@@ -47,6 +53,7 @@ function codexHost(s: CodexStandIn) {
     chatFolder: path.join(tempDir('cv-codex-data-'), 'codex-chat'),
     conduitServer: (tokenEnv) => ({ command: 'node', args: ['/app/mcp/dist/index.js'], env: { ...tokenEnv } }),
     tokens: new AgentSessionTokens(),
+    toolApproval: () => ({ canUseTool: async () => ({ behavior: 'allow' }), toolResult: () => {}, turnEnded: () => {}, end: () => {} }),
   });
   const published: ChatEventEnvelope[] = [];
   let n = 0;
@@ -63,7 +70,9 @@ function codexHost(s: CodexStandIn) {
   const events = (): ChatEvent[] => published.map((p) => p.event).filter(isSavedEvent);
   const ids = () => events().flatMap((e) => (e.type === 'user_message' && e.id ? [e.id] : []));
   const replies = () => events().filter((e) => e.type === 'text_delta').map((e) => (e as { text: string }).text.trim());
-  return { host, chats, events, ids, replies };
+  /** Settles once Codex listed its models, so the app-server is idle again when the chat lets go of it. */
+  const modelsListed = () => vi.waitFor(() => expect(published.some((p) => p.event.type === 'model')).toBe(true), { timeout: 5_000 });
+  return { host, chats, events, ids, replies, modelsListed };
 }
 
 /** Sends a message and waits for its reply to end. */
@@ -173,6 +182,49 @@ describe('rewinding a Codex chat that continued after a restart', () => {
     await say(after.host, chatId, 'SAY third answer after resume');
     expect(after.replies().at(-1)).toBe('third answer after resume');
     expect(requests(s, 'thread/fork')).toEqual([]);
+    expect(s.state().diverged).toBeNull();
+  });
+});
+
+/** A chat whose first reply read a message mid-reply, then a second reply. */
+async function steeredChat(tapes: string[]) {
+  const s = standIn(tapes);
+  const before = codexHost(s);
+  const chatId = before.host.start('codex');
+  await before.host.submit(chatId, LOOK);
+  await before.host.submit(chatId, 'Skip web-02');
+  await replyEnded(() => before.host.isRunning(chatId));
+  await say(before.host, chatId, 'SAY second answer');
+  expect(before.events().filter((e) => e.type === 'user_message')).toMatchObject([{ text: LOOK }, { text: 'Skip web-02', midReply: true }, { text: 'SAY second answer' }]);
+  expect(before.ids()).toHaveLength(2);
+  return { s, before, chatId };
+}
+
+describe('rewinding a Codex chat around a message read mid-reply', () => {
+  const forkedAt = (s: CodexStandIn) => requests(s, 'thread/fork').map((r) => [r.params.threadId, r.params.lastTurnId]);
+
+  it('keeps the whole turn that read it when going back to the message after', async () => {
+    const { s, before, chatId } = await steeredChat(['steer-part1', 'steer-fork-rewind']);
+    await before.host.rewind(chatId, before.ids()[1], { closeSessions: false });
+    expect(forkedAt(s)).toEqual([[STEERED, STEERED_TURN]]);
+    await say(before.host, chatId, 'SAY answer on the rewound branch');
+    expect(before.replies().join(' ')).toMatch(/answer on the rewound branch$/);
+    expect(s.state().diverged).toBeNull();
+  });
+
+  it('does so also after a restart, when the turns are matched to the saved messages again', async () => {
+    const { s, before, chatId } = await steeredChat(['steer-part1', 'steer-part2', 'steer-fork-rewind']);
+    const saved = before.events();
+    before.host.closeAll();
+    await before.chats.dispose();
+
+    const after = codexHost(s);
+    await after.host.resume(chatId, 'codex', resumePoint(saved)!, saved);
+    await after.modelsListed();
+    await after.host.rewind(chatId, before.ids()[1], { closeSessions: false });
+    expect(forkedAt(s)).toEqual([[STEERED, STEERED_TURN]]);
+    await say(after.host, chatId, 'SAY answer on the rewound branch');
+    expect(after.replies().join(' ')).toMatch(/answer on the rewound branch$/);
     expect(s.state().diverged).toBeNull();
   });
 });
