@@ -43,8 +43,9 @@ standIn.close();
   host configured with their environment values hidden, each prompt, each question and answer) and `diverged` (the first loud failure, or null).
 
 Codex: start `<executable> app-server` and talk JSON-RPC over its stdio, as Conduit will. Use the
-thread and turn ids the stand-in hands out. A list of recordings plays one per app-server process,
-for example `['resume-part1', 'resume-part2', 'fork-rewind']`. `config/read` may be sent at any point
+thread and turn ids the stand-in hands out. A message the client sends with an id of its own
+(`clientUserMessageId`) comes back under that id, also in a later process. A list of recordings plays
+one per app-server process, for example `['resume-part1', 'resume-part2', 'fork-rewind']`. `config/read` may be sent at any point
 and is answered outside the recordings (see below); `userMcpServers: ['conduit', 'tmux']` makes it
 report those names as the user's own MCP servers (default none). `holdReply: true` holds the first
 reply before its first part until `standIn.release()`, so a scenario can act while a chat is running
@@ -228,6 +229,10 @@ real provider.
 | `file-change-declined` | The built-in `apply_patch` asks, and is declined |
 | `resume-part1`, `resume-part2`, `fork-rewind` | Resume in a new process, then a fork at turn 1 |
 | `process-dies-mid-approval-part1`, `-part2` | Killed with a question open, then the restart |
+| `steer-part1` | `turn/steer` sent as a tool call completes: the same turn reads it and names it back as a `userMessage` item with the client's id; then a second turn |
+| `steer-part2`, `steer-fork-rewind` | That thread resumed (its turn list names only the message that opened each turn), and forked at its first turn, which keeps the steered message |
+| `steer-stop` | `turn/interrupt` right after an accepted `turn/steer`: the message is dropped, never named back |
+| `steer-process-dies-part1`, `-part2` | Killed just after `turn/steer`, then a new process reads the thread's last turn with every item, the steered message in it. Part 1 is constructed: what the app-server still wrote after the steer is left out, as lines lost with the process |
 | `signed-out` | The real provider with an expired sign-in |
 | `account-read-signed-out`, `account-read-chatgpt`, `account-read-api-key` | Constructed from `signed-out`: the install check's `initialize` and `account/read` alone, answered with no login, with a ChatGPT login and with an API key login |
 | `signed-out-at-start`, `settings-refused-signed-in` | Constructed from `signed-out`: `thread/start` answered with settings other than Conduit's, then an `account/read` with no login or with a ChatGPT login. No turn is started |

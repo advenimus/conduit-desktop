@@ -21,7 +21,10 @@ class FakeCodexChat {
   async setModel(model: string) {
     this.models.push(model);
   }
-  async send(text: string) {
+  refusal: Error | null = null;
+  async send(text: string, _ownWords?: string, stopped?: AbortSignal) {
+    stopped?.throwIfAborted();
+    if (this.refusal) throw this.refusal;
     this.sent.push(text);
   }
   async interrupt() {
@@ -121,6 +124,32 @@ describe('a Codex chat in the chat host', () => {
     await expect(sending).rejects.toThrow(/closed/);
     expect(opened[0].closed).toBe(1);
     expect(opened[0].sent).toEqual([]);
+  });
+
+  it('does not send a message that was stopped while its thread opened, and keeps the thread for the next', async () => {
+    const { chat, opened, asked, hold } = setup();
+    const release = hold();
+    const stop = new AbortController();
+    const sending = chat.send('one', 'one', stop.signal);
+    stop.abort();
+    release();
+    await expect(sending).rejects.toThrow();
+    await chat.send('two');
+    expect(asked).toHaveLength(1);
+    expect(opened[0].sent).toEqual(['two']);
+  });
+
+  it('is not named after a first message that did not go', async () => {
+    const { chat, opened, asked, hold } = setup();
+    const release = hold();
+    const stop = new AbortController();
+    const sending = chat.send('Patch web-01', 'Patch web-01', stop.signal);
+    stop.abort();
+    release();
+    await expect(sending).rejects.toThrow();
+    await chat.send('Check the backups');
+    expect(opened).toHaveLength(1);
+    expect(asked[0].chat().name).toBe('Check the backups');
   });
 
   it('is running while its Codex chat is', async () => {
@@ -337,6 +366,54 @@ describe('a saved Codex chat continuing', () => {
     expect(resumedOn).toEqual(['thread-b', 'thread-a']);
     await chat.rewind!('m2', 'p2');
     expect(forks).toEqual([{ threadId: 'thread-a', lastTurnId: 'turn-1' }]);
+  });
+
+  /** The saved chat `events` continued on a thread with these turns (oldest first), with where a rewind forks it. */
+  async function continued(events: ChatEvent[], turns: Array<{ id: string; text: string }>) {
+    const forks: string[] = [];
+    const newestFirst = [...turns].reverse();
+    const chat = await codexChatResumer({
+      start: async () => {
+        throw new Error('not in this test');
+      },
+      resume: async () => ({ chat: new FakeCodexChat(), turns: newestFirst }),
+      fork: async ({ lastTurnId }) => {
+        forks.push(lastTurnId);
+        return { chat: new FakeCodexChat(), turns: [] };
+      },
+      listTurns: async () => newestFirst,
+    })('chat-1', () => {}, { conversationId: 'thread-a', model: null, lines: chatLines(events) });
+    return { chat, forks };
+  }
+
+  it('goes back to either side of messages read mid-reply, past only those', async () => {
+    const saved: ChatEvent[] = [
+      { type: 'conversation', id: 'thread-a', model: null },
+      { type: 'user_message', id: 'm1', text: 'one' },
+      { type: 'user_message', id: 'm2', text: 'two' },
+      { type: 'user_message', text: 'wait', midReply: true, waitingIds: ['w-1'] },
+      { type: 'user_message', text: 'and this', midReply: true, waitingIds: ['w-2'] },
+      { type: 'user_message', id: 'm3', text: 'three' },
+    ];
+    const turns = [{ id: 'turn-1', text: 'one' }, { id: 'turn-2', text: 'two' }, { id: 'turn-3', text: 'three' }];
+    const after = await continued(saved, turns);
+    await after.chat.rewind!('m3', 'p1');
+    expect(after.forks).toEqual(['turn-2']);
+    const before = await continued(saved, turns);
+    await before.chat.rewind!('m2', 'p1');
+    expect(before.forks).toEqual(['turn-1']);
+  });
+
+  it('refuses to go back to after a message without an id that was not read mid-reply', async () => {
+    const saved: ChatEvent[] = [
+      { type: 'conversation', id: 'thread-a', model: null },
+      { type: 'user_message', id: 'm1', text: 'one' },
+      { type: 'user_message', text: 'two' },
+      { type: 'user_message', id: 'm3', text: 'three' },
+    ];
+    const { chat, forks } = await continued(saved, [{ id: 'turn-1', text: 'one' }, { id: 'turn-2', text: 'two' }, { id: 'turn-3', text: 'three' }]);
+    await expect(chat.rewind!('m3', 'p1')).rejects.toThrow('Codex could not go back to that message. The chat is as it was.');
+    expect(forks).toEqual([]);
   });
 
   it('does not count a fork when the original no longer holds its latest turn: the fork closes and names no conversation', async () => {

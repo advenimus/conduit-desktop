@@ -3,7 +3,7 @@
 /** Fields the recording's client sent that a client may leave out (spike-only or per-user values). */
 const OPTIONAL = new Set(['env', 'args', 'ephemeral']);
 /** Ids the app-server handed out: a client must send back exactly the recorded ones. */
-const ROUTING_IDS = new Set(['threadId', 'turnId', 'lastTurnId']);
+const ROUTING_IDS = new Set(['threadId', 'turnId', 'lastTurnId', 'expectedTurnId']);
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const SERVER_KEY = /^mcp_servers\.[^.]+$/;

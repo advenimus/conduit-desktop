@@ -68,6 +68,8 @@ function modelChoice(raw: unknown): ModelChoice | null {
   return { value: m.model, label, ...(typeof m.description === 'string' && m.description !== '' ? { description: m.description } : {}), efforts };
 }
 
+const textInput = (text: string) => [{ type: 'text', text, text_elements: [] }];
+
 /** The text of a turn's user message, from the items `thread/turns/list` gives. */
 function userText(items: unknown): string | null {
   const message = (Array.isArray(items) ? items : []).map(record).find((item) => item.type === 'userMessage');
@@ -155,12 +157,25 @@ export class CodexAppServer {
     return turns.map((t) => ({ id: String(record(t).id), status: String(record(t).status), text: userText(record(t).items) }));
   }
 
+  /** Whether the thread's latest turn holds the user message the client sent as `messageId`; the thread need not be open. */
+  async holdsMessage(threadId: string, messageId: string): Promise<boolean> {
+    // Only the full view lists a message steered into a turn; the summary has the one that opened it.
+    const answer = record(await this.rpc.request('thread/turns/list', { threadId, itemsView: 'full', limit: 1 }));
+    const items = (Array.isArray(answer.data) ? answer.data : []).flatMap((turn) => record(turn).items ?? []);
+    return items.map(record).some((item) => item.type === 'userMessage' && item.clientId === messageId);
+  }
+
   /** `effort` and `model` override the thread's reasoning effort and model for this turn and the ones after it. */
   async startTurn(threadId: string, text: string, { effort, model }: TurnOverrides = {}): Promise<string> {
     const answer = record(
-      await this.rpc.request('turn/start', { threadId, input: [{ type: 'text', text, text_elements: [] }], ...(effort ? { effort } : {}), ...(model ? { model } : {}) }),
+      await this.rpc.request('turn/start', { threadId, input: textInput(text), ...(effort ? { effort } : {}), ...(model ? { model } : {}) }),
     );
     return String(record(answer.turn).id);
+  }
+
+  /** Adds a message to the running turn `turnId`, under the client's own id for it; rejects when that turn does not run. */
+  async steerTurn(threadId: string, turnId: string, message: { id: string; text: string }): Promise<void> {
+    await this.rpc.request('turn/steer', { threadId, clientUserMessageId: message.id, input: textInput(message.text), expectedTurnId: turnId });
   }
 
   /** The models Codex offers, as its picker lists them (the first page; hidden ones left out). */

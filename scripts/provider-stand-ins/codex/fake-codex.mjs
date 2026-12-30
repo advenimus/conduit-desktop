@@ -56,6 +56,15 @@ function hideEnv(value) {
   );
 }
 
+/**
+ * `msg` with each message id a recorded client made (`clientId`) replaced by the one this client gave in
+ * its place, to this process or an earlier one of the stand-in.
+ */
+function withClientIds(msg) {
+  const { ids = {} } = readState();
+  return JSON.parse(JSON.stringify(msg), (key, value) => (key === 'clientId' && Object.hasOwn(ids, value) ? ids[value] : value));
+}
+
 /** The MCP servers a thread/start, thread/resume or thread/fork asked Codex to run, exactly as sent, by name. */
 function mcpServersOf(params) {
   const config = params?.config ?? {};
@@ -177,7 +186,8 @@ async function main() {
       const msg = step.msg;
       if (msg.method === 'item/agentMessage/delta') await waitWhileHeld();
       const isResponse = msg.method === undefined && msg.id !== undefined;
-      await send(isResponse && clientIds.has(msg.id) ? { ...msg, id: clientIds.get(msg.id) } : msg);
+      const live = withClientIds(msg);
+      await send(isResponse && clientIds.has(msg.id) ? { ...live, id: clientIds.get(msg.id) } : live);
     } else if (step.dir === 'out') {
       const actual = await inbox.next();
       if (actual === null) process.exit(0);
@@ -186,6 +196,8 @@ async function main() {
         await diverge(`recording "${tape.name}": ${problems.join('; ')}`, actual.method !== undefined ? actual.id : undefined);
       }
       if (step.msg.method !== undefined && step.msg.id !== undefined) clientIds.set(step.msg.id, actual.id);
+      const messageId = step.msg.params?.clientUserMessageId;
+      if (messageId) appendChange(stateFile, { ids: { [messageId]: actual.params.clientUserMessageId } });
       log({
         kind: 'client',
         method: actual.method ?? null,

@@ -556,6 +556,9 @@
   "codex in result turn/start": [
     "turn"
   ],
+  "codex in result turn/steer": [
+    "turnId"
+  ],
   "codex item agentMessage": [
     "completedAtMs",
     "delivery",
@@ -654,6 +657,8 @@
     "sandbox"
   ],
   "codex out request thread/turns/list": [
+    "itemsView",
+    "limit",
     "threadId"
   ],
   "codex out request turn/interrupt": [
@@ -662,6 +667,12 @@
   ],
   "codex out request turn/start": [
     "effort",
+    "input",
+    "threadId"
+  ],
+  "codex out request turn/steer": [
+    "clientUserMessageId",
+    "expectedTurnId",
     "input",
     "threadId"
   ],

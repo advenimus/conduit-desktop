@@ -16,6 +16,9 @@ const INTERNAL_ERROR = -32603;
 
 export class CodexRpcError extends Error {}
 
+/** Codex answered the request with a no, so it did not do it; any other failure leaves that open. */
+export class CodexRefusal extends CodexRpcError {}
+
 /** The parts of the `codex app-server` process the link uses: its stdin and stdout, never its stderr. */
 export interface CodexProcess {
   readonly stdin: Writable;
@@ -95,7 +98,7 @@ export class CodexRpc {
     } else if (typeof msg.method === 'string') {
       this.handlers.notification(msg.method, params);
     } else if (typeof msg.id === 'number') {
-      this.settle(msg.id, msg.error ? new CodexRpcError(String(msg.error.message ?? 'Codex refused the request')) : null, msg.result);
+      this.settle(msg.id, msg.error ? new CodexRefusal(String(msg.error.message ?? 'Codex refused the request')) : null, msg.result);
     }
   }
 
