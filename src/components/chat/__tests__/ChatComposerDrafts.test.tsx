@@ -1,4 +1,4 @@
-/** The message box keeps a draft per chat, and a failed send never writes over newer typing. */
+/** The message box keeps a draft per chat, and a failed send puts the message ahead of newer typing. */
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ChatComposer from "../ChatComposer";
@@ -39,7 +39,7 @@ describe("drafts in the message box", () => {
     expect(box().value).toBe("hello");
   });
 
-  it("does not write a failed message over what was typed since", async () => {
+  it("puts a failed message ahead of what was typed since", async () => {
     let finish: (ok: boolean) => void = () => undefined;
     const onSend = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
     render(composer("chat-1", onSend));
@@ -47,7 +47,7 @@ describe("drafts in the message box", () => {
     fireEvent.keyDown(box(), { key: "Enter" });
     type("something newer");
     await act(async () => finish(false));
-    expect(box().value).toBe("something newer");
+    expect(box().value).toBe("hello\n\nsomething newer");
   });
 
   it("returns a failed message to its own chat's draft after another chat showed", async () => {

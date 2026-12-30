@@ -21,7 +21,7 @@ import { defaultEffortFor, effortsFor, startingChoice, type ChatContext, type Ch
 import { useSettingsStore } from "./settingsStore";
 import { useTerminalChatStore } from "./terminalChatStore";
 import { holdWords } from "./chatWords";
-import { isBeingSent, waitingIn } from "./waitingStore";
+import { isBeingSent, selectWaiting, useWaitingStore, waitingIn } from "./waitingStore";
 import { textAhead } from "../lib/textAhead";
 import { APPROVAL_MODES, modeUnderLock } from "../lib/approvalModes";
 import { pausedChat, type PausedChat } from "../lib/chatPause";
@@ -77,7 +77,7 @@ export interface ChatSlot {
  * once and each keeps its words while another shows. A chat that ended is read again from its saved
  * file when opened.
  */
-interface ChatState {
+export interface ChatState {
   chatId: string | null;
   transcript: ChatTranscript;
   /** What the next chat is told ahead of the user's first message; shown until that message is sent. */
@@ -114,7 +114,7 @@ interface ChatState {
   rewind: (messageId: string, closeSessions: boolean) => Promise<void>;
   /** Switches the open chat back to one of its hidden parts. Rejects with a message for the user. */
   switchBack: (part: string) => Promise<void>;
-  /** Sends the message, starting a chat on the chosen provider first when none is open; false when it failed. */
+  /** Sends the message, starting a chat on the chosen provider first when none is open; false when it did not go, so the box that sent it takes it back. */
   send: (text: string) => Promise<boolean>;
   /** Stops the open chat's running reply; the chat says so in its transcript. */
   stop: () => Promise<void>;
@@ -209,7 +209,7 @@ export function draftAhead(s: Pick<ChatState, "chatId" | "composerDrafts" | "ref
   return { composerDrafts: { ...s.composerDrafts, [key]: draft }, refill: shown ? { text: draft, key: (s.refill?.key ?? 0) + 1 } : s.refill };
 }
 
-/** Unsent text goes along when a chat gets its id, or loses it because it did not start. */
+/** Unsent text goes along when a chat gets its id. */
 function moveDraft(drafts: Record<string, string>, from: string, to: string): Record<string, string> {
   const { [from]: text, ...others } = drafts;
   return text === undefined ? drafts : { ...others, [to]: text };
@@ -263,7 +263,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (get().paused !== null) return get().continueChat(text);
     let chatId = get().chatId;
     // While the chat works the message joins its waiting messages, so it never shows as the one on its way.
-    const waits = chatId !== null && (isRunning(get()) || isBeingSent(waitingIn(chatId)));
+    const waits = chatId !== null && isWorking(chatId, get());
     set(waits ? { sendError: null } : { pending: text, sendError: null });
     let unstarted: ChatTranscript | null = null;
     if (!chatId) {
@@ -285,10 +285,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     const target = chatId;
     try {
-      await invoke("chat_send", { chatId: target, text });
-      return true;
+      const answer = await invoke<{ outcome: "sent" | "waiting" | "stopped" } | undefined>("chat_send", { chatId: target, text });
+      // Left waiting in a chat that was dropped meanwhile, it would wait where nobody sees it.
+      const lost = answer?.outcome === "waiting" && neverBegan.has(target);
+      if (answer?.outcome !== "stopped" && !lost) return true;
+      if (unstarted) dropUnstarted(target, unstarted, null);
+      return false;
     } catch (err) {
-      if (unstarted) dropUnstarted(target, unstarted, text, errorText(err));
+      if (unstarted) dropUnstarted(target, unstarted, errorText(err));
       else updateSlot(target, { sendError: errorText(err) });
       return false;
     } finally {
@@ -705,39 +709,34 @@ export function updateSlot(chatId: string, change: Partial<ChatSlot>): void {
   });
 }
 
+/** Chats that never began. A message sent to one just before that is known still comes back, to the new chat's box. */
+const neverBegan = new Set<string>();
+
 /**
- * A chat whose first message could not start it (no usable Claude Code or Codex, for example) never
- * began: it is closed, and the pane goes back to the new chat it was, with the reason shown. Messages
- * already waiting behind the first go back in the box with it.
+ * A chat whose first message could not start it (no usable Claude Code or Codex, for example), or was
+ * stopped before it did, never began: it is closed, and the pane goes back to the new chat it was, with
+ * the reason shown when there is one. What waited or was typed behind the first message goes to the new
+ * chat's box; the box that sent the first takes that one back.
  */
-function dropUnstarted(chatId: string, draft: ChatTranscript, first: string, sendError: string): void {
+function dropUnstarted(chatId: string, draft: ChatTranscript, sendError: string | null): void {
   const { messages } = waitingIn(chatId);
   const quietly = (what: Promise<unknown>) => what.catch((err) => console.warn("[chat] could not close a chat that did not start:", err));
   for (const { id } of messages) void quietly(invoke("chat_queue_remove", { chatId, id }));
   void quietly(invoke("chat_close", { chatId }));
-  const giveBack = (s: ChatState) => (messages.length === 0 ? {} : draftAhead(s, NEW_CHAT_DRAFT, [first, ...messages.map((m) => m.text)].join("\n\n")));
+  neverBegan.add(chatId);
   useChatStore.setState((s) => {
-    if (s.chatId !== chatId) return { parked: without(s.parked, chatId), ...giveBack(s) };
-    const back = { chatId: null, transcript: draft, sendError, pending: null, composerDrafts: moveDraft(s.composerDrafts, chatId, NEW_CHAT_DRAFT) };
-    return { ...back, ...giveBack({ ...s, ...back }) };
+    const { [chatId]: typed = "", ...others } = s.composerDrafts;
+    const left = [...messages.map((m) => m.text), typed, others[NEW_CHAT_DRAFT] ?? ""].filter((t) => t.trim() !== "").join("\n\n");
+    const composerDrafts = left === "" ? others : { ...others, [NEW_CHAT_DRAFT]: left };
+    return s.chatId === chatId ? { chatId: null, transcript: draft, sendError, pending: null, composerDrafts } : { parked: without(s.parked, chatId), composerDrafts };
   });
 }
 
-const isRunning = (slot: Pick<ChatSlot, "transcript" | "pending">) => slot.pending !== null || slot.transcript.running;
+export type Lists = Parameters<ReturnType<typeof selectWaiting>>[0];
 
-/**
- * The chats this window holds and whether each is running (a reply in flight or a message on its
- * way), as one string, so a subscriber re-renders only when that changes and not on every streamed part.
- */
-export function selectRunningHere(state: Pick<ChatState, "chatId" | "transcript" | "pending" | "parked">): string {
-  const held = Object.entries(state.parked).map(([id, slot]) => `${id}=${isRunning(slot) ? 1 : 0}`);
-  if (state.chatId !== null) held.push(`${state.chatId}=${isRunning(state) ? 1 : 0}`);
-  return held.sort().join(",");
-}
-
-export function parseRunningHere(key: string): Map<string, boolean> {
-  return new Map(key === "" ? [] : key.split(",").map((part) => [part.slice(0, part.lastIndexOf("=")), part.endsWith("=1")]));
-}
+/** A reply runs, a message is on its way, or a waiting one is, as between two replies. */
+export const isWorking = (chatId: string, slot: Pick<ChatSlot, "transcript" | "pending">, lists: Lists = useWaitingStore.getState()) =>
+  slot.pending !== null || slot.transcript.running || isBeingSent(selectWaiting(chatId)(lists));
 
 /**
  * Shows a new chat about the asset in the Chat tab, on the same provider; the user then says what they
@@ -759,11 +758,13 @@ export async function startChatAbout(target: AssetTarget): Promise<void> {
  */
 export function chatDrafts(account: string | null) {
   const mine = () => useChatStore.getState().account === account;
+  const boxOf = (key: string) => (neverBegan.has(key) ? NEW_CHAT_DRAFT : key);
   return {
-    get: (key: string): string | undefined => (mine() ? useChatStore.getState().composerDrafts[key] : undefined),
+    get: (key: string): string | undefined => (mine() ? useChatStore.getState().composerDrafts[boxOf(key)] : undefined),
     set: (key: string, text: string): void => {
-      if (mine()) useChatStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [key]: text } }));
+      if (mine()) useChatStore.setState((s) => ({ composerDrafts: { ...s.composerDrafts, [boxOf(key)]: text } }));
     },
+    subscribe: useChatStore.subscribe,
   };
 }
 

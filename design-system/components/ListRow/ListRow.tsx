@@ -23,6 +23,8 @@ export interface ListRowProps extends Omit<HTMLAttributes<HTMLElement>, "onClick
   trailing?: ReactNode;
   /** The trailing actions are always in sight, for a row whose actions are the reason it is there. Not with `trailingOverlay`. */
   trailingVisible?: boolean;
+  /** With `trailingVisible`, on a row without `onClick`: where the row is under 256px wide the actions take a line of their own under the words. */
+  trailingWraps?: boolean;
   /**
    * The trailing actions cover the meta instead of taking their own column: the meta fades out on
    * hover or focus-within, so the row keeps the width and right edge of rows without actions. The
@@ -101,6 +103,10 @@ export function RowMeta({ children, fades = false, className }: { children: Reac
   );
 }
 
+// A quiet button's words start 8px inside it, so it reaches that far back and they stand under the name.
+const WRAPPED_START = { words: "@max-3xs/row:-ml-2", drawing: "@max-3xs/row:pl-4" } as const;
+const WRAPPED_ROW = "@max-3xs/row:h-auto @max-3xs/row:flex-wrap @max-3xs/row:gap-y-0 @max-3xs/row:pt-1 @max-3xs/row:pb-2";
+
 interface RowTrailingProps {
   children: ReactNode;
   overlay?: boolean;
@@ -108,12 +114,14 @@ interface RowTrailingProps {
   visible?: boolean;
   /** Beside a name with a line under it, the actions stand on the name's own line. */
   besideName?: boolean;
+  /** Under the words in a narrow row: "words" when the row starts with them, "drawing" when a 16px drawing comes first. */
+  wraps?: keyof typeof WRAPPED_START;
   state?: OverlayState;
   place?: OverlayPlace;
 }
 
-export function RowTrailing({ children, overlay = false, visible = false, besideName = false, state = "hover", place = "row" }: RowTrailingProps) {
-  return <span className={cx("flex shrink-0 items-center gap-0.5", !visible && REVEAL, besideName && "h-5 self-start", overlay && cx(OVERLAY, OVERLAY_PLACE[place], OVERLAY_STATE[state]))}>{children}</span>;
+export function RowTrailing({ children, overlay = false, visible = false, besideName = false, wraps, state = "hover", place = "row" }: RowTrailingProps) {
+  return <span className={cx("flex shrink-0 items-center gap-0.5", !visible && REVEAL, besideName && "h-5 self-start", wraps && cx("@max-3xs/row:h-auto @max-3xs/row:w-full", WRAPPED_START[wraps]), overlay && cx(OVERLAY, OVERLAY_PLACE[place], OVERLAY_STATE[state]))}>{children}</span>;
 }
 
 /** The space at the row's sides. A nested row has the 16px drawing and the 8px gap of the row above it on top. */
@@ -148,6 +156,7 @@ export function ListRow({
   meta,
   trailing,
   trailingVisible = false,
+  trailingWraps = false,
   trailingOverlay = false,
   description,
   detail,
@@ -230,6 +239,16 @@ export function ListRow({
   }
 
   if (!onClick) {
+    if (trailingWraps && trailingVisible && trailing) {
+      return (
+        <div className={cx("@container/row", className)}>
+          <div ref={ref as Ref<HTMLDivElement>} role={role} {...selection} className={cx("group/row", rowBox, WRAPPED_ROW, state({ live: Boolean(role), pressed: "none" }))} {...rest}>
+            <span className="flex min-w-0 flex-1 items-center gap-2 @max-3xs/row:basis-full">{content}</span>
+            <RowTrailing {...shown} wraps={leading === undefined ? "words" : "drawing"}>{trailing}</RowTrailing>
+          </div>
+        </div>
+      );
+    }
     return (
       <div ref={ref as Ref<HTMLDivElement>} role={role} {...selection} className={cx("group/row", overlay && "relative", rowBox, state({ live: Boolean((trailing && !trailingVisible) || role), pressed: "none" }), className)} {...rest}>
         {content}
