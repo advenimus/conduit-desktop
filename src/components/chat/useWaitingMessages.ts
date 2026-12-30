@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { WaitingList } from "../../lib/chatEvents";
-import { editWaiting, listenForWaiting, removeWaiting, sendTextNow, sendWaitingNow } from "../../stores/chatWaiting";
+import { useChatStore } from "../../stores/chatStore";
+import { editWaiting, isUnread, listenForWaiting, readWaiting, removeWaiting, sendTextNow, sendWaitingNow } from "../../stores/chatWaiting";
 import { isBeingSent, selectWaiting, useWaitingStore } from "../../stores/waitingStore";
 
 export interface WaitingMessages {
@@ -19,8 +20,14 @@ export interface WaitingMessages {
 export function useWaitingMessages(chatId: string | null): WaitingMessages {
   useEffect(() => listenForWaiting(), []);
   useEffect(() => {
-    if (chatId !== null) void useWaitingStore.getState().load(chatId);
+    if (chatId !== null) void readWaiting(chatId);
   }, [chatId]);
+  const sending = useChatStore((s) => s.pending !== null);
+  useEffect(() => {
+    // Once the user sent something, a list that could not be read may be readable.
+    if (chatId !== null && !sending && isUnread(chatId)) void readWaiting(chatId);
+    // Only a send that ended asks again: showing the chat did so above.
+  }, [sending]);
   const list = useWaitingStore(selectWaiting(chatId));
   // A key held down would take the next one before the first is in the box.
   const taking = useRef(false);

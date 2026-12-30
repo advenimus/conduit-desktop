@@ -285,6 +285,48 @@ describe("the list", () => {
   });
 });
 
+describe("a list that cannot be read", () => {
+  const UNREAD = "The waiting messages of this chat could not be read. Try again.";
+  const shown = () => screen.queryByText(UNREAD);
+
+  /** The chat open while its list cannot be read; `works` lets the next ask through. */
+  async function unread() {
+    let fails = true;
+    answers.chat_queue_list = () => (fails ? Promise.reject(new Error(UNREAD)) : waiting("One"));
+    await open();
+    expect(shown()).toBeInTheDocument();
+    noList();
+    return { works: () => (fails = false) };
+  }
+
+  it("says so in the chat, and is asked for again when the chat is shown again", async () => {
+    const { works } = await unread();
+    works();
+    await act(() => useChatStore.getState().openChat("chat-2"));
+    expect(shown()).toBeNull();
+    await act(() => useChatStore.getState().openChat("chat-1"));
+    expect(rows()).toHaveLength(1);
+    expect(shown()).toBeNull();
+  });
+
+  it("is asked for again once the user sent a message", async () => {
+    const { works } = await unread();
+    works();
+    type("Go on");
+    await press("Enter");
+    expect(rows()).toHaveLength(1);
+    expect(shown()).toBeNull();
+    expect(calls("chat_queue_list")).toHaveLength(2);
+  });
+
+  it("is not asked for again after a message when it was read", async () => {
+    await open();
+    type("Go on");
+    await press("Enter");
+    expect(calls("chat_queue_list")).toHaveLength(1);
+  });
+});
+
 describe("Send now", () => {
   it("sends the row's message, and says that it stops the reply", async () => {
     await replying();
@@ -405,6 +447,26 @@ describe("Edit and Remove", () => {
     await press("Enter", { isComposing: true });
     await press("Enter", { isComposing: true, metaKey: true });
     expect([...calls("chat_queue_take"), ...calls("chat_send"), ...calls("chat_send_now")]).toEqual([]);
+  });
+
+  it("shows what else went wrong as an error, and only who was first as news", async () => {
+    const info = vi.spyOn(toast, "info").mockReturnValue("");
+    const error = vi.spyOn(toast, "error").mockReturnValue("");
+    await open();
+    push(waiting("One"));
+    const fails = (message: string) => {
+      answers.chat_queue_take = answers.chat_queue_remove = () => Promise.reject(new Error(message));
+    };
+    fails("The waiting messages of this chat could not be read. Try again.");
+    await click(button("Edit", row("One")));
+    await click(button("Remove", row("One")));
+    expect(error.mock.calls).toEqual([["The waiting messages of this chat could not be read. Try again."], ["The waiting messages of this chat could not be read. Try again."]]);
+    fails("That message is already being sent.");
+    await click(button("Edit", row("One")));
+    fails("That message is not waiting any more.");
+    await click(button("Remove", row("One")));
+    expect(info.mock.calls).toEqual([["That message is already being sent."], ["That message is not waiting any more."]]);
+    expect(error).toHaveBeenCalledTimes(2);
   });
 
   it("says in a toast that another screen was first, and leaves the box alone", async () => {

@@ -24,6 +24,10 @@ export const CHAT_EVENT_CHANNEL = 'chat:event';
 /** Tells the window a chat's waiting messages, as a WaitingListEnvelope, each time they change. */
 export const CHAT_QUEUE_CHANNEL = 'chat:queue';
 
+/** Why nobody can act on a waiting message any more: another screen, or the agent, was first. */
+export const WAITING_GONE = 'That message is not waiting any more.';
+export const WAITING_ON_ITS_WAY = 'That message is already being sent.';
+
 /** A message the user sent while a reply ran, which the agent has not read as far as Conduit knows. */
 export interface WaitingMessage {
   readonly id: string;

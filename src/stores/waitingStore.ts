@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { errorText } from "../lib/errorText";
 import { invoke } from "../lib/electron";
 import type { WaitingList, WaitingListEnvelope } from "../lib/chatEvents";
 
@@ -8,8 +9,8 @@ const NONE: WaitingList = { held: false, messages: [] };
 interface WaitingState {
   lists: Record<string, WaitingList>;
   receive: (envelope: WaitingListEnvelope) => void;
-  /** Asks for a chat's list, which changed unseen while the window did not hold the chat. */
-  load: (chatId: string) => Promise<void>;
+  /** Asks for a chat's list, which changed unseen while the window did not hold the chat. Why it could not be read, or null. */
+  load: (chatId: string) => Promise<string | null>;
   /** Drops the lists of every chat but these. */
   keepOnly: (chatIds: ReadonlySet<string>) => void;
 }
@@ -29,14 +30,17 @@ export const useWaitingStore = create<WaitingState>((set) => ({
     const ask = Symbol(chatId);
     asks.set(chatId, ask);
     let list: WaitingList | undefined;
+    let failed: string | null = null;
     try {
       list = await invoke<WaitingList | undefined>("chat_queue_list", { chatId });
     } catch (err) {
-      console.warn("[chat] could not read the waiting messages", err);
+      failed = errorText(err, "The waiting messages of this chat could not be read.");
     }
-    if (asks.get(chatId) !== ask) return;
+    // A newer answer, or a change told meanwhile, has the list.
+    if (asks.get(chatId) !== ask) return null;
     asks.delete(chatId);
     if (list?.messages) useWaitingStore.getState().receive({ chatId, ...list });
+    return failed;
   },
 
   keepOnly: (chatIds) => {

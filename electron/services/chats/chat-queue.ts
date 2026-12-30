@@ -3,7 +3,7 @@
 // something may go out; this says what goes, and what becomes of it.
 
 import { randomUUID } from 'node:crypto';
-import type { WaitingList, WaitingMessage } from './chat-events.js';
+import { WAITING_GONE, WAITING_ON_ITS_WAY, type WaitingList, type WaitingMessage } from './chat-events.js';
 import type { KeptWaiting, WaitingStore } from './chat-queue-file.js';
 
 export const WAITING_MAX = 20;
@@ -12,9 +12,7 @@ export const WAITING_TEXT_MAX = 100_000;
 
 const TOO_MANY = `${WAITING_MAX} messages are already waiting in this chat. Remove one, or wait until they are sent.`;
 const TOO_LONG = 'The waiting messages are too long together. Shorten this one, or wait until they are sent.';
-const GONE = 'That message is not waiting any more.';
 const NEEDS_EDIT = 'A password was removed from this message. Edit it before sending.';
-const ON_ITS_WAY = 'That message is already being sent.';
 
 /** Between two messages that go to the agent as one. */
 const BETWEEN = '\n\n';
@@ -272,8 +270,8 @@ export class ChatQueue {
   /** The message, when the user may still act on it. */
   private waiting(chatId: string, id: string): Entry {
     const entry = this.of(chatId).entries.find((e) => e.id === id);
-    if (!entry) throw new Error(GONE);
-    if (entry.state === 'sending') throw new Error(ON_ITS_WAY);
+    if (!entry) throw new Error(WAITING_GONE);
+    if (entry.state === 'sending') throw new Error(WAITING_ON_ITS_WAY);
     return entry;
   }
 
