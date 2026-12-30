@@ -87,11 +87,18 @@ function registerMcpConnection(
  * here when its vault locked or its caller left meanwhile; `record` runs in the turn of the last check.
  */
 async function keepUnlessLeft(state: AppState, vault: SessionOrigin['vault'], close: () => void | Promise<void>, record: () => void): Promise<void> {
-  await refuseIfLocked(state, vault, close);
+  const closed = async () => {
+    try {
+      await close();
+    } catch (err) {
+      console.warn('[ipc-server] a connection nobody waits for could not be closed', { name: err instanceof Error ? err.name : 'Error' });
+    }
+  };
+  await refuseIfLocked(state, vault, closed);
   try {
     mustStillBeWanted();
   } catch (err) {
-    await close();
+    await closed();
     throw err;
   }
   record();
@@ -134,7 +141,12 @@ export async function openRdpSession(
 
   const sessionId = randomUUID();
   const session = state.rdpManager.create(sessionId, { ...opts.config, checkIdentity: opts.checkIdentity });
-  await session.connect();
+  try {
+    await session.connect();
+  } catch (err) {
+    await state.rdpManager.remove(sessionId);
+    throw err;
+  }
 
   const { host, port } = opts.config;
   await keepUnlessLeft(state, opts.origin.vault, () => state.rdpManager.remove(sessionId), () => {

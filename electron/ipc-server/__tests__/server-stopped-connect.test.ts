@@ -138,3 +138,23 @@ describe.each(PROTOCOLS)('a $type connection an agent opens', ({ type, up, held 
     expect(fakes.shown).toHaveBeenCalledOnce();
   });
 });
+
+it('keeps nothing of an RDP connection that failed', async () => {
+  const opening = open('rdp');
+  fakes.far.held = Promise.reject(new Error('refused'));
+  fakes.far.held.catch(() => {});
+  expect(await opening).toMatchObject({ type: 'Error', payload: { code: 'RDP_ERROR' } });
+  expect([state.rdpManager.list().length, state.mcpConnections.size]).toEqual([0, 0]);
+});
+
+it('logs a connection nobody waits for that could not be closed, and still says why the call was refused', async () => {
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(state.rdpManager, 'remove').mockRejectedValueOnce(new Error('stuck'));
+  const opening = open('rdp');
+  await vi.waitFor(() => expect(fakes.far.up).toBe(1));
+  chat.end();
+  answer();
+  expect(await opening).toMatchObject({ type: 'Error', payload: { code: 'CHAT_ENDED' } });
+  expect(warned).toHaveBeenCalledWith(expect.stringContaining('could not be closed'), expect.anything());
+  warned.mockRestore();
+});
