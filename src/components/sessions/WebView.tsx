@@ -25,7 +25,7 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const containerRef = useRef<HTMLDivElement>(null);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [certError, setCertError] = useState<CertError | null>(null);
+  const [certError, setCertError] = useState<(CertError & { tabId: string }) | null>(null);
   const webviewCreated = useRef(false);
 
   // Autofill state
@@ -325,9 +325,14 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   const { shouldBeNative, frozenScreenshot, onScreenshotLoaded, onScreenshotError } = useNativeViewVisibility({
     sessionId,
     isActive,
-    webviewReady: isReady,
+    webviewReady: isReady && certError === null,
     syncBounds,
   });
+
+  // After the hook above, whose cleanup cancels a show still on its way: this hide is the last word.
+  useEffect(() => {
+    if (certError) invoke("web_session_hide", { sessionId }).catch(() => {});
+  }, [certError, sessionId]);
 
   // Re-sync bounds when layout changes (only when native view is live)
   useEffect(() => {
@@ -466,17 +471,17 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
   // Certificate errors
   useEffect(() => {
     let unlisten: (() => void) | null = null;
-    listen<{ sessionId: string; url: string; error: string; issuer: string; subject: string }>(
+    listen<{ sessionId: string; tabId: string; url: string; error: string; issuer: string; subject: string }>(
       "web:cert-error",
       (event) => {
         if (event.payload.sessionId === sessionId) {
           setCertError({
+            tabId: event.payload.tabId,
             url: event.payload.url,
             error: event.payload.error,
             issuer: event.payload.issuer,
             subject: event.payload.subject,
           });
-          invoke("web_session_hide", { sessionId }).catch(() => {});
         }
       }
     ).then((fn) => {
@@ -486,6 +491,16 @@ export default function WebView({ sessionId, entryId, isActive = true }: WebView
       unlisten?.();
     };
   }, [sessionId]);
+
+  // The tab went on to another page: its certificate warning is over
+  useEffect(
+    () =>
+      listenSync<{ sessionId: string; tabId: string }>("web:cert-error-cleared", ({ payload }) => {
+        if (payload.sessionId !== sessionId) return;
+        setCertError((shown) => (shown?.tabId === payload.tabId ? null : shown));
+      }),
+    [sessionId],
+  );
 
   // Auto-autofill results
   useEffect(() => {

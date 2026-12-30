@@ -30,7 +30,7 @@ import { assertWebPageAddress, isWebPageAddress, mayFrameNavigate } from './web-
 import { HIDE_NOTHING } from '../secrets/hide-secrets.js';
 import { holdsAnyValue } from '../secrets/secret-variants.js';
 import { clipboardCall } from '../rdp/clipboard-files.js';
-import { acceptedCertificate, certExceptionFor } from './cert-exceptions.js';
+import { acceptedCertificate, certExceptionFor, failedOnShownCertificate } from './cert-exceptions.js';
 import { openDownloadedFile } from '../open-target.js';
 import { currentCaller } from '../request-caller.js';
 import { capturePageReliably } from './capture.js';
@@ -1769,6 +1769,7 @@ export class WebSessionManager implements EndsSessions {
     // ── Load failures ──
     view.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
       if (!isMainFrame) return;
+      if (tab.certErrorNotified && failedOnShownCertificate(tab.certShown, validatedURL, errorCode)) return;
       console.warn(`[WebMgr] Load failed for session ${sessionId}: ${errorDescription} (code ${errorCode}, url: ${validatedURL})`);
       session.state = 'error';
       this.send('web:status', {
@@ -1813,7 +1814,9 @@ export class WebSessionManager implements EndsSessions {
       tab.isLoading = false;
       tab.canGoBack = view.webContents.navigationHistory.canGoBack();
       tab.canGoForward = view.webContents.navigationHistory.canGoForward();
+      if (tab.certErrorNotified) this.send('web:cert-error-cleared', { sessionId, tabId });
       tab.certErrorNotified = false;
+      tab.certShown = null;
       this.emitNavState(sessionId, tab);
     });
 

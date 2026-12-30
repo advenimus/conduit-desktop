@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 class FakeWebContents extends EventEmitter {
   static nextId = 1;
   readonly id = FakeWebContents.nextId++;
-  readonly navigationHistory = { canGoBack: () => false, canGoForward: () => false };
+  readonly navigationHistory = { canGoBack: () => false, canGoForward: () => false, getActiveIndex: () => 0, length: () => 1 };
   destroyed = false;
   url = '';
   setBackgroundThrottling = () => undefined;
@@ -156,6 +156,126 @@ describe('accepting a certificate warning', () => {
     manager.acceptCert(sessionId);
 
     expect(await certError(page, 'https://router.example.lan/', ROUTER_CERT)).toBe(false);
+  });
+});
+
+/** The page's load fails, as Electron tells the manager. */
+function failLoad(page: FakeWebContents, url: string, code: number, isMainFrame = true): void {
+  page.emit('did-fail-load', {}, code, 'ERR_FAILED', url, isMainFrame);
+}
+
+const lostConnections = () => main.sent.filter(([channel]) => channel === 'web:status');
+
+describe('a load that fails', () => {
+  const ROUTER = 'https://router.example.lan/';
+  const CERT_AUTHORITY_INVALID = -202;
+  const CONNECTION_REFUSED = -102;
+
+  async function openWithWarning() {
+    const opened = await open(ROUTER);
+    await certError(opened.page, ROUTER, ROUTER_CERT);
+    return opened;
+  }
+
+  it('is no lost connection when it is the certificate the user is asked about', async () => {
+    const { page } = await openWithWarning();
+
+    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+
+    expect(lostConnections()).toEqual([]);
+  });
+
+  it('is a lost connection when the site cannot be reached, with the warning up', async () => {
+    const { sessionId, page } = await openWithWarning();
+
+    failLoad(page, ROUTER, CONNECTION_REFUSED);
+
+    expect(lostConnections()).toEqual([['web:status', { sessionId, status: 'disconnected', error: 'ERR_FAILED' }]]);
+  });
+
+  it('is a lost connection when the bad certificate is on another host than the one shown', async () => {
+    const { page } = await openWithWarning();
+
+    failLoad(page, 'https://bank.example.com/', CERT_AUTHORITY_INVALID);
+
+    expect(lostConnections()).toHaveLength(1);
+  });
+
+  it.each([
+    { when: 'before any warning', warned: false },
+    { when: 'once the user went on past the warning', warned: true },
+  ])('is a lost connection $when', async ({ warned }) => {
+    const { sessionId, page } = await open(ROUTER);
+    if (warned) {
+      await certError(page, ROUTER, ROUTER_CERT);
+      manager.acceptCert(sessionId);
+    }
+
+    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+
+    expect(lostConnections()).toHaveLength(1);
+  });
+
+  it('is a lost connection once another page has loaded since the warning', async () => {
+    const { page } = await openWithWarning();
+    page.emit('did-navigate', {}, 'https://status.example.lan/');
+
+    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+
+    expect(lostConnections()).toHaveLength(1);
+  });
+
+  it('leaves the warning up when the same site is loaded and refused again', async () => {
+    const { page } = await openWithWarning();
+    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+
+    expect(await certError(page, ROUTER, ROUTER_CERT)).toBe(false);
+    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+
+    expect(lostConnections()).toEqual([]);
+  });
+
+  it('keeps the session open for agents while the user is asked', async () => {
+    const { sessionId, page } = await openWithWarning();
+
+    failLoad(page, ROUTER, CERT_AUTHORITY_INVALID);
+
+    expect(manager.listSessions().find((s) => s.id === sessionId)?.state).toBe('connected');
+  });
+});
+
+describe('a page that loads after a certificate warning', () => {
+  const ROUTER = 'https://router.example.lan/';
+  const cleared = () => main.sent.filter(([channel]) => channel === 'web:cert-error-cleared');
+  const tabOf = (sessionId: string) => manager.getTabList(sessionId).activeTabId;
+
+  it('tells the window the warning of that tab is over', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    await certError(page, ROUTER, ROUTER_CERT);
+
+    page.emit('did-navigate', {}, 'https://status.example.lan/');
+
+    expect(cleared()).toEqual([['web:cert-error-cleared', { sessionId, tabId: tabOf(sessionId) }]]);
+  });
+
+  it('tells it nothing when no warning was up', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    page.emit('did-navigate', {}, 'https://status.example.lan/');
+    await certError(page, ROUTER, ROUTER_CERT);
+    manager.acceptCert(sessionId);
+    page.emit('did-navigate', {}, ROUTER);
+
+    expect(cleared()).toEqual([]);
+  });
+
+  it('leaves no certificate behind to accept later', async () => {
+    const { sessionId, page } = await open(ROUTER);
+    await certError(page, ROUTER, ROUTER_CERT);
+    page.emit('did-navigate', {}, 'https://status.example.lan/');
+
+    manager.acceptCert(sessionId);
+
+    expect(await certError(page, ROUTER, ROUTER_CERT)).toBe(false);
   });
 });
 

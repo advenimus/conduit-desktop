@@ -15,7 +15,15 @@ export function certExceptionFor(url: string, fingerprint: string): CertExceptio
   }
 }
 
+/** Chromium keeps the numbers from -299 to -200 for certificate errors. */
+const isCertificateError = (code: number): boolean => code <= -200 && code >= -299;
+
 export function acceptedCertificate(accepted: readonly CertException[], url: string, fingerprint: string): boolean {
   const seen = certExceptionFor(url, fingerprint);
   return seen !== null && accepted.some((a) => a.host === seen.host && a.fingerprint === seen.fingerprint);
+}
+
+/** Whether a load of `url` failed because of the certificate `shown` in the warning. */
+export function failedOnShownCertificate(shown: CertException | null, url: string, code: number): boolean {
+  return shown !== null && isCertificateError(code) && URL.canParse(url) && new URL(url).host === shown.host;
 }
