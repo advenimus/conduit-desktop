@@ -43,6 +43,7 @@ const SSH = entry({
 
 const updateEntry = vi.fn();
 const openEntry = vi.fn();
+const { closeSession: realCloseSession } = useSessionStore.getState();
 
 async function setup(meta: EntryMeta = SSH, detail: Partial<EntryDetail> = {}) {
   // As the main process answers: who signs in and which secrets are saved, never their values.
@@ -85,6 +86,13 @@ describe("EntryDashboard (restyle)", () => {
     unmount();
     const web = await setup(entry({ id: "w1", name: "Intranet", entry_type: "web", host: "intra.example" }));
     expect(within(web.container.querySelector("h1")!.closest(".border-b") as HTMLElement).getByText("Web")).toBeInTheDocument();
+  });
+
+  it("names an RD Gateway as one, not as a credential", async () => {
+    const { container } = await setup(entry({ id: "g1", name: "Edge", entry_type: "credential", credential_type: "rd_gateway" }));
+    const header = container.querySelector("h1")!.closest(".border-b") as HTMLElement;
+    expect(within(header).getByText("RD Gateway")).toHaveClass("text-meta");
+    expect(within(header).queryByText("Credential")).toBeNull();
   });
 
   it("leads with the entry's large chip", async () => {
@@ -273,5 +281,20 @@ describe("EntryDashboard: Open Session", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open session" }));
     expect(closeSession).toHaveBeenCalledWith("dashboard::e1");
     expect(openEntry).toHaveBeenCalledWith("e1");
+  });
+
+  it("goes to the entry's open session once its info tab has closed", async () => {
+    useVaultStore.setState({ activeVaultId: "v1" });
+    useSessionStore.setState({
+      closeSession: realCloseSession,
+      sessions: [
+        { id: "s1", type: "ssh", title: "db-01", status: "connected", entryId: "e1", vaultId: "v1" },
+        { id: "dashboard::e1", type: "dashboard", title: "db-01", status: "connected", entryId: "e1" },
+      ],
+    });
+    await setup();
+    fireEvent.click(screen.getByRole("button", { name: "Open session" }));
+    expect(openEntry).not.toHaveBeenCalled();
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual(["s1"]);
   });
 });

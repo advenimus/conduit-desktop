@@ -4,6 +4,7 @@ import { useEntryStore } from "../../stores/entryStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useOpenEntryIds } from "../../lib/openEntries";
+import { openOrShowEntry } from "../../lib/entrySessions";
 import { entryInfoSessionId } from "../../lib/dashboardSessions";
 import EntryTypeChip from "../entries/EntryTypeChip";
 import { toast } from "../common/Toast";
@@ -22,7 +23,7 @@ import { errorText } from "../../lib/errorText";
 import ReachabilityRow from "./entry/ReachabilityRow";
 import ConnectionHistorySection from "./entry/ConnectionHistorySection";
 import { isCheckable } from "./reachability/reachabilityTarget";
-import { typeLabel } from "./home/entryDisplay";
+import { entryKindOf, typeLabel } from "../../lib/entryKind";
 import { titleWhenCut } from "../../lib/cutTitle";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import { copyEntryPassword, copyEntrySecret } from "../../lib/entryLogin";
@@ -87,7 +88,7 @@ function DocumentPreview({ content: saved, name }: { content: string; name: stri
 }
 
 export default function EntryDashboard({ entryId }: EntryDashboardProps) {
-  const { entries, openEntry, updateEntry, getEntry, resolveCredential } = useEntryStore();
+  const { entries, updateEntry, getEntry, resolveCredential } = useEntryStore();
   const entry = entries.find((e) => e.id === entryId);
   const sessionOpen = useOpenEntryIds(useVaultStore((s) => s.activeVaultId)).has(entryId);
 
@@ -142,7 +143,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
       if (sessions.some((s) => s.id === dashboardSessionId)) {
         closeSession(dashboardSessionId);
       }
-      openEntry(entryId);
+      void openOrShowEntry(entryId);
     }
   };
 
@@ -178,7 +179,7 @@ export default function EntryDashboard({ entryId }: EntryDashboardProps) {
               {entry.name}
             </span>
           }
-          meta={typeLabel(entry.entry_type)}
+          meta={typeLabel(entryKindOf(entry))}
           actions={
             <>
               <div className="flex items-center gap-0.5">

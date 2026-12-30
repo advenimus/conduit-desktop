@@ -3,6 +3,7 @@ import type { ReachabilityResult } from "../../../types/dashboard";
 import { STATUS_RANK, UNCHECKED_RANK } from "../reachability/reachabilityCopy";
 import { entryAddress } from "../../entries/entryAddress";
 import { isCheckable } from "../reachability/reachabilityTarget";
+import { TYPE_LABELS, entryKindOf } from "../../../lib/entryKind";
 
 export type FolderSort = "name" | "type" | "last-connected" | "status";
 
@@ -12,16 +13,6 @@ export const FOLDER_SORT_OPTIONS: readonly { readonly value: FolderSort; readonl
   { value: "last-connected", label: "Last connected" },
   { value: "status", label: "Status" },
 ];
-
-export const ENTRY_TYPE_LABELS: Readonly<Record<EntryType, string>> = {
-  ssh: "SSH",
-  rdp: "RDP",
-  vnc: "VNC",
-  web: "Web",
-  command: "Command",
-  document: "Document",
-  credential: "Credential",
-};
 
 const CONNECTION_TYPES: ReadonlySet<EntryType> = new Set(["ssh", "rdp", "vnc", "web"]);
 
@@ -88,7 +79,7 @@ export function sortFolderItems(items: readonly FolderListItem[], sort: FolderSo
       case "name":
         return 0;
       case "type":
-        return ENTRY_TYPE_LABELS[a.entry.entry_type].localeCompare(ENTRY_TYPE_LABELS[b.entry.entry_type]);
+        return TYPE_LABELS[entryKindOf(a.entry)].localeCompare(TYPE_LABELS[entryKindOf(b.entry)]);
       case "last-connected":
         return compareLastConnected(ctx, a, b);
       case "status":

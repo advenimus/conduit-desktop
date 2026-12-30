@@ -127,6 +127,13 @@ describe("FolderDashboard header", () => {
     }
   });
 
+  it("counts RD Gateways apart from credentials", async () => {
+    const gateway = entry({ id: "g", name: "Edge", entry_type: "credential", credential_type: "rd_gateway", folder_id: "f1" });
+    const { container } = await setup({ entries: [ENTRIES[2], gateway] });
+    const tiles = container.querySelector("[data-cv-type-tiles]") as HTMLElement;
+    expect([...tiles.children].map((t) => t.textContent)).toEqual(["Credential 1", " · RD Gateway 1"]);
+  });
+
   it("offers Check all, Open all as the primary button, and New entry for this folder", async () => {
     await setup();
     expect(screen.getByRole("button", { name: "Check all" })).toBeEnabled();
@@ -181,6 +188,15 @@ describe("FolderDashboard list", () => {
     expect(rowLabels()).toEqual(["Domain Admin", "Runbook", "DC-01", "db-01"]);
     fireEvent.change(select, { target: { value: "last-connected" } });
     expect(rowLabels()[0]).toBe("DC-01");
+  });
+
+  it("sorts an RD Gateway by its own name, not among the credentials", async () => {
+    const gateway = entry({ id: "g", name: "a-gateway", entry_type: "credential", credential_type: "rd_gateway", folder_id: "f1" });
+    const login = entry({ id: "l", name: "b-login", entry_type: "credential", folder_id: "f1" });
+    const server = entry({ id: "r", name: "c-server", entry_type: "rdp", folder_id: "f1" });
+    await setup({ entries: [gateway, login, server] });
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "type" } });
+    expect(rowLabels()).toEqual(["b-login", "a-gateway", "c-server"]);
   });
 
   it("opens a row, and opens a credential's info instead", async () => {
@@ -445,5 +461,42 @@ describe("FolderDashboard empty", () => {
     expect(grid).toHaveClass("grid", "grid-cols-1");
     expect(grid.className).not.toMatch(/@5xl:grid-cols/);
     expect(grid.children).toHaveLength(1);
+  });
+});
+
+describe("FolderDashboard rows of open entries", () => {
+  const openTab = (entryId: string) =>
+    useSessionStore.setState({
+      sessions: [{ id: entryId, type: "rdp", title: "DC-01", status: "connected", entryId, vaultId: "v1" }],
+      activeSessionId: null,
+    });
+
+  // isUnlocked and the rest follow from the open vault in front.
+  beforeEach(() => useVaultStore.setState({ openVaults: [{ id: "v1", kind: "personal", name: null, teamId: null, path: "/v/Acme.conduit", displayName: "Acme", unlocked: true, lockedReason: null }], activeVaultId: "v1" }));
+
+  it("go to the open session instead of connecting again", async () => {
+    openTab("b");
+    await setup();
+    fireEvent.click(within(rowFor("DC-01")).getByTitle("Open"));
+    expect(openEntry).not.toHaveBeenCalled();
+  });
+
+  it("are skipped by Open all, which asks only about what it will open", async () => {
+    const many = Array.from({ length: 6 }, (_, i) => entry({ id: `s${i}`, name: `srv-${i}`, entry_type: "rdp", folder_id: "f1" }));
+    openTab("s2");
+    await setup({ entries: many });
+    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    await act(async () => undefined);
+    expect(screen.queryByText(/Open \d+ connections/)).toBeNull();
+    expect(openEntry.mock.calls.map((c) => c[0])).toEqual(["s0", "s1", "s3", "s4", "s5"]);
+  });
+
+  it("leave Open all with nothing to do, and it says so", async () => {
+    const info = vi.spyOn(toast, "info");
+    openTab("b");
+    await setup({ entries: [ENTRIES[1]] });
+    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    expect(openEntry).not.toHaveBeenCalled();
+    expect(info).toHaveBeenCalledWith("Everything here is already open");
   });
 });

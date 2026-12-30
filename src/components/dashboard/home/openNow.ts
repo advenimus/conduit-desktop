@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { recordedStatus } from "../../../lib/openEntries";
 import { drivingOf } from "../../../lib/sessionDriving";
-import { showSession } from "../../../lib/showSession";
+import { showOpenSession } from "../../../lib/showSession";
 import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
 import { useSessionStore, type Session, type SessionType } from "../../../stores/sessionStore";
 import { HOME_RECENT_LIMIT } from "../../../types/dashboard";
@@ -9,6 +9,8 @@ import type { EntryMeta } from "../../../types/entry";
 import { useLoadedHistory, type VaultRecentConnection } from "./homeFeeds";
 import { useHomeVaults, type HomeVault } from "./homeVaults";
 import { selectSessions } from "./storeSelectors";
+
+export { showOpenSession };
 
 export type SessionUser = "Opened by you" | "A chat is driving" | "An agent is driving" | "You have control";
 
@@ -110,26 +112,6 @@ export function useOpenNow(): readonly HomeOpenSession[] {
   const tabs = useSessionStore(selectSessions);
   const homeVaults = useHomeVaults();
   return useMemo(() => openNowOf(recorded, tabs, homeVaults), [recorded, tabs, homeVaults]);
-}
-
-/** Brings the session forward wherever it lives: its own tab, or its chat's. One without a tab gets one; no pane is ever split. */
-export function showOpenSession(session: Pick<HomeOpenSession, "sessionId" | "name" | "kind" | "entryId" | "vaultId" | "chatId">): void {
-  const { sessions, addSession } = useSessionStore.getState();
-  if (!sessions.some((s) => s.id === session.sessionId)) {
-    addSession(
-      {
-        id: session.sessionId,
-        type: session.kind,
-        title: session.name,
-        status: "connected",
-        vaultId: session.vaultId,
-        ...(session.entryId ? { entryId: session.entryId } : {}),
-        ...(session.chatId ? { chatId: session.chatId } : {}),
-      },
-      { activate: !session.chatId },
-    );
-  }
-  showSession(session.sessionId);
 }
 
 /** A recent connection with its entry, which its vault still holds. */

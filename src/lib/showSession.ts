@@ -1,5 +1,5 @@
 import { invoke } from "./electron";
-import { useSessionStore } from "../stores/sessionStore";
+import { useSessionStore, type SessionType } from "../stores/sessionStore";
 import { useOpenSessionsStore } from "../stores/openSessionsStore";
 import { useChatSessionTabsStore } from "../stores/chatSessionTabsStore";
 import { focusSession } from "./focusSession";
@@ -19,6 +19,33 @@ export function showSession(sessionId: string): boolean {
     return true;
   }
   return focusSession(sessionId);
+}
+
+/** Brings the session forward wherever it lives: its own tab, or its chat's. One without a tab gets one; no pane is ever split. */
+export function showOpenSession(session: {
+  readonly sessionId: string;
+  readonly name: string;
+  readonly kind: SessionType;
+  readonly entryId: string | null;
+  readonly vaultId: string | null;
+  readonly chatId: string | null;
+}): void {
+  const { sessions, addSession } = useSessionStore.getState();
+  if (!sessions.some((s) => s.id === session.sessionId)) {
+    addSession(
+      {
+        id: session.sessionId,
+        type: session.kind,
+        title: session.name,
+        status: "connected",
+        vaultId: session.vaultId,
+        ...(session.entryId ? { entryId: session.entryId } : {}),
+        ...(session.chatId ? { chatId: session.chatId } : {}),
+      },
+      { activate: !session.chatId },
+    );
+  }
+  showSession(session.sessionId);
 }
 
 /** Moves a chat's session to a tab of its own and brings that tab forward. */

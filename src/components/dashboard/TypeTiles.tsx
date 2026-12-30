@@ -1,9 +1,9 @@
-import type { EntryType } from "../../types/entry";
 import { cx } from "@conduit/design-system";
-import { TYPE_LABELS } from "./home/entryDisplay";
+import { TYPE_LABELS, entryKindOf, type EntryKind } from "../../lib/entryKind";
+import type { EntryMeta } from "../../types/entry";
 
 /** One order for the type counts of the folder view. */
-export const TYPE_TILE_ORDER: readonly EntryType[] = ["ssh", "rdp", "vnc", "web", "command", "document", "credential"];
+export const TYPE_TILE_ORDER: readonly EntryKind[] = ["ssh", "rdp", "vnc", "web", "command", "document", "credential", "rd_gateway"];
 
 /** The counts per type as one text line ("SSH 4 · RDP 2 · Web 1"), in TYPE_TILE_ORDER; nothing when every count is zero. */
 export default function TypeTiles({
@@ -12,7 +12,7 @@ export default function TypeTiles({
   className,
 }: {
   counts: Readonly<Partial<Record<string, number>>>;
-  types?: readonly EntryType[];
+  types?: readonly EntryKind[];
   className?: string;
 }) {
   const shown = TYPE_TILE_ORDER.filter((type) => types.includes(type) && (counts[type] ?? 0) > 0);
@@ -29,8 +29,11 @@ export default function TypeTiles({
   );
 }
 
-export function countByType(entries: readonly { entry_type: string }[]): Partial<Record<string, number>> {
+export function countByType(entries: readonly Pick<EntryMeta, "entry_type" | "credential_type">[]): Partial<Record<string, number>> {
   const counts: Record<string, number> = {};
-  for (const e of entries) counts[e.entry_type] = (counts[e.entry_type] ?? 0) + 1;
+  for (const e of entries) {
+    const kind = entryKindOf(e);
+    counts[kind] = (counts[kind] ?? 0) + 1;
+  }
   return counts;
 }

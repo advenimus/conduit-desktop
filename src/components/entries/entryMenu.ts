@@ -16,6 +16,10 @@ export interface EntryMenuFacts {
   hasTotp: boolean;
   isFavorite: boolean;
   inFolder: boolean;
+  /** The entry has a session to go to. */
+  hasSession?: boolean;
+  /** It can run a second one beside it. */
+  canOpenAnother?: boolean;
 }
 
 const SEPARATOR = (id: string): PopupMenuItem => ({ id, label: "", type: "separator" });
@@ -30,7 +34,12 @@ export function entryMenuItems(f: EntryMenuFacts): PopupMenuItem[] {
 
   const items: PopupMenuItem[] = [];
   if (f.isConnection) {
-    items.push({ id: "open", label: "Open session", icon: "playerPlay" });
+    if (f.hasSession) {
+      items.push({ id: "go_to_session", label: "Go to session", icon: "arrowRight" });
+      if (f.canOpenAnother) items.push({ id: "open", label: "Open new session" });
+    } else {
+      items.push({ id: "open", label: "Open session", icon: "playerPlay" });
+    }
     items.push({
       id: "open_with",
       label: "Open with",

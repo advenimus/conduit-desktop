@@ -4,6 +4,8 @@ import FavoritesCard from "../FavoritesCard";
 import { openDashboardForEntry } from "../../../../lib/openDashboard";
 import { resetPanelSettings, setAddressOnRight } from "../../../vault-panel/panelSettings";
 import { useVaultStore } from "../../../../stores/vaultStore";
+import { useSessionStore } from "../../../../stores/sessionStore";
+import { getAllLeaves, useLayoutStore } from "../../../../stores/layoutStore";
 import { entry, rowParts } from "../../__tests__/fixtures";
 import { seedHomeStores, type SeededVault } from "./homeTestStores";
 
@@ -124,6 +126,19 @@ describe("FavoritesCard", () => {
     await waitFor(() => expect(actions.openEntry).toHaveBeenCalledWith("w1", "L2"));
     expect(activateVault).toHaveBeenCalledWith("L2");
     expect(activateVault.mock.invocationCallOrder[0]).toBeLessThan(actions.openEntry.mock.invocationCallOrder[0]);
+  });
+
+  it("goes to a favorite's open session in its own vault instead of connecting again", async () => {
+    const { actions } = setup([WORK, LAB]);
+    useSessionStore.setState({ sessions: [], activeSessionId: null });
+    const { addSession } = useSessionStore.getState();
+    addSession({ id: "s9", type: "web", title: "lab-same-id", status: "connected", entryId: "w1", vaultId: "L2" });
+    addSession({ id: "shell", type: "local_shell", title: "Terminal", status: "connected" });
+    const tab = () => getAllLeaves(useLayoutStore.getState().root).find((leaf) => leaf.sessionIds.includes("s9"))?.activeSessionId;
+    expect(tab()).toBe("shell");
+    fireEvent.click(screen.getByText("lab-same-id"));
+    await waitFor(() => expect(tab()).toBe("s9"));
+    expect(actions.openEntry).not.toHaveBeenCalled();
   });
 
   it("opens a favorite of the front vault without switching vaults", async () => {
