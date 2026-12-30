@@ -11,7 +11,7 @@
  *   Types:
  *     0x01 CONNECTED    → JSON {"width":N,"height":N}
  *     0x02 BITMAP_UPDATE → [x:u16-LE][y:u16-LE][w:u16-LE][h:u16-LE][rgba_data...]
- *     0x03 DISCONNECTED → JSON {"error":null|"..."}
+ *     0x03 DISCONNECTED → JSON {"error":null|"...","errorInfo"?:N}
  *     0x04 RESIZED      → JSON {"width":N,"height":N}
  *     0x0E CERT_VERIFY  → JSON {"id":N,"host","port","hop","changed","pem",...}; answered with
  *                         {"type":"cert_response","id":N,"accept":bool} on stdin
@@ -41,7 +41,7 @@ import type {
 } from '../engine.js';
 import { getFreeRdpBinaryPath } from './factory.js';
 import { HelperMessageReader } from './helper-message-reader.js';
-import { buildHelperConnectConfig, parseHelperError, parseHelperJson } from './helper-protocol.js';
+import { buildHelperConnectConfig, parseHelperDisconnected, parseHelperError } from './helper-protocol.js';
 import { formatRdpConnectError } from '../connect-error.js';
 import { answerHelperCertificate } from './cert-answer.js';
 import { getDataDir } from '../../env-config.js';
@@ -184,7 +184,7 @@ export class FreeRdpEngine implements RdpEngine {
         this.connectReject = null;
       }
 
-      this.reportClose(code !== 0 ? `Process exited with code ${code}` : null);
+      this.reportClose(code !== 0 ? `Process exited with code ${code}` : null, false);
     });
 
     this.process.on('error', (err) => {
@@ -312,10 +312,10 @@ export class FreeRdpEngine implements RdpEngine {
   }
 
   /** The session hears once why it ended, from the first who knows; the helper's exit comes after that. */
-  private reportClose(error: string | null): void {
+  private reportClose(error: string | null, ended: boolean): void {
     const onClose = this.onClose;
     this.onClose = null;
-    onClose?.(error);
+    onClose?.(error, ended);
   }
 
   /** Ends the connecting, if it still goes on, and with it the helper. */
@@ -342,7 +342,7 @@ export class FreeRdpEngine implements RdpEngine {
     console.error(`[FreeRDP] Message 0x${type.toString(16)} of ${length} bytes is longer than the helper ever sends; stopping it`);
     const reason = 'The remote desktop helper sent something Conduit could not read.';
     this.failConnect(new Error(reason));
-    this.reportClose(reason);
+    this.reportClose(reason, false);
     this._connected = false;
     this.stopHelper();
   }
@@ -383,11 +383,10 @@ export class FreeRdpEngine implements RdpEngine {
       }
 
       case MSG_DISCONNECTED: {
-        const json = parseHelperJson(payload);
         this._connected = false;
 
-        const error = json ? json.error : payload.toString().trim();
-        this.reportClose(typeof error === 'string' && error ? error : null);
+        const { error, ended } = parseHelperDisconnected(payload);
+        this.reportClose(error, ended);
 
         // The event loop has exited but command_loop is still alive
         this.stopHelper();

@@ -28,12 +28,11 @@ class FakeClient extends EventEmitter {
     this.connectOpts = opts;
   }
 
-  shell() {
-    /* unused in these tests */
-  }
+  channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter(), close: vi.fn() });
+  end = vi.fn();
 
-  end() {
-    /* noop */
+  shell(_window: unknown, done: (err: Error | undefined, channel: EventEmitter) => void) {
+    done(undefined, this.channel);
   }
 }
 
@@ -166,5 +165,63 @@ describe('SshSession key exchange order', () => {
     await flush();
 
     expect(instances[0]!.connectOpts?.algorithms).toEqual({ kex: SSH_KEX_ORDER });
+  });
+});
+
+/** ssh2 reports the shell's `exit` while reading the server's packets, and `close` only once the output is drained. */
+describe('SshSession end', () => {
+  beforeEach(() => {
+    instances.length = 0;
+  });
+
+  async function openShell() {
+    const session = new SshSession({ host: 'host', auth: { type: 'password', username: 'root', password: 'pw' } });
+    const closes: (number | null)[] = [];
+    session.on('close', (exitCode: number | null) => closes.push(exitCode));
+    const connecting = session.connect();
+    await flush();
+    const client = instances[0]!;
+    client.emit('ready');
+    await connecting;
+    return { client, closes };
+  }
+
+  it('ends with the shell, once, with its exit code, and ends the connection', async () => {
+    const { client, closes } = await openShell();
+
+    client.channel.emit('exit', 3);
+    client.channel.emit('close', 3);
+    client.emit('close');
+
+    expect(closes).toEqual([3]);
+    expect(client.end).toHaveBeenCalled();
+  });
+
+  it('keeps the exit code when the connection closes before the channel does', async () => {
+    const { client, closes } = await openShell();
+
+    client.channel.emit('exit', 0);
+    client.emit('close');
+    client.channel.emit('close', 0);
+
+    expect(closes).toEqual([0]);
+  });
+
+  it('has no exit code for a shell a signal killed', async () => {
+    const { client, closes } = await openShell();
+
+    client.channel.emit('exit', null, 'SIGKILL', false, '');
+    client.channel.emit('close', null, 'SIGKILL');
+
+    expect(closes).toEqual([null]);
+  });
+
+  it('has no exit code when the connection drops', async () => {
+    const { client, closes } = await openShell();
+
+    client.emit('close');
+    client.channel.emit('close');
+
+    expect(closes).toEqual([null]);
   });
 });

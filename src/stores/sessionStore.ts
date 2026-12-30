@@ -3,6 +3,7 @@ import { invoke } from "../lib/electron";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { disposeCommandEntry } from "../components/sessions/CommandView";
 import { isPinnedTab } from "../lib/dashboardSessions";
+import { closesTab, type SessionStop } from "../lib/sessionEnd";
 import { keepSame } from "./keepSame";
 
 export type SessionType = "local_shell" | "ssh" | "rdp" | "vnc" | "web" | "document" | "command" | "dashboard" | "chat";
@@ -238,6 +239,27 @@ export function watchClosedSessions(): () => void {
     disposeOutput(session);
     useSessionStore.getState().removeSession(sessionId);
   });
+}
+
+/** A terminal's or a remote desktop's shell or connection stopped, whether or not anyone meant it to. */
+const SESSION_STATUS_EVENTS = ["terminal:status", "rdp:status"] as const;
+
+/**
+ * Closes the tab of a session that was ended on purpose and marks any other as disconnected. A reconnect ends the old
+ * connection itself, which is neither. Returns the unsubscribe function.
+ */
+export function watchStoppedSessions(): () => void {
+  const stopped = (payload: unknown) => {
+    const data = payload as SessionStop & { sessionId: string; status: string };
+    if (data.status !== "disconnected") return;
+    const store = useSessionStore.getState();
+    const session = store.sessions.find((s) => s.id === data.sessionId);
+    if (!session || session.metadata?.reconnecting) return;
+    if (closesTab(session, data)) void store.closeSession(session.id);
+    else store.updateSessionStatus(session.id, "disconnected", data.error);
+  };
+  const unwatch = SESSION_STATUS_EVENTS.map((event) => window.electron.on(event, stopped));
+  return () => unwatch.forEach((stop) => stop());
 }
 
 /** The main process opened a session for an agent (a chat's or an outside one's). */

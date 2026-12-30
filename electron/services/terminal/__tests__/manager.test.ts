@@ -378,6 +378,133 @@ describe('TerminalManager session ends', () => {
   });
 });
 
+describe('TerminalManager tells the window how a session ended', () => {
+  interface Status { sessionId: string; status: string; error: string | null; ended: boolean }
+  let statuses: Status[];
+  let manager: Manager;
+
+  beforeEach(() => {
+    statuses = [];
+    const win = {
+      isDestroyed: () => false,
+      webContents: { send: (channel: string, payload: Status) => { if (channel === 'terminal:status') statuses.push(payload); } },
+    };
+    manager = new TerminalManager(() => win as never);
+  });
+
+  afterEach(() => manager.dispose());
+
+  async function openSsh() {
+    const id = await manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
+    return { id, ssh: fakes.FakeSshSession.last! };
+  }
+
+  const type = (id: string, text: string) => manager.write(id, new TextEncoder().encode(text));
+
+  it('says an SSH session whose shell exited by itself was ended on purpose', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, 'exit\r');
+
+    ssh.emit('close', 0);
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: null, ended: true }]);
+  });
+
+  it('says so for a non-zero exit too, which is the last command\'s status', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, 'exit\r');
+
+    ssh.emit('close', 130);
+
+    expect(statuses).toMatchObject([{ error: null, ended: true }]);
+  });
+
+  it('does not say so for a shell that fails before the person typed anything, so its message can be read', async () => {
+    const refused = await openSsh();
+    manager.startReading(refused.id);
+    refused.ssh.emit('close', 1);
+    const quiet = await openSsh();
+    manager.startReading(quiet.id);
+    quiet.ssh.emit('close', 0);
+
+    expect(statuses).toMatchObject([{ ended: false }, { ended: true }]);
+  });
+
+  it.each([
+    ['device attributes', '\x1b[?1;2c'],
+    ['secondary device attributes', '\x1b[>0;276;0c'],
+    ['cursor position', '\x1b[24;80R'],
+    ['status', '\x1b[0n'],
+    ['a mode', '\x1b[?2004;2$y'],
+    ['a colour', '\x1b]11;rgb:0000/0000/0000\x1b\\'],
+    ['a setting', '\x1bP1$r0m\x1b\\'],
+    ['focus', '\x1b[I'],
+  ])('does not take the terminal\'s own %s reply for typing', async (_, reply) => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, reply);
+
+    ssh.emit('close', 1);
+
+    expect(statuses).toMatchObject([{ ended: false }]);
+  });
+
+  it.each([['an arrow key', '\x1b[A'], ['a paste', '\x1b[200~exit 1\x1b[201~'], ['Ctrl+D', '\x04']])('takes %s for typing', async (_, keys) => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, keys);
+
+    ssh.emit('close', 1);
+
+    expect(statuses).toMatchObject([{ ended: true }]);
+  });
+
+  it('does not take an agent\'s keys for the person\'s typing', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    await manager.sendKeys(id, new TextEncoder().encode('ls\r'), { waitMs: 0 });
+
+    ssh.emit('close', 1);
+
+    expect(statuses).toMatchObject([{ ended: false }]);
+  });
+
+  it('tells the window of a session that ended before the window started reading it, once it does', async () => {
+    const { id, ssh } = await openSsh();
+    ssh.emit('data', Buffer.from('This account is currently not available.\r\n'));
+    ssh.emit('close', 1);
+    expect(statuses).toEqual([]);
+
+    manager.startReading(id);
+
+    expect(statuses).toMatchObject([{ sessionId: id, ended: false }]);
+    expect(manager.listSessions()).toEqual([]);
+  });
+
+  it('does the same for a local shell, which keeps its own rule for a clean exit', () => {
+    const id = manager.createLocalShell(null, null);
+    fakes.state.lastPty!.exit(1);
+
+    manager.startReading(id);
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: 'Process exited with code 1', ended: false }]);
+  });
+
+  it('does not say so for a shell that was killed or a link that dropped', async () => {
+    const killed = await openSsh();
+    manager.startReading(killed.id);
+    killed.ssh.emit('close', null);
+    const dropped = await openSsh();
+    manager.startReading(dropped.id);
+    dropped.ssh.emit('error', new Error('read ECONNRESET'));
+    dropped.ssh.emit('close', 0);
+
+    expect(statuses).toMatchObject([{ error: null, ended: false }, { error: 'read ECONNRESET', ended: false }]);
+  });
+});
+
 describe('TerminalManager session counts', () => {
   const typed = (manager: Manager, id: string, text: string) => manager.write(id, new TextEncoder().encode(text));
 

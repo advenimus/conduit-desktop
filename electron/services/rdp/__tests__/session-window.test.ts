@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const engineHooks = vi.hoisted(() => ({
   onBitmap: null as null | ((u: { x: number; y: number; width: number; height: number; data: Buffer }) => void),
-  onClose: null as null | ((error: string | null) => void),
+  onClose: null as null | ((error: string | null, ended: boolean) => void),
 }));
 
 vi.mock('electron', () => ({ clipboard: { readText: vi.fn(), writeText: vi.fn() } }));
@@ -204,7 +204,7 @@ describe('an RDP session and the main window', () => {
     const second = fakeWindow();
     mainWindow = second;
     await paint(2);
-    engineHooks.onClose!('server went away');
+    engineHooks.onClose!('server went away', false);
 
     expect(frames(first)).toHaveLength(1);
     expect(frames(second)).toHaveLength(1);
@@ -216,5 +216,19 @@ describe('an RDP session and the main window', () => {
     await paint(5);
 
     expect(session.getFrameData().equals(pixels(4, 2, 5))).toBe(true);
+  });
+});
+
+describe('an RDP session the server ends', () => {
+  it.each([true, false])('tells the window whether that was on purpose (%s)', async (ended) => {
+    const window = fakeWindow();
+    mainWindow = window;
+    await openWithNoWindow();
+
+    engineHooks.onClose!(null, ended);
+
+    expect(window.sent.filter((s) => s.channel === 'rdp:status').map((s) => s.payload)).toEqual([
+      { sessionId: 'agent-rdp', status: 'disconnected', error: null, ended },
+    ]);
   });
 });

@@ -51,7 +51,8 @@ export interface DesktopDimensions {
 }
 
 export type OnBitmapCallback = (update: RdpBitmapUpdate) => void;
-export type OnCloseCallback = (error: string | null) => void;
+/** `ended`: the server says someone meant the session to end. */
+export type OnCloseCallback = (error: string | null, ended: boolean) => void;
 export type OnResizeCallback = (dims: DesktopDimensions) => void;
 export type OnClipboardCallback = (text: string) => void;
 

@@ -555,6 +555,13 @@ describe("a remote desktop whose server stops", () => {
     expect(tab()).toMatchObject({ status: "disconnected", error: null });
   });
 
+  it("closes the tab when the person signed out, asking the main process to let go of it", async () => {
+    await open(unseen);
+    await emit("rdp:status", { sessionId: "r1", status: "disconnected", error: null, ended: true });
+    expect(tab()).toBeUndefined();
+    expect(invoke).toHaveBeenCalledWith("rdp_disconnect", { sessionId: "r1" });
+  });
+
   it("shows one error page, with the view's own words", async () => {
     await open();
     await stop(null);

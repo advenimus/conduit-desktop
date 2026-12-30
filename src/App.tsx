@@ -24,7 +24,7 @@ import ExportDialog from "./components/vault/ExportDialog";
 import VaultImportDialog from "./components/vault/VaultImportDialog";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useAppearance } from "./lib/appearance/useAppearance";
-import { useSessionStore, watchAgentOpenedSessions, watchClosedSessions } from "./stores/sessionStore";
+import { useSessionStore, watchAgentOpenedSessions, watchClosedSessions, watchStoppedSessions } from "./stores/sessionStore";
 import { useLayoutStore, findLeaf } from "./stores/layoutStore";
 import { useEntryStore } from "./stores/entryStore";
 import { useVaultStore, watchOpenVaults } from "./stores/vaultStore";
@@ -686,21 +686,7 @@ function App() {
 
     const unwatchClosedSessions = watchClosedSessions();
 
-    // Listen for terminal mid-session disconnects
-    const unlistenTerminalStatus = window.electron.on("terminal:status", (payload: unknown) => {
-      const data = payload as { sessionId: string; status: string; error: string | null };
-      const store = useSessionStore.getState();
-      const session = store.sessions.find(s => s.id === data.sessionId);
-      if (!session) return;
-      if (data.status === 'disconnected') {
-        // Local shell clean exit → just close the tab
-        if (session.type === 'local_shell' && !data.error) {
-          store.removeSession(data.sessionId);
-        } else {
-          store.updateSessionStatus(data.sessionId, 'disconnected', data.error);
-        }
-      }
-    });
+    const unwatchStoppedSessions = watchStoppedSessions();
 
     // Listen for VNC mid-session disconnects
     const unlistenVncStatus = window.electron.on("vnc:status", (payload: unknown) => {
@@ -708,15 +694,6 @@ function App() {
       if (data.status === 'disconnected') {
         useSessionStore.getState().updateSessionStatus(data.sessionId, 'disconnected', data.error);
       }
-    });
-
-    // Listen for RDP mid-session disconnects. A reconnect ends the old connection itself, which is no failure.
-    const unlistenRdpStatus = window.electron.on("rdp:status", (payload: unknown) => {
-      const data = payload as { sessionId: string; status: string; error: string | null };
-      if (data.status !== 'disconnected') return;
-      const store = useSessionStore.getState();
-      if (store.sessions.find(s => s.id === data.sessionId)?.metadata?.reconnecting) return;
-      store.updateSessionStatus(data.sessionId, 'disconnected', data.error);
     });
 
     // Listen for web session load failures
@@ -860,9 +837,8 @@ function App() {
       document.removeEventListener("conduit:folder-permissions", handleFolderPermissions);
       unwatchAgentOpenedSessions();
       unwatchClosedSessions();
-      unlistenTerminalStatus();
+      unwatchStoppedSessions();
       unlistenVncStatus();
-      unlistenRdpStatus();
       unlistenWebStatus();
       unlistenEntriesRefreshed();
       unlistenEntryChanged();

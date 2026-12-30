@@ -88,6 +88,20 @@ export function parseHelperError(payload: Buffer): RdpConnectErrorInfo {
   };
 }
 
+/**
+ * ERRINFO codes of MS-RDPBCGR by which a server says someone meant the session to end: an
+ * administrator's disconnect (0x1) or sign out (0x2), the user's disconnect (0xB) or sign out (0xC).
+ */
+const ENDED_ON_PURPOSE: ReadonlySet<unknown> = new Set([0x1, 0x2, 0xb, 0xc]);
+
+/** A DISCONNECTED frame. A helper built before it sent errorInfo never says the session was ended on purpose. */
+export function parseHelperDisconnected(payload: Buffer): { error: string | null; ended: boolean } {
+  const json = parseHelperJson(payload);
+  const reason = json ? json.error : payload.toString().trim();
+  const error = typeof reason === 'string' && reason ? reason : null;
+  return { error, ended: error === null && ENDED_ON_PURPOSE.has(json?.errorInfo) };
+}
+
 /** A CERT_VERIFY frame: a certificate FreeRDP could not verify. The helper waits for a cert_response with its id. */
 export interface HelperCertRequest {
   id: number;
