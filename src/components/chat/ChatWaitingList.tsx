@@ -24,6 +24,7 @@ function titleOf({ held, messages }: WaitingList): string {
 
 function heldWords({ messages }: WaitingList): string {
   const one = messages.length === 1;
+  if (messages.every((m) => m.needsEdit)) return one ? "Not sent. Edit it first, or remove it." : "Not sent. Edit them first, or remove them.";
   // One the agent may have read goes with nothing else, so nobody sends it twice without knowing.
   if (messages.every((m) => m.state !== "waiting")) return one ? "Not sent again by itself. Press Send now, or remove it." : "Not sent again by themselves. Press Send now on one, or remove it.";
   return one ? "Not sent. Send a new message and this goes with it, or press Send now." : "Not sent. Send a new message and these go with it, or press Send now on one.";
@@ -35,21 +36,29 @@ const LOOK = {
   unsure: { leading: <IconSlot icon="alertTriangle" className="text-warning" />, detail: "May already have been read" },
 } as const;
 
+const NEEDS_EDIT = "A password was removed.";
+
+function lookOf({ state, needsEdit }: WaitingMessage) {
+  if (!needsEdit) return LOOK[state];
+  return { leading: LOOK.unsure.leading, detail: state === "unsure" ? `${LOOK.unsure.detail}. ${NEEDS_EDIT}` : `${NEEDS_EDIT} Edit it before sending.` };
+}
+
 interface RowProps extends Pick<Props, "working" | "noEdit" | "onSendNow" | "onEdit" | "focusBox"> {
   message: WaitingMessage;
   onRemove: (byKeyboard: boolean) => void;
 }
 
-function WaitingRow({ message: { id, text, state }, working, noEdit, onSendNow, onEdit, onRemove, focusBox }: RowProps) {
+function WaitingRow({ message, working, noEdit, onSendNow, onEdit, onRemove, focusBox }: RowProps) {
+  const { id, text, state, needsEdit } = message;
   const words = useId();
   const off = state === "sending";
-  const lines = LOOK[state];
+  const plain = state === "waiting" && !needsEdit;
   return (
     <li data-cv-chat-waiting-row={state}>
       <ListRow
-        {...lines}
-        nested={state === "waiting"}
-        size={state === "waiting" ? "md" : "lg"}
+        {...lookOf(message)}
+        nested={plain}
+        size={plain ? "md" : "lg"}
         title={text}
         trailingVisible
         trailing={
@@ -57,9 +66,9 @@ function WaitingRow({ message: { id, text, state }, working, noEdit, onSendNow, 
             <Button
               size="sm"
               variant="ghost"
-              title={working ? "Stop the reply and send this now" : "Send this now, by itself"}
+              title={needsEdit ? "Edit it before sending" : working ? "Stop the reply and send this now" : "Send this now, by itself"}
               aria-describedby={words}
-              disabled={off}
+              disabled={off || needsEdit}
               onClick={() => {
                 focusBox();
                 void onSendNow(id);
@@ -116,7 +125,7 @@ export default function ChatWaitingList({ list, name, working, readsNext, noEdit
             leading={<IconSlot icon={held ? "pauseCircle" : "clock"} className="text-ink-muted" />}
             description={held ? heldWords(list) : undefined}
             wrapDescription
-            meta={readsNext && <span className="hidden @min-[480px]/chat:inline">{`${name} reads ${count === 1 ? "it" : "them"} after this step`}</span>}
+            meta={readsNext && !messages.some((m) => m.needsEdit) && <span className="hidden @min-[480px]/chat:inline">{`${name} reads ${count === 1 ? "it" : "them"} after this step`}</span>}
           />
           <ul ref={scroller} aria-label="Waiting messages" className="max-h-41 overflow-y-auto px-1 pb-1">
             {messages.map((message) => (

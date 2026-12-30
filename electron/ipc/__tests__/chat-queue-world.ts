@@ -37,6 +37,9 @@ export class FakeProvider implements ProviderChat {
     readonly beginHandover: () => Handover | null = () => null,
   ) {}
 
+  /** What the provider's own history holds, by the handover's id. */
+  history: { has(id: string): boolean } = new Set<string>();
+
   async send(text: string, _ownWords?: string, stopped?: AbortSignal): Promise<void> {
     await this.startUp;
     if (!this.ignoresStop) stopped?.throwIfAborted();

@@ -6,7 +6,8 @@
  * When the key cannot be used, chats are kept in memory until the app quits and nothing on disk is
  * touched. A write that fails keeps that chat's events in memory, and they are written ahead of the
  * next event saved. Nothing here leaves this computer. Screenshots are kept in files of their own beside the
- * chat (chat-screenshots.ts) and dropped after 30 days.
+ * chat (chat-screenshots.ts) and dropped after 30 days. The messages waiting in a chat have a file
+ * beside it too (chat-queue-file.ts).
  */
 
 import fs from 'node:fs';
@@ -15,6 +16,7 @@ import type { ChatEvent, ChatImage } from './chat-events.js';
 import { canSee, isChatId, parseChatLine, type ChatLine, type SavedChatHeader } from './chat-record.js';
 import { changeMarks, NO_MARKS, parseMarks, userMarks, type ChatMarks, type ChatMarksChange, type KeptMarks } from './chat-marks.js';
 import { chatScreenshots, mapImages, pictureCount, withImageNames, withoutPictures, type NamedChatEvent } from './chat-screenshots.js';
+import { shownWaiting, waitingFiles, type KeptWaiting } from './chat-queue-file.js';
 import { keptImage } from './chat-images.js';
 import { inTurn } from '../in-turn.js';
 import { endedInError, workingAtEnd } from './chat-pause.js';
@@ -110,6 +112,10 @@ export interface SavedChats {
   titleNow(chatId: string): string | null;
   /** false when there is no such chat, or `viewerId` may not see it. */
   remove(chatId: string, viewerId: string | null): Promise<boolean>;
+  /** What waits in the chat, kept from before; a message the chat already shows is left out. Ask `sees` first. */
+  waiting(chatId: string): Promise<readonly KeptWaiting[]>;
+  /** Keeps what waits in the chat: what is new or changed at once, while a message that left the list stays kept until the events appended before this are saved. */
+  saveWaiting(chatId: string, messages: readonly KeptWaiting[]): void;
   /** Only while unreadable: removes the chats no key opens and saves what is in memory under a new key. */
   startOver(): Promise<void>;
   /** Screenshots kept in the chats `viewerId` may see, on disk and in memory. */
@@ -231,6 +237,16 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     if (ids.length > 0 && read === 0) throw new Error('No saved chat can be read.');
   }
 
+  const waits = waitingFiles({
+    dir: deps.dir,
+    key: () => savedKey.current(),
+    onDisk: (chatId) => exists(chatFile(chatId)),
+    inUse: (chatId) => headers.has(chatId) || held.has(chatId),
+  });
+
+  /** Lists whose sent messages stay in the file until the chat's events are written. */
+  const unsettled = new Map<string, readonly KeptWaiting[]>();
+
   const savedKey = sealedStoreKey({
     secureStore: deps.secureStore,
     storeUsable: deps.storeUsable,
@@ -241,7 +257,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       if (!opens) console.warn(`${LOG} no saved chat opens under the saved chats key; the chats are kept`);
       return opens;
     },
-    afterOpen: dropOldShots,
+    afterOpen: () => {
+      dropOldShots();
+      waits.sweep();
+    },
     warnings: {
       keyNotOpened: `${LOG} the saved chats key could not be opened; the chats are kept`,
       notOpened: `${LOG} saved chats could not be opened; chats are kept until the app quits`,
@@ -299,6 +318,10 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     try {
       writeEvents(open, header, [...waiting, ...entries]);
       held.delete(chatId);
+      const list = unsettled.get(chatId);
+      unsettled.delete(chatId);
+      if (list) waits.settle(chatId, list);
+      else waits.again(chatId);
       return true;
     } catch (err) {
       console.warn(`${LOG} could not save a chat; its events are written with the next one saved`, { name: errName(err) });
@@ -550,6 +573,8 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
     fs.rmSync(chatFile(chatId), { force: true });
     fs.rmSync(marksFile(chatId), { force: true });
     shots.remove(chatId);
+    waits.remove(chatId);
+    unsettled.delete(chatId);
     marks.delete(chatId);
     firstTitles.delete(chatId);
     heads.delete(chatId);
@@ -564,6 +589,7 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       for (const name of savedFiles()) fs.rmSync(path.join(deps.dir(), name), { force: true });
       for (const name of fs.readdirSync(deps.dir()).filter((n) => n.endsWith(MARKS_EXT))) fs.rmSync(path.join(deps.dir(), name), { force: true });
       shots.remove(null);
+      waits.removeAll();
     };
     if (!(await savedKey.startOver(removeSaved))) return;
     tailChecked.clear();
@@ -575,6 +601,14 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       const set = marks.get(chatId);
       if (set) writeMarks(chatId, set);
     }
+  };
+
+  const waiting = async (chatId: string): Promise<readonly KeptWaiting[]> => {
+    if (!isChatId(chatId) || (await ready()) !== 'saved') return [];
+    const messages = waits.read(chatId);
+    if (messages.length === 0) return [];
+    const shown = shownWaiting((readChat(chatId)?.events ?? []).map((k) => k.event));
+    return messages.filter((m) => !shown.has(m.id));
   };
 
   const visibleChats = async (viewerId: string | null): Promise<string[]> => (await list(viewerId)).chats.map((c) => c.header.chatId);
@@ -621,6 +655,17 @@ export function createSavedChats(deps: SavedChatsDeps): SavedChats {
       return kept?.name ?? kept?.autoName ?? firstTitles.get(chatId) ?? null;
     },
     remove: (chatId, viewerId) => next(() => remove(chatId, viewerId)),
+    waiting: (chatId) => next(() => waiting(chatId)),
+    saveWaiting: (chatId, messages) => {
+      if (!isChatId(chatId)) return;
+      waits.put(chatId, messages);
+      void next(async () => {
+        if ((await ready()) !== 'saved') return;
+        // Until the events are written, what they say was sent stays in the file.
+        if (held.has(chatId)) unsettled.set(chatId, messages);
+        else waits.settle(chatId, messages);
+      });
+    },
     startOver: () => next(startOver),
     screenshotCount: (viewerId) => next(() => screenshotCount(viewerId)),
     deleteScreenshots: (viewerId) => next(() => deleteScreenshots(viewerId)),

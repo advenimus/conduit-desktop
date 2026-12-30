@@ -324,7 +324,7 @@ export class ClaudeChat implements ProviderChat {
   }
 
   /** Whether Claude Code's session holds the message with this id, as it does once the agent has it. */
-  private async inSession(id: string): Promise<boolean> {
+  async holdsMessage(id: string): Promise<boolean> {
     const { sessionId } = this.line;
     return sessionId !== null && (await this.deps.sessions.messages(sessionId)).some((m) => m.uuid === id);
   }
@@ -373,7 +373,7 @@ export class ClaudeChat implements ProviderChat {
         begin: () => (running === this.process ? (this.deps.beginHandover?.() ?? null) : null),
         input,
         query: () => running.query,
-        saved: (id) => this.inSession(id),
+        saved: (id) => this.holdsMessage(id),
       });
       const query = this.deps.query({ prompt: input, options: this.options(install, server, approval, handovers) });
       this.pending = { model: false, effort: false };

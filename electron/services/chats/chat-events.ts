@@ -30,6 +30,8 @@ export interface WaitingMessage {
   readonly text: string;
   /** 'sending': on its way to the agent, so nobody can change it. 'unsure': the agent may already have read it, so only the user sends it again, by itself. */
   readonly state: 'waiting' | 'sending' | 'unsure';
+  /** Kept from before a restart with a secret taken out of its words, so it goes nowhere until the user edited it. */
+  readonly needsEdit?: true;
 }
 
 /** A chat's waiting messages, oldest first. `held`: none goes out until the user says so. */

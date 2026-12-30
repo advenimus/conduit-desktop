@@ -84,6 +84,8 @@ export const securityParts = [
   'electron/services/web/agent-input.ts',
   'electron/services/secure-store/sealed-lines.ts',
   'electron/services/chats/saved-chats.ts',
+  'electron/services/chats/chat-queue.ts',
+  'electron/services/chats/chat-queue-file.ts',
   'electron/services/chats/chat-record.ts',
   'electron/services/chats/chat-redaction.ts',
   'electron/services/chats/chat-recorder.ts',

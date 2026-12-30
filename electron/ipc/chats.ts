@@ -439,31 +439,32 @@ export async function submitToChat(deps: ChatIpcDeps, raw: unknown): Promise<Sub
   return deps.host.submit(chatId, textOf(raw));
 }
 
-/** Refuses a chat the viewer cannot see; one open here is theirs, saved yet or not. */
-async function mustSee(deps: ChatIpcDeps, chatId: string): Promise<void> {
-  if (!deps.host.isOpen(chatId) && !(await deps.saved.sees(chatId, deps.viewerId()))) throw new Error(NOT_FOUND);
+/** The queue, with what waits in the chat read in. Refuses a chat the viewer cannot see; one open here is theirs, saved yet or not. */
+async function queueOf(deps: ChatIpcDeps, chatId: string): Promise<ChatHost['queue']> {
+  const viewer = deps.viewerId();
+  if (!deps.host.isOpen(chatId) && !(await deps.saved.sees(chatId, viewer))) throw new Error(NOT_FOUND);
+  await deps.host.queue.load(chatId);
+  if (deps.viewerId() !== viewer) throw new Error(NOT_FOUND);
+  return deps.host.queue;
 }
 
 /** The messages waiting in a chat. */
 export async function waitingInChat(deps: ChatIpcDeps, raw: unknown): Promise<WaitingList> {
   const chatId = chatIdOf(raw);
-  await mustSee(deps, chatId);
-  return deps.host.queue.list(chatId);
+  return (await queueOf(deps, chatId)).list(chatId);
 }
 
 /** Takes a waiting message off the list, back into the box. */
 export async function takeWaiting(deps: ChatIpcDeps, raw: unknown): Promise<{ text: string }> {
   const chatId = chatIdOf(raw);
   const id = waitingIdOf(raw);
-  await mustSee(deps, chatId);
-  return { text: deps.host.queue.take(chatId, id) };
+  return { text: (await queueOf(deps, chatId)).take(chatId, id) };
 }
 
 export async function removeWaiting(deps: ChatIpcDeps, raw: unknown): Promise<void> {
   const chatId = chatIdOf(raw);
   const id = waitingIdOf(raw);
-  await mustSee(deps, chatId);
-  deps.host.queue.remove(chatId, id);
+  (await queueOf(deps, chatId)).remove(chatId, id);
 }
 
 /** Stops the reply, if one runs, and sends a waiting message, or words just typed, by itself. */
@@ -472,7 +473,7 @@ export async function sendNowToChat(deps: ChatIpcDeps, raw: unknown): Promise<Su
   const named = field(raw, 'id') !== undefined;
   if (named && field(raw, 'text') !== undefined) throw new Error('Name a waiting message or write one, not both.');
   const what = named ? { id: waitingIdOf(raw) } : { text: textOf(raw) };
-  await mustSee(deps, chatId);
+  await queueOf(deps, chatId);
   return deps.host.isOpen(chatId) ? deps.host.sendNow(chatId, what) : reopenWith(deps, chatId, { now: what });
 }
 

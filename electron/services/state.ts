@@ -30,6 +30,7 @@ import { McpServerPath } from './ai/mcp-server-path.js';
 import { appCodexChats } from './ai/codex/app-codex-chats.js';
 import { codexChatFactory, codexChatResumer } from './chats/codex-chat-factory.js';
 import { ChatHost } from './chats/chat-host.js';
+import { savedWaiting } from './chats/chat-queue-file.js';
 import { chatApprovals } from './chats/chat-approvals.js';
 import type { DeniedChatCall } from './chats/chat-tool-approval.js';
 import { chatDenialRecord } from './action-log/chat-denial.js';
@@ -300,6 +301,7 @@ export class AppState {
         memories: (chatId) => chatMemories(appMemoryPorts(this.openVaults, chatReaches.of(chatId), settingsMemoryHome, appMemoryUses(), appTeamMemory())),
         memoryOn: settingsUseMemory,
         workChanged: () => this.chatWorkChanged(),
+        waiting: savedWaiting({ store: () => appSavedChatsTap().store, scrub: () => openVaultsScrub(this.openVaults) }),
         reopen: (chatId) => savedResume(appSavedChatsTap().store, chatId, this.authService.getAuthState().user?.id ?? null),
         ended: (chatId) => {
           namer.ended(chatId);

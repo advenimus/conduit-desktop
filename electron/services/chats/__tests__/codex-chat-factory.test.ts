@@ -404,6 +404,26 @@ describe('a saved Codex chat continuing', () => {
     expect(before.forks).toEqual(['turn-1']);
   });
 
+  it('asks Codex whether the thread in front holds what was handed over, and cannot tell without a thread', async () => {
+    const asked: string[][] = [];
+    const opener = {
+      start: async () => new FakeCodexChat(),
+      resume: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      fork: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      listTurns: async () => [],
+      holdsMessage: async (threadId: string, id: string) => {
+        asked.push([threadId, id]);
+        return id === 'handed-1';
+      },
+    };
+    const lines = chatLines([{ type: 'conversation', id: 'thread-a', model: null }, { type: 'user_message', id: 'm1', text: 'one' }]);
+    const chat = await codexChatResumer(opener)('chat-1', () => {}, { conversationId: 'thread-a', model: null, lines });
+    expect(await chat.holdsMessage!('handed-1')).toBe(true);
+    expect(await chat.holdsMessage!('handed-2')).toBe(false);
+    expect(asked).toEqual([['thread-a', 'handed-1'], ['thread-a', 'handed-2']]);
+    await expect(codexChatFactory(opener)('chat-2', () => {}, { model: null }).holdsMessage!('handed-1')).rejects.toThrow('Codex could not be asked');
+  });
+
   it('refuses to go back to after a message without an id that was not read mid-reply', async () => {
     const saved: ChatEvent[] = [
       { type: 'conversation', id: 'thread-a', model: null },

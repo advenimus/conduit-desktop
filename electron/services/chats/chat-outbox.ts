@@ -5,6 +5,7 @@
 
 import type { ChatEvent } from './chat-events.js';
 import type { Batch, ChatQueue } from './chat-queue.js';
+import { splitDetails } from './error-detail.js';
 import type { Handover, ProviderChat } from './provider-chat.js';
 
 /** What became of a message the user sent: 'waiting' is on the chat's list, held or not. */
@@ -30,6 +31,7 @@ export interface OutboxDeps {
 
 /** A message on its way to the provider: the chat counts as working until its send settles. */
 interface Going {
+  readonly batch: Batch | null;
   readonly stop: AbortController;
   /** The user stopped it, rather than the chat closing under it. */
   cancelled: boolean;
@@ -70,20 +72,22 @@ export class ChatOutbox {
    * `batch` taken from the queue goes back there when it did not start. False when the user stopped it.
    */
   go(chatId: string, text: string, batch: Batch | null = null, send: Send = (chat, stopped) => this.deps.deliver(chatId, chat, text, stopped)): Promise<boolean> {
-    const going: Going = { stop: new AbortController(), cancelled: false, shown: false, started: Promise.resolve(false) };
+    const going: Going = { batch, stop: new AbortController(), cancelled: false, shown: false, started: Promise.resolve(false) };
     this.going.set(chatId, going);
     this.deps.workChanged();
-    const sending = this.sending(chatId, batch, going, send);
+    const sending = this.sending(chatId, going, send);
     going.started = sending.catch(() => false);
     return sending;
   }
 
-  private async sending(chatId: string, batch: Batch | null, going: Going, send: Send): Promise<boolean> {
+  private async sending(chatId: string, going: Going, send: Send): Promise<boolean> {
+    const { batch } = going;
     const { signal } = going.stop;
     try {
       // Also lets a provider count as free: Codex says a reply ended just before it does.
       const chat = await this.deps.awake(chatId);
       signal.throwIfAborted();
+      batch?.handed();
       await send(chat, signal);
       // The chat closed before it could show the message, so the user would never know it went.
       if (!going.shown && this.deps.chatOf(chatId) !== chat) {
@@ -149,8 +153,8 @@ export class ChatOutbox {
     this.next.delete(chatId);
     batch.keep();
     this.go(chatId, batch.text, batch).catch((err) => {
-      const message = `${NOT_SENT} ${err instanceof Error ? err.message : String(err)}`;
-      this.deps.emit(chatId, { type: 'turn_ended', outcome: 'error', message });
+      const { text, detail } = splitDetails(err instanceof Error ? err.message : String(err));
+      this.deps.emit(chatId, { type: 'turn_ended', outcome: 'error', message: `${NOT_SENT} ${text}`, ...(detail ? { detail } : {}) });
     });
   }
 
@@ -169,6 +173,7 @@ export class ChatOutbox {
     if (busy || !this.deps.chatOf(chatId)?.running) return null;
     const batch = this.deps.queue.claim(chatId);
     if (!batch) return null;
+    batch.handed();
     this.handovers.set(chatId, batch);
     const settle = (how: () => void, read?: ChatEvent) => {
       if (this.handovers.get(chatId) !== batch) return;
@@ -186,6 +191,23 @@ export class ChatOutbox {
       notRead: () => settle(() => batch.back()),
       unsure: () => settle(() => batch.unsure()),
     };
+  }
+
+  /** Asks the provider about what it may have read before the chat opened again, and shows as read what it has. */
+  async lookUp(chatId: string, chat: ProviderChat): Promise<void> {
+    if (!chat.holdsMessage) return;
+    for (const { handover, messageIds, text } of this.deps.queue.doubts(chatId)) {
+      let read: boolean;
+      try {
+        read = await chat.holdsMessage(handover);
+      } catch (err) {
+        console.warn('[chats] could not ask the provider for a message; it is asked at the next opening', { name: err instanceof Error ? err.name : 'Error' });
+        continue;
+      }
+      if (this.deps.chatOf(chatId) !== chat) return;
+      if (read) this.deps.emit(chatId, { type: 'user_message', text, midReply: true, waitingIds: messageIds });
+      this.deps.queue.settleDoubt(chatId, handover, read);
+    }
   }
 
   /** Nobody waits for the provider's word on what it was handed any more. */
@@ -217,12 +239,15 @@ export class ChatOutbox {
     return true;
   }
 
-  /** A message of the user is shown; one that starts a reply is the one on its way, and that reply is not stopped. */
-  messageShown(chatId: string, midReply: boolean): void {
-    if (midReply) return;
+  /** The event as the chat shows it. A message that starts a reply is the one on its way: it names the waiting messages it was, and its reply is not stopped. */
+  shown(chatId: string, event: ChatEvent): ChatEvent {
+    if (event.type !== 'user_message' || event.midReply) return event;
     this.stopping.delete(chatId);
     const going = this.going.get(chatId);
-    if (going) going.shown = true;
+    if (!going) return event;
+    going.shown = true;
+    const waitingIds = going.batch?.messageIds ?? [];
+    return waitingIds.length === 0 ? event : { ...event, waitingIds };
   }
 
   /** Whether the reply that ends is one the user stopped; asked once per reply. */
@@ -267,7 +292,9 @@ export class ChatOutbox {
 
   /** The chat stops being open: what waits is held, and what is on its way does not start. */
   shut(chatId: string): void {
-    this.hold(chatId);
+    this.deps.queue.hold(chatId);
+    this.next.get(chatId)?.refused();
+    this.next.delete(chatId);
     this.going.get(chatId)?.stop.abort(new Error(CLOSED));
     this.going.delete(chatId);
     this.giveUpHandover(chatId);

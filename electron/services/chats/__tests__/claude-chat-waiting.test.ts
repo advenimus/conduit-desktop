@@ -77,9 +77,21 @@ describe('a message waiting as a step of the reply ends (provider stand-ins)', (
     expect(said).toEqual(['tool_result', 'unsure', 'ended']);
     const sessionId = sessionOf(events);
     const next = startChat([], { mode: 'full_auto', after: { standIn, workDir, resume: { current: { sessionId, messageIds: idsOf(events) }, hidden: new Map(), firstMessage: TOOL_PROMPT } } });
+    expect(await next.chat.holdsMessage(id)).toBe(false);
     await next.turn('List every user message you have received so far, word for word. No tools.');
     expect((await getSessionMessages(sessionId)).map((m) => m.uuid)).not.toContain(id);
     expect(standIn.state().diverged).toBeNull();
+  });
+});
+
+describe('looking for a handed over message after a restart (provider stand-ins)', () => {
+  it('finds one the agent read in the saved session, before the chat says anything', async () => {
+    const { turn, standIn, events, workDir, id } = chatWaiting('waiting-read-mid-reply', BANANA);
+    await turn(TOOL_PROMPT);
+    const resume = { current: { sessionId: sessionOf(events), messageIds: idsOf(events) }, hidden: new Map(), firstMessage: TOOL_PROMPT };
+    const { chat } = startChat([], { mode: 'full_auto', after: { standIn, workDir, resume } });
+    expect(await chat.holdsMessage(id)).toBe(true);
+    expect(await chat.holdsMessage('0b6f4a52-5d1e-4a3c-9e55-2f0c1f6a7d10')).toBe(false);
   });
 });
 

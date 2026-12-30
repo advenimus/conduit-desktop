@@ -42,6 +42,8 @@ export interface CodexChatOpener {
   resume(options: OpenOptions & { threadId: string }): Promise<{ chat: CodexThreadChat; turns: CodexTurnInfo[] }>;
   fork(options: OpenOptions & { threadId: string; lastTurnId: string }): Promise<{ chat: CodexThreadChat; turns: CodexTurnInfo[] }>;
   listTurns(threadId: string): Promise<CodexTurnInfo[]>;
+  /** Whether the thread's latest turn holds the message handed over under this id. */
+  holdsMessage?(threadId: string, messageId: string): Promise<boolean>;
   /** The models Codex offers; absent or failing: the chat offers the tested catalog. */
   listModels?(): Promise<ModelChoice[]>;
 }
@@ -97,6 +99,13 @@ class CodexLinesChat implements ProviderChat {
       this.firstMessage = named;
       throw err;
     }
+  }
+
+  /** Told by the thread's latest turn alone, so only before the next one starts. */
+  async holdsMessage(handoverId: string): Promise<boolean> {
+    const conversation = usableConversation(this.lines.current);
+    if (!conversation || !this.opener.holdsMessage) throw new Error('Codex could not be asked for a message.');
+    return this.opener.holdsMessage(conversation.conversationId, handoverId);
   }
 
   async interrupt(): Promise<void> {

@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Messages the user sends while a reply runs: they wait in the main process and go out when the
 // reply ends, and Stop, a failure or a close keeps them until the user says so.
+import { withDetails } from '../../services/chats/error-detail.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -48,6 +49,16 @@ describe('what waits when the next message cannot go', () => {
     expect(await w.list()).toEqual({ held: true, messages: [['Skip web-02', 'waiting']] });
     expect(w.events().at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Your waiting messages were not sent. Claude Code is signed out.' });
     expect(w.host.isRunning(CHAT)).toBe(false);
+  });
+
+  it('keeps what the provider said about it apart, to show on request', async () => {
+    const w = world();
+    const claude = await w.replying('Check the backups');
+    await w.says('Skip web-02');
+    claude.refusal = new Error(withDetails('Codex could not start this reply', 'model overloaded'));
+    claude.end();
+    await settle();
+    expect(w.events().at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Your waiting messages were not sent. Codex could not start this reply', detail: 'model overloaded' });
   });
 
   it('leaves a message that could not be sent at once in the box, and what was held stays held', async () => {
@@ -101,6 +112,37 @@ describe('a message on its way', () => {
     const { claude } = await onItsWay();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     expect(claude.suspended).toBe(0);
+  });
+});
+
+describe('a message written while the chat goes back to an earlier point', () => {
+  async function goingBack() {
+    const w = world();
+    const claude = await w.replying('Check the backups');
+    claude.end();
+    const back = deferred();
+    claude.rewind = () => back.promise;
+    const rewound = w.ipc.invoke('chat_rewind', { chatId: CHAT, messageId: 'm-1' });
+    await settle();
+    return { w, claude, back, rewound };
+  }
+
+  it('waits, and goes once the chat is there', async () => {
+    const { w, claude, back, rewound } = await goingBack();
+    expect(await w.says('Skip web-02')).toEqual({ outcome: 'waiting' });
+    expect(claude.sent).toEqual(['Check the backups']);
+    back.resolve();
+    await rewound;
+    await settle();
+    expect(claude.sent).toEqual(['Check the backups', 'Skip web-02']);
+    expect(w.events().slice(2).map((e) => e.type)).toEqual(['rewound', 'user_message']);
+  });
+
+  it('is refused from a phone', async () => {
+    const { w, back, rewound } = await goingBack();
+    await expect(w.host.send(CHAT, 'From the phone')).rejects.toThrow('A reply is still running in this chat.');
+    back.resolve();
+    await rewound;
   });
 });
 

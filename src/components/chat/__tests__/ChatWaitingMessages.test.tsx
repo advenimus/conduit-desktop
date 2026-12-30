@@ -230,6 +230,28 @@ describe("the list", () => {
     }
   });
 
+  it("asks for an edit of a message a password was taken out of, and lets nothing else be done with it but Remove", async () => {
+    await open();
+    push({ held: true, messages: [{ ...waits("Log in with [secret]"), needsEdit: true }] });
+    const line = row("Log in with [secret]");
+    expect(line).toHaveTextContent("A password was removed. Edit it before sending.");
+    expect(button("Send now", line)).toBeDisabled();
+    expect(button("Send now", line).title).toBe("Edit it before sending");
+    expect(button("Edit", line)).toBeEnabled();
+    expect(button("Remove", line)).toBeEnabled();
+    expect(screen.getByRole("heading", { name: /1 message on hold/ })).toHaveTextContent("Not sent. Edit it first, or remove it.");
+    push({ held: true, messages: [{ ...waits("Log in with [secret]"), needsEdit: true }, waits("Two")] });
+    expect(screen.getByRole("heading", { name: /2 messages on hold/ })).toHaveTextContent("Not sent. Send a new message and these go with it, or press Send now on one.");
+    push({ held: true, messages: [{ ...waits("Log in with [secret]", "unsure"), needsEdit: true }] });
+    expect(row("Log in with [secret]")).toHaveTextContent("May already have been read. A password was removed.");
+  });
+
+  it("does not say the agent reads a message next that needs an edit first", async () => {
+    await replying();
+    push({ held: false, messages: [{ ...waits("Log in with [secret]"), needsEdit: true }, waits("Two")] });
+    expect(screen.queryByText(/after this step/)).toBeNull();
+  });
+
   it("is read out politely as it changes", async () => {
     await open();
     const live = document.querySelector("[aria-live=polite]")!;

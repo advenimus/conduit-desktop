@@ -44,6 +44,12 @@ export interface ProviderChat {
    * conversation): check it after every wait, last just before the provider gets the message, and reject.
    */
   send(text: string, ownWords?: string, stopped?: AbortSignal): Promise<void>;
+  /**
+   * Whether the agent has what it was handed as `handoverId`, as the provider's own history says. Asked
+   * as a saved chat opens again, before anything is sent; rejects when that cannot be told now. Absent
+   * when the provider keeps no history to look in.
+   */
+  holdsMessage?(handoverId: string): Promise<boolean>;
   /** Stops the running reply, if any. */
   interrupt(): Promise<void>;
   /** Ends the provider process and anything the chat holds. */
