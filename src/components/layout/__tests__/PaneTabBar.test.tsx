@@ -742,6 +742,23 @@ describe("PaneTabBar menus", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says Reconnecting in the menu while a reconnect's connect is under way", async () => {
+    vi.stubGlobal("electron", {
+      invoke: async (channel: string) => (channel === "ssh_session_create" ? new Promise(() => undefined) : null),
+      on: () => () => undefined,
+    });
+    const { tab } = setup();
+    act(() => {
+      useEntryStore.setState({ entries: [{ id: "e-web", name: "web-01", entry_type: "ssh", config: {} } as never] });
+      void useEntryStore.getState().reconnectSession("s-web");
+    });
+    await waitFor(() => expect(useSessionStore.getState().sessions.find((s) => s.id === "s-web")?.status).toBe("connecting"));
+    await act(async () => undefined);
+
+    expect((await openTabMenu(tab("s-web"))).find((i) => i.id === "reconnect")?.label).toBe("Reconnecting...");
+    vi.unstubAllGlobals();
+  });
+
   it("offers Move back to chat only on a chat's session popped out to a tab, and moves it back", async () => {
     const { tab } = setup();
     useOpenSessionsStore.setState({

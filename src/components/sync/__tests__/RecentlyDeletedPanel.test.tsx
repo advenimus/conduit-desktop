@@ -44,10 +44,22 @@ describe("RecentlyDeletedPanel", () => {
     expect(screen.queryByText(/Credential/)).not.toBeInTheDocument();
   });
 
-  it("says that a deleted folder is a folder", async () => {
-    showList([{ ...item("a", false), entryType: "folder" }]);
+  it("draws a deleted gateway's chip in the gateway color, not the credential color", async () => {
+    showList([{ ...item("gw", false), entryType: "credential", credentialType: "rd_gateway" }]);
+    await screen.findByText("item gw");
+    expect(document.querySelector(".text-entry-rdp")).not.toBeNull();
+    expect(document.querySelector(".text-entry-credential")).toBeNull();
+  });
+
+  it.each([
+    ["a folder", { row: { tbl: 2 as const, rowId: "f" }, entryType: null }, /^Deleted 1 minute ago$/],
+    ["an erased entry", { entryType: null, redacted: true }, /^Erased permanently$/],
+  ])("names no type for %s, and draws it plain", async (_, fields, detail) => {
+    showList([{ ...item("a", false), ...fields }]);
     await screen.findByText("item a");
-    expect(document.querySelector("[data-cv-row-detail]")?.textContent).toMatch(/· Folder$/);
+    expect(document.querySelector("[data-cv-row-detail]")?.textContent).toMatch(detail);
+    expect(document.querySelector("[class*='text-entry-']")).toBeNull();
+    expect(document.querySelector(".size-chip.text-ink-muted svg")).not.toBeNull();
   });
 
   it("disables it for an empty list", async () => {
