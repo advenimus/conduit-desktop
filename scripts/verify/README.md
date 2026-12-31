@@ -397,8 +397,11 @@ Import them directly in a suite (they are not on `ctx`). `suites/trust.mjs` uses
 - Restart: `restartDevice(ctx, d, launchOpts)` quits normally (it throws if the quit was not clean) and
   launches the same name again; a moved clock stays moved. A relaunched local-mode device opens on the
   no-vault window (`waitForScreen(d, 'hub')`), not the sign-in screen.
-- Tray: the launcher records the tray the app makes (`globalThis.__cvTray`: its menu, tooltip and
-  title). `trayState(d)` is `{visible, menu, items, toolTip, title}` (menu labels without separators,
+- The launcher keeps each device's tray in memory, even with visible windows. It supplies the
+  `Tray` import to the app entry point, so cached builds that import it there work unchanged.
+  The app still builds the Electron menu and handles clicks. For a test that needs a real system
+  icon, pass `env: { CV_NATIVE_TRAY: '1' }` to that device alone.
+  `globalThis.__cvTray` records the tray, menu, tooltip and title in both modes. `trayState(d)` is `{visible, menu, items, toolTip, title}` (menu labels without separators,
   and each item's `{type, label, sublabel, enabled, checked}`), `clickTrayItem(d, label)` clicks a menu item,
   `closeToTray(d)` is the close button (`startup-flows` `closeWindow`: the close handler runs, then the
   window hides), `reopenFromTray(d)` clicks the tray menu's "Show Conduit" on macOS (a tray click
