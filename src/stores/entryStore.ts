@@ -201,8 +201,10 @@ interface EntryState extends VaultEntriesShape {
 }
 
 interface ConnectAttempt {
-  /** Set while another connect in the tab has to wait, so a double-click does not start a second session in one. */
-  inFlight: boolean;
+  /** Only fresh opens compete for the same entry. Existing tabs may reconnect independently. */
+  openingEntryId?: string;
+  /** Open All can start the next entry while the desktop is still connecting. */
+  background?: Promise<void>;
 }
 
 // The latest connect of each tab. A closed tab drops its own, so its entry can be opened again and the old connect knows.
@@ -214,7 +216,7 @@ useSessionStore.subscribe((state, prev) => {
   for (const { id } of prev.sessions ?? []) if (!open.has(id)) attempts.delete(id);
 });
 
-export const isConnectInFlight = (tabId: string): boolean => attempts.get(tabId)?.inFlight === true;
+export const isConnectInFlight = (tabId: string): boolean => attempts.has(tabId);
 
 function toastEntryLocked(): void {
   toast.error("This entry is locked on your plan", { actions: [seePlansToastAction] });
@@ -281,6 +283,7 @@ async function connectEntry(
   sessionStore: ReturnType<typeof useSessionStore.getState>,
   vaultId: string | null,
   tabId: string,
+  attempt: ConnectAttempt,
   closedSince: () => boolean,
   credentialId?: string,
 ): Promise<string> {
@@ -322,7 +325,7 @@ async function connectEntry(
     const { width: w, height: h, desktopScaleFactor, deviceScaleFactor, effectiveHighDpi } = computeRdpDimensions(rdpCfg, contentEl);
 
     // Only ids cross IPC: the main process reads the address and login from the vault.
-    invoke<{ sessionId: string; width: number; height: number; mode: string }>("rdp_connect", {
+    attempt.background = invoke<{ sessionId: string; width: number; height: number; mode: string }>("rdp_connect", {
       sessionId: tabId,
       hostname: rdpCfg.hostname,
       width: w, height: h,
@@ -422,10 +425,15 @@ async function connectEntry(
   return tabId;
 }
 
-/** Connects the entry in the tab `tabId`, leaving a failure on that tab. Resolves to the tab's id. */
-async function connectInTab(entry: EntryMeta, vaultIdArg: string | null | undefined, tabId: string, credentialId?: string): Promise<string> {
+/** Connects the entry in a new or existing tab, leaving a failure on that tab. Resolves to the tab's id. */
+async function connectInTab(entry: EntryMeta, vaultIdArg: string | null | undefined, existingTabId?: string, credentialId?: string): Promise<string> {
+  if (!existingTabId) {
+    for (const [id, pending] of attempts) if (pending.openingEntryId === entry.id) return id;
+  }
+  const temporary = entry.entry_type === "ssh" || entry.entry_type === "web";
+  const tabId = existingTabId ?? (temporary ? crypto.randomUUID() : entry.id);
   if (isConnectInFlight(tabId)) return tabId;
-  const attempt: ConnectAttempt = { inFlight: true };
+  const attempt: ConnectAttempt = existingTabId ? {} : { openingEntryId: entry.id };
   attempts.set(tabId, attempt);
   const closedSince = () => attempts.get(tabId) !== attempt;
   const sessionStore = useSessionStore.getState();
@@ -433,13 +441,17 @@ async function connectInTab(entry: EntryMeta, vaultIdArg: string | null | undefi
     const vaultId = await targetVault(vaultIdArg);
     // A reconnect's tab can be closed already; connecting would bring it back.
     if (closedSince()) return tabId;
-    return await connectEntry(entry, sessionStore, vaultId, tabId, closedSince, credentialId);
+    return await connectEntry(entry, sessionStore, vaultId, tabId, attempt, closedSince, credentialId);
   } catch (err) {
     if (!closedSince()) sessionStore.updateSessionStatus(tabId, "disconnected", errorText(err, "Connection failed"));
     console.error("Failed to open entry:", err);
     return tabId;
   } finally {
-    attempt.inFlight = false;
+    const finish = () => {
+      if (!closedSince()) attempts.delete(tabId);
+    };
+    if (attempt.background) void attempt.background.finally(finish);
+    else finish();
   }
 }
 
@@ -786,7 +798,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       return;
     }
 
-    await connectInTab(entry, vaultIdArg, id);
+    await connectInTab(entry, vaultIdArg);
   },
 
   openEntryWithCredential: async (id, credentialId, vaultIdArg) => {
@@ -798,7 +810,7 @@ export const useEntryStore = create<EntryState>((set, get) => ({
       return;
     }
 
-    await connectInTab(entry, vaultIdArg, id, credentialId);
+    await connectInTab(entry, vaultIdArg, undefined, credentialId);
   },
 
   reconnectSession: async (sessionId) => {

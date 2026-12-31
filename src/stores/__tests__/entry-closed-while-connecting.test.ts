@@ -7,7 +7,7 @@ vi.mock("../../lib/electron", () => ({ invoke: (...args: unknown[]) => invoke(..
 vi.mock("../../components/common/Toast", () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock("../../components/sessions/TerminalView", () => ({ disposeTerminalEntry: vi.fn() }));
 
-const { useEntryStore } = await import("../entryStore");
+const { useEntryStore, isConnectInFlight } = await import("../entryStore");
 const { useSessionStore } = await import("../sessionStore");
 const { useTierStore } = await import("../tierStore");
 
@@ -26,7 +26,7 @@ async function open(type: string) {
   const asked = connects.length;
   const opening = useEntryStore.getState().openEntry(`e-${type}`);
   await vi.waitFor(() => expect(connects).toHaveLength(asked + 1));
-  return { opening, ...connects[asked] };
+  return { tabId: useSessionStore.getState().activeSessionId!, opening, ...connects[asked] };
 }
 
 beforeEach(() => {
@@ -50,7 +50,7 @@ const TYPES = [
 describe("a tab closed while its connect goes on", () => {
   it.each(TYPES)("closes the %s session that then opens, and brings no tab back", async (type, answer, close) => {
     const attempt = await open(type);
-    await useSessionStore.getState().closeSession(`e-${type}`);
+    await useSessionStore.getState().closeSession(attempt.tabId);
     invoke.mockClear();
 
     attempt.answer(answer);
@@ -76,7 +76,7 @@ describe("a tab closed while its connect goes on", () => {
 describe("the entry opened again while the closed tab's connect still hangs", () => {
   it.each(TYPES.slice(0, 2))("connects anew, and only the closed %s attempt's session is closed", async (type) => {
     const first = await open(type);
-    await useSessionStore.getState().closeSession(`e-${type}`);
+    await useSessionStore.getState().closeSession(first.tabId);
     const second = await open(type);
     invoke.mockClear();
 
@@ -94,9 +94,9 @@ describe("the entry opened again while the closed tab's connect still hangs", ()
     ["vnc", null],
   ])("leaves the new %s tab alone, whether the first connect then fails or answers", async (type, answer) => {
     const failed = await open(type);
-    await useSessionStore.getState().closeSession(`e-${type}`);
+    await useSessionStore.getState().closeSession(failed.tabId);
     const late = await open(type);
-    await useSessionStore.getState().closeSession(`e-${type}`);
+    await useSessionStore.getState().closeSession(late.tabId);
     const current = await open(type);
     current.answer(answer);
     await current.opening;
@@ -121,5 +121,45 @@ describe("the entry opened again while the closed tab's connect still hangs", ()
     attempt.answer("new-1");
     await attempt.opening;
     expect(tabs()).toEqual([{ id: "new-1", status: "connected" }]);
+  });
+});
+
+describe("connection ownership", () => {
+  it.each(TYPES.slice(0, 2))("closes %s even if creation finishes before close returns", async (type, _, [close]) => {
+    const attempt = await open(type);
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    invoke.mockImplementation((cmd, args) => cmd === close && args.sessionId === attempt.tabId ? pending : Promise.resolve());
+    const closing = useSessionStore.getState().closeSession(attempt.tabId);
+    attempt.answer("real");
+    await attempt.opening;
+    finish();
+    await closing;
+    expect(tabs()).toEqual([]);
+    expect(closed()).toContainEqual([close, "real"]);
+  });
+
+  it.each(["ssh", "web"])("keeps a failed %s tab when opening another session", async (type) => {
+    const first = await open(type);
+    first.fail(new Error("Refused"));
+    await first.opening;
+    const next = await open(type);
+    next.answer("real");
+    await next.opening;
+    expect(tabs()).toEqual([
+      { id: first.tabId, status: "disconnected" },
+      { id: "real", status: "connected" },
+    ]);
+  });
+
+  it("blocks reconnect until the remote desktop answers", async () => {
+    const attempt = await open("rdp");
+    await attempt.opening;
+    expect(isConnectInFlight(attempt.tabId)).toBe(true);
+    await useEntryStore.getState().reconnectSession(attempt.tabId);
+    expect(closed()).toEqual([]);
+    attempt.answer({ width: 800, height: 600 });
+    await settle();
+    expect(isConnectInFlight(attempt.tabId)).toBe(false);
   });
 });

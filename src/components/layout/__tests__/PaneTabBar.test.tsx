@@ -728,10 +728,11 @@ describe("PaneTabBar menus", () => {
       useEntryStore.setState({ entries: [{ id: "e-new", name: "nas-01", entry_type: "ssh", config: {} } as never] });
       opening = useEntryStore.getState().openEntry("e-new");
     });
-    await waitFor(() => expect(tab("e-new")).not.toBeNull());
     await waitFor(() => expect(answer).toBeDefined());
+    const pendingId = useSessionStore.getState().sessions[0].id;
+    await waitFor(() => expect(tab(pendingId)).not.toBeNull());
 
-    expect((await openTabMenu(tab("e-new"))).map((i) => i.id)).not.toContain("reconnect");
+    expect((await openTabMenu(tab(pendingId))).map((i) => i.id)).not.toContain("reconnect");
 
     await act(async () => {
       answer("new-1");

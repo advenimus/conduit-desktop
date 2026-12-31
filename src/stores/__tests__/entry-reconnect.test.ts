@@ -93,7 +93,7 @@ describe("Reconnect picked while the tab is still connecting", () => {
     const opening = useEntryStore.getState().openEntry("a1");
     await vi.waitFor(() => expect(connected).toBeDefined());
 
-    const again = reconnect("a1");
+    const again = reconnect(useSessionStore.getState().sessions[0].id);
     connected("new-1");
     await opening;
     closed?.();

@@ -163,10 +163,11 @@ describe("openOrShowEntry", () => {
     );
     const first = openOrShowEntry("e1");
     await vi.waitFor(() => expect(connects()).toBe(1));
+    const pendingId = sshTabs()[0].id;
     addTabs();
     await openOrShowEntry("e1");
     expect(connects()).toBe(1);
-    expect(shownTab()).toBe("e1");
+    expect(shownTab()).toBe(pendingId);
     answer("real-id");
     await first;
   });

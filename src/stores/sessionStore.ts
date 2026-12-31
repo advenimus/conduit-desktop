@@ -202,7 +202,13 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 
   closeSession: async (id) => {
     if (isPinnedTab(id)) return;
-    const type = get().sessions.find((s) => s.id === id)?.type;
+    const session = get().sessions.find((s) => s.id === id);
+    const type = session?.type;
+    // A pending SSH or web connection can replace this id while cleanup is waiting.
+    if (session?.status === "connecting" && (type === "ssh" || type === "web")) {
+      get().removeSession(id);
+      return releaseSession(id, type);
+    }
     // These hold nothing to end, so their tab goes at once.
     if (type !== "document" && type !== "dashboard") await releaseSession(id, type);
     get().removeSession(id);
