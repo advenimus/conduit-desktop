@@ -115,23 +115,42 @@ describe("QuickConnect", () => {
     expect(sshArgs()).toMatchObject({ host: "10.0.0.1", credentialId: "c1", vaultId: "tv-clinic" });
   });
 
-  it("does not bring back a remote desktop tab closed while it was connecting, and closes the session", async () => {
+  /** Starts a remote desktop whose connect waits for `answer`. */
+  async function connectDesktop() {
     let answer!: (value: unknown) => void;
     invoke.mockImplementation((channel) => (channel === "rdp_connect" ? new Promise((resolve) => (answer = resolve)) : Promise.resolve(null)));
-    useSessionStore.getState().clearAll();
     render(<QuickConnect onClose={() => {}} />);
     fireEvent.click(screen.getByRole("radio", { name: "RDP" }));
     fireEvent.change(screen.getByLabelText("Host"), { target: { value: "10.0.0.1" } });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Connect" }));
     });
-    const [tab] = useSessionStore.getState().sessions;
+    const tab = useSessionStore.getState().sessions.find((s) => s.type === "rdp")!;
+    return { tab, answers: () => act(async () => answer({ width: 800, height: 600 })) };
+  }
+
+  it("marks the remote desktop tab connected once the server answers", async () => {
+    useSessionStore.getState().clearAll();
+    const { tab, answers } = await connectDesktop();
+    invoke.mockClear();
+
+    await answers();
+
+    expect(useSessionStore.getState().sessions).toEqual([expect.objectContaining({ id: tab.id, status: "connected" })]);
+    expect(invoke).not.toHaveBeenCalledWith("rdp_disconnect", expect.anything());
+  });
+
+  it("does not bring back a remote desktop tab closed while it was connecting, and closes the session", async () => {
+    const other = { id: "shell", type: "local_shell" as const, title: "Terminal", status: "connected" as const };
+    useSessionStore.getState().clearAll();
+    useSessionStore.getState().addSession(other);
+    const { tab, answers } = await connectDesktop();
     await act(() => useSessionStore.getState().closeSession(tab.id));
     invoke.mockClear();
 
-    await act(async () => answer({ width: 800, height: 600 }));
+    await answers();
 
-    expect(useSessionStore.getState().sessions).toEqual([]);
+    expect(useSessionStore.getState().sessions).toEqual([other]);
     expect(invoke.mock.calls).toEqual([["rdp_disconnect", { sessionId: tab.id }]]);
   });
 
