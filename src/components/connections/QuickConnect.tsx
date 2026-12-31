@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { invoke } from "../../lib/electron";
 import { releaseSession, useSessionStore, SessionType } from "../../stores/sessionStore";
 import PasswordGenerateButton from "../tools/PasswordGenerateButton";
@@ -44,6 +44,15 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
   const { credentials: allCredentials, isUnlocked, loadCredentials } = useVaultStore();
   const credentials = useMemo(() => loginCredentials(allCredentials), [allCredentials]);
 
+  // Set back on mount: StrictMode runs the cleanup once before the dialog is really gone.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (isUnlocked) {
       loadCredentials();
@@ -65,10 +74,12 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
         const resolvedPort = parseInt(port) || defaultPorts[type];
 
         if (type === "ssh") {
+          const vaultId = selectedCredentialId ? await entriesVaultId() : null;
+          if (gone.current) return;
           sessionId = await invoke<string>("ssh_session_create", {
             host,
             port: resolvedPort,
-            vaultId: selectedCredentialId ? await entriesVaultId() : null,
+            vaultId,
             credentialId: selectedCredentialId || null,
             username: !selectedCredentialId ? username || null : null,
             password: !selectedCredentialId ? password || null : null,
@@ -132,6 +143,8 @@ export default function QuickConnect({ onClose }: QuickConnectProps) {
           throw new Error(`Unsupported connection type: ${type}`);
         }
       }
+
+      if (gone.current) return releaseSession(sessionId, type);
 
       addSession({
         id: sessionId,

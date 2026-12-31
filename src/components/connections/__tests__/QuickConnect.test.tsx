@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { useState } from "react";
 import { render, screen, fireEvent, cleanup, act } from "@testing-library/react";
 import QuickConnect from "../QuickConnect";
 import { useVaultStore } from "../../../stores/vaultStore";
@@ -152,6 +153,106 @@ describe("QuickConnect", () => {
 
     expect(useSessionStore.getState().sessions).toEqual([other]);
     expect(invoke.mock.calls).toEqual([["rdp_disconnect", { sessionId: tab.id }]]);
+  });
+
+  /** Mounted only while open, as App mounts it. */
+  function OpenDialog({ onClose }: { onClose: () => void }) {
+    const [open, setOpen] = useState(true);
+    const close = () => {
+      onClose();
+      setOpen(false);
+    };
+    return open ? <QuickConnect onClose={close} /> : null;
+  }
+
+  /** Presses Connect, under StrictMode as in dev, with `channel` left waiting for `answer` or `fail`. */
+  async function connectWaitingFor(channel: string, type: "SSH" | "VNC" | "Web") {
+    let answer!: (value: unknown) => void;
+    let fail!: (reason: Error) => void;
+    invoke.mockImplementation((called) =>
+      called === channel ? new Promise((resolve, reject) => ([answer, fail] = [resolve, reject])) : Promise.resolve(null),
+    );
+    useSessionStore.getState().clearAll();
+    const onClose = vi.fn();
+    render(<OpenDialog onClose={onClose} />, { reactStrictMode: true });
+    fireEvent.click(screen.getByRole("radio", { name: type }));
+    if (type === "Web") fireEvent.change(screen.getByPlaceholderText("https://example.com"), { target: { value: "https://10.0.0.1" } });
+    else fireEvent.change(screen.getByLabelText("Host"), { target: { value: "10.0.0.1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    });
+    return {
+      onClose,
+      cancel: () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+      answers: (value: unknown) => act(async () => answer(value)),
+      fails: () => act(async () => fail(new Error("Host unreachable"))),
+    };
+  }
+
+  const waitingConnects = [
+    { type: "SSH", channel: "ssh_session_create", answer: "late-ssh", release: "terminal_close" },
+    { type: "VNC", channel: "vnc_connect", answer: null, release: "vnc_disconnect" },
+    { type: "Web", channel: "web_session_create", answer: "late-web", release: "web_session_close" },
+  ] as const;
+
+  /** The id the main process knows the session by: its answer, or for VNC the one the dialog sent. */
+  const sessionIdOf = (channel: string, answer: string | null) =>
+    answer ?? (invoke.mock.calls.find((c) => c[0] === channel)?.[1] as { sessionId: string }).sessionId;
+
+  it.each(waitingConnects)("ends a $type session that connects after Cancel, and adds no tab", async ({ type, channel, answer, release }) => {
+    const { onClose, cancel, answers } = await connectWaitingFor(channel, type);
+    const sessionId = sessionIdOf(channel, answer);
+    cancel();
+    invoke.mockClear();
+
+    await answers(answer);
+
+    expect(useSessionStore.getState().sessions).toEqual([]);
+    expect(invoke.mock.calls).toEqual([[release, { sessionId }]]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(waitingConnects)("adds the $type tab and closes the dialog when it is still open", async ({ type, channel, answer, release }) => {
+    const { onClose, answers } = await connectWaitingFor(channel, type);
+    const sessionId = sessionIdOf(channel, answer);
+
+    await answers(answer);
+
+    expect(useSessionStore.getState().sessions).toEqual([expect.objectContaining({ id: sessionId, status: "connected" })]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(invoke).not.toHaveBeenCalledWith(release, expect.anything());
+  });
+
+  it("stays silent when a connect fails after Cancel", async () => {
+    const { onClose, cancel, fails } = await connectWaitingFor("ssh_session_create", "SSH");
+    cancel();
+    invoke.mockClear();
+
+    await fails();
+
+    expect(useSessionStore.getState().sessions).toEqual([]);
+    expect(invoke).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts no SSH login when it is cancelled while the saved login's vault is looked up", async () => {
+    let found!: () => void;
+    const refreshOpenVaults = vi.fn(() => new Promise<void>((resolve) => (found = resolve)));
+    useVaultStore.setState({ openVaults: [], activeVaultId: null, refreshOpenVaults });
+    // Set apart: with no vault reported, the line above derives a locked state.
+    useVaultStore.setState({ isUnlocked: true });
+    useSessionStore.getState().clearAll();
+    render(<OpenDialog onClose={() => {}} />, { reactStrictMode: true });
+    fireEvent.change(screen.getByLabelText("Host"), { target: { value: "10.0.0.1" } });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "c1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(refreshOpenVaults).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await act(async () => found());
+
+    expect(sshArgs()).toBeUndefined();
+    expect(useSessionStore.getState().sessions).toEqual([]);
   });
 
   it("closes on Escape and its close button, not on a scrim click (3.12.1)", () => {
