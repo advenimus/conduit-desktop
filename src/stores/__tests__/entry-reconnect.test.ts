@@ -1,5 +1,5 @@
 /** Reconnect in one tab of an entry that has several, with the real stores. */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { EntryMeta } from "../../types/entry";
 
 const invoke = vi.fn();
@@ -10,6 +10,7 @@ vi.mock("../../components/sessions/TerminalView", () => ({ disposeTerminalEntry:
 const { useEntryStore } = await import("../entryStore");
 const { useSessionStore } = await import("../sessionStore");
 const { useTierStore } = await import("../tierStore");
+const { useVaultStore } = await import("../vaultStore");
 
 const rdp = { id: "r1", name: "DC-01", entry_type: "rdp", folder_id: null, parent_entry_id: null, config: {} } as unknown as EntryMeta;
 const ssh = { id: "a1", name: "nas-01", entry_type: "ssh", folder_id: null, parent_entry_id: null, config: {} } as unknown as EntryMeta;
@@ -130,6 +131,25 @@ describe("a reconnect whose tab or entry changed meanwhile", () => {
 
     expect(tabs()).toEqual([back("new-1")]);
     useEntryStore.setState({ shownVaultId: null, byVault: {} } as never);
+  });
+
+  it("does not bring back a tab closed while the vault in front was being looked up", async () => {
+    const { openVaults, activeVaultId, refreshOpenVaults } = useVaultStore.getState();
+    let found!: () => void;
+    const lookup = vi.fn(() => new Promise<void>((resolve) => (found = resolve)));
+    onTestFinished(() => useVaultStore.setState({ openVaults, activeVaultId, refreshOpenVaults }));
+    useVaultStore.setState({ openVaults: [], activeVaultId: null, refreshOpenVaults: lookup });
+    // Unlocked, but the main process has not named the vault yet, so opening from it looks the name up.
+    useVaultStore.setState({ isUnlocked: true });
+
+    const done = reconnect("s-a");
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+    useSessionStore.getState().removeSession("s-a");
+    found();
+    await done;
+
+    expect(tabs().map((s) => s.id)).toEqual(["s-b"]);
+    expect(connects("ssh_session_create")).toBe(0);
   });
 
   it("connects nothing and stops reconnecting when the entry is gone", async () => {

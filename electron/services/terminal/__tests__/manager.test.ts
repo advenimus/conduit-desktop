@@ -596,6 +596,18 @@ describe('TerminalManager tells the window how a session ended', () => {
     expect(statuses).toEqual([]);
   });
 
+  it('still tells the window of the agent terminals closed all at once, when their programs exit later', () => {
+    fakes.state.ignoresHangup = true;
+    const agent = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' });
+    const program = fakes.state.lastPty!;
+    manager.startReading(agent);
+
+    manager.closeAgentTerminals();
+    program.exit(0);
+
+    expect(statuses).toEqual([{ sessionId: agent, status: 'disconnected', error: null, ended: false }]);
+  });
+
   it('still tells the window of the sessions closed all at once, which nobody else takes off the screen', async () => {
     const { id, ssh } = await openSsh();
     manager.startReading(id);
