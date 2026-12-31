@@ -28,7 +28,7 @@ function readEntries(file) {
   return fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l));
 }
 
-const isMessage = (e) => (e.type === 'user' || e.type === 'assistant') && typeof e.uuid === 'string';
+const isMessage = (e) => (e.type === 'user' || e.type === 'assistant' || e.type === 'attachment') && typeof e.uuid === 'string';
 
 /** The message chain that ends at `leafUuid` (or at the last message), oldest first. Titles and other notes are not on it. */
 export function readChain(file, leafUuid = null) {
@@ -69,11 +69,13 @@ export class Transcript {
     return copy;
   }
 
-  /** The last message on the chain is a prompt nobody answered: the process died during that turn. */
+  /** The last message on the chain is a prompt or a tool result nobody answered: the process died during that turn. */
   endsWithUnansweredPrompt() {
     if (this.leafUuid === null) return false;
     const leaf = readChain(this.file, this.leafUuid).at(-1);
-    return leaf?.type === 'user' && typeof leaf.message?.content === 'string';
+    if (leaf?.type !== 'user') return false;
+    const { content } = leaf.message ?? {};
+    return typeof content === 'string' || (Array.isArray(content) && content.some((b) => b.type === 'tool_result'));
   }
 
   append(entry) {

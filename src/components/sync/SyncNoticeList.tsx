@@ -2,9 +2,8 @@ import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
 import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
-import { Callout } from "../ui";
+import { Button, Callout } from "@conduit/design-system";
 import { noticeText } from "./sync-copy";
-import SmallButton from "./SmallButton";
 import type { LocalNotice } from "../../types/sync";
 
 const NO_NOTICES: readonly LocalNotice[] = [];
@@ -30,16 +29,16 @@ export default function SyncNoticeList() {
         <Callout
           key={n.id}
           data-cv-sync-notice=""
+          wide
           tone="warning"
-          size="sm"
           actions={
             <>
               {n.kind === "mass-change" && (
-                <SmallButton primary onClick={() => useSyncStore.getState().openView({ kind: "mass-change", noticeId: n.id })}>
+                <Button size="sm" onClick={() => useSyncStore.getState().openView({ kind: "mass-change", noticeId: n.id })}>
                   Review
-                </SmallButton>
+                </Button>
               )}
-              <SmallButton onClick={() => dismiss(n.id)}>OK</SmallButton>
+              <Button size="sm" onClick={() => dismiss(n.id)}>OK</Button>
             </>
           }
         >

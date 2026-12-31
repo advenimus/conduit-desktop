@@ -98,7 +98,7 @@ describe("Settings, Memory: the groups", () => {
       expect.stringContaining(`Deploys happen on FridaysSaved by Claude, ${SAVED_ON}`),
       expect.stringContaining(`Prefers short answersSaved by You, ${SAVED_ON} · About you`),
     ]);
-    expect(within(group("L-home")).getByText("No memories in this vault.")).toBeTruthy();
+    expect(within(group("L-home")).getByText("No memories in this vault")).toBeTruthy();
     expect(item("m3").textContent).toContain("Saved by Chris's agent");
   });
 
@@ -225,7 +225,7 @@ describe("Settings, Memory: the home picker and the switch", () => {
     await renderPage();
     const picker = screen.getByLabelText("Memory home") as HTMLSelectElement;
     expect([...picker.options].map((o) => o.textContent)).toEqual(["Automatic", "Work", "Home"]);
-    expect(screen.getByText("Memories about you go in a personal vault. Now: Work")).toBeTruthy();
+    expect(screen.getByText("Memories about you go in a personal vault. Now: Work.")).toBeTruthy();
     expect(picker.value).toBe("");
     await act(async () => fireEvent.change(picker, { target: { value: "L-home" } }));
     expect(lastCall("memory_home_set")).toEqual({ vaultId: "L-home" });

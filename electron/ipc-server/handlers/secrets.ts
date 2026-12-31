@@ -11,6 +11,7 @@ import {
 } from '../../services/secrets/embedded-secrets.js';
 import { generateSecret, type GenerateOptions } from '../../services/secrets/secret-generate.js';
 import { execRegexWithTimeout, RegexTimeoutError } from '../../services/secrets/safe-regex.js';
+import { mustStillBeWanted } from '../../services/request-caller.js';
 import { agentDisplayName } from '../agent-names.js';
 import { notifyRendererEntryChanged, resolveEntryId } from '../entry-helpers.js';
 import { errorResponse, successResponse, type IpcResponse } from '../ipc-response.js';
@@ -126,6 +127,7 @@ export async function handleSecretRequest(
         const value = await captureValue(payload, state);
         if (!value) throw new BadRequest('The captured value is empty.');
         if (value.length > MAX_CAPTURE_LENGTH) throw new BadRequest(`The captured value is longer than ${MAX_CAPTURE_LENGTH} characters.`);
+        mustStillBeWanted();
         const created = vault.runNonInteractive(() => createEmbeddedSecret(sv, ownerId, String(payload.label ?? ''), value));
         notifyRendererEntryChanged();
         return successResponse({ ...created, length: value.length, ...named });

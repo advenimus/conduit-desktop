@@ -4,7 +4,7 @@ import type { SettingsVault } from "../vaults/settingsVault";
 import { AUTO_UNLOCK_SHORT_WARNING, toastAutoUnlockOff, vaultName } from "../../../lib/startup-vault-copy";
 import { errorText } from "../../../lib/errorText";
 import AutoUnlockWarningDialog from "../../vault/AutoUnlockWarningDialog";
-import { Button, Callout, SettingsRow, Switch } from "../../ui";
+import { Button, Callout, SettingsRow, Switch } from "@conduit/design-system";
 import { HINT } from "../settings-styles";
 
 interface AutoUnlockSettingProps {
@@ -15,6 +15,9 @@ interface AutoUnlockSettingProps {
 function unusableText(status: StartupStatus): string {
   if (status.store.reason === "weak") {
     return "Automatic unlock needs a system keyring, such as GNOME Keyring or KWallet. Conduit can't find one, so it can't keep your password safe on this computer.";
+  }
+  if (status.store.reason === "no-key") {
+    return `Conduit got no key from the ${status.store.storeName} at this start, so automatic unlock is off for now. Quit Conduit and open it again.`;
   }
   if (status.platform === "win32") return "Automatic unlock needs the system credential store, and it isn't available on this computer.";
   return "Automatic unlock needs the system keychain, and it isn't available on this computer.";
@@ -74,7 +77,8 @@ export default function AutoUnlockSetting({ vault }: AutoUnlockSettingProps) {
     return (
       <SettingsRow
         title={TITLE}
-        description={on ? `${name} opens without the master password when Conduit starts` : `Open ${name} without the master password when Conduit starts`}
+        wide
+        description={on ? `${name} opens without the master password when Conduit starts.` : `Open ${name} without the master password when Conduit starts.`}
         toggle={<Switch checked={on} onChange={(next) => (next ? setShowWarning(true) : void turnOff(name, path))} disabled={busy} label={TITLE} />}
       >
         {(error || on) && (

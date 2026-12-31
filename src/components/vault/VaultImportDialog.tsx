@@ -1,14 +1,15 @@
 import { useState, useCallback, type JSX } from "react";
 import { invoke } from "../../lib/electron";
-import {
-  DesktopIcon, FileImportIcon, FolderIcon, GlobeWwwIcon, KeyIcon, ServerIcon, TerminalIcon
-} from "../../lib/icons";
-import { Button, Callout, cx, Dialog, FIELD_LABEL_CLASS, FormField, Hint, IconButton, TextInput } from "../ui";
+import { FolderIcon } from "@conduit/design-system/icons";
+import { Button, Callout, Card, cx, Dialog, Fact, FactList, FIELD_LABEL_CLASS, FormField, Hint, IconButton, ListRow, PickerField, TextInput, TREE_INDENT_PX } from "@conduit/design-system";
 import { ResultSummary, WorkingState } from "./TransferStates";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 import ImportTargetField from "../import/ImportTargetField";
 import { useImportTarget } from "../import/importTarget";
 import { formatDate } from "../../lib/format";
+import { getEntryIcon } from "../entries/entryIcons";
+import { titleWhenCut } from "../../lib/cutTitle";
+import type { EntryType } from "../../types/entry";
 
 interface FolderTreeItem {
   id: string;
@@ -155,16 +156,9 @@ export default function VaultImportDialog({ onClose }: Props) {
           <ImportTargetField target={target} />
           <div>
             <p className={cx("mb-1", FIELD_LABEL_CLASS)}>Export file</p>
-            <button
-              type="button"
-              onClick={handlePickFile}
-              className="flex h-control w-full items-center gap-2 rounded-md border border-input-border bg-input px-2 text-left transition-colors hover:bg-hover"
-            >
-              <FileImportIcon size={16} className="text-ink-muted flex-shrink-0" />
-              <span className={filePath ? "truncate text-ink" : "truncate text-ink-muted"}>
-                {filePath ? filePath.split(/[/\\]/).pop() : "Choose .conduit-export file..."}
-              </span>
-            </button>
+            <PickerField opens="files" onClick={handlePickFile} placeholder="Choose .conduit-export file...">
+              {filePath ? <span className="block truncate" onPointerEnter={titleWhenCut}>{filePath.split(/[/\\]/).pop()}</span> : null}
+            </PickerField>
           </div>
 
           <FormField label="Export passphrase">
@@ -194,28 +188,19 @@ export default function VaultImportDialog({ onClose }: Props) {
 
       {step === "preview" && preview && (
         <div className="space-y-4">
-          <dl className="space-y-1">
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-ink-muted">From vault</dt>
-              <dd className="truncate text-ink">{preview.source_vault_name}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-ink-muted">Exported</dt>
-              <dd>{formatDate(preview.exported_at)}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <dt className="text-ink-muted">Scope</dt>
-              <dd className="truncate">{preview.scope === "full" ? "Whole vault" : preview.scope_path ?? "Folder"}</dd>
-            </div>
-          </dl>
+          <FactList>
+            <Fact label="From vault">{preview.source_vault_name}</Fact>
+            <Fact label="Exported">{formatDate(preview.exported_at)}</Fact>
+            <Fact label="Scope">{preview.scope === "full" ? "Whole vault" : preview.scope_path ?? "Folder"}</Fact>
+          </FactList>
 
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            <span className="flex items-center gap-1">
+          <div className="grid grid-cols-3 gap-x-4 gap-y-2 tabular-nums">
+            <span className="flex items-center gap-1.5">
               <FolderIcon size={16} className="text-ink-muted" />
               {preview.folder_count} folders
             </span>
             {Object.entries(preview.entry_type_counts).map(([type, count]) => (
-              <span key={type} className="flex items-center gap-1">
+              <span key={type} className="flex items-center gap-1.5">
                 <EntryTypeIcon type={type} />
                 {count} {type}
               </span>
@@ -225,9 +210,9 @@ export default function VaultImportDialog({ onClose }: Props) {
           {preview.folder_tree.length > 0 && (
             <div>
               <p className={cx("mb-1", FIELD_LABEL_CLASS)}>Folders</p>
-              <div className="max-h-32 overflow-y-auto rounded-md bg-well p-2">
+              <Card inset="rows" className="max-h-50 overflow-y-auto">
                 {renderFolderTree(preview.folder_tree)}
-              </div>
+              </Card>
             </div>
           )}
 
@@ -264,16 +249,12 @@ export default function VaultImportDialog({ onClose }: Props) {
 // ── Helpers ──────────────────────────────────────────────────────
 
 function EntryTypeIcon({ type }: { type: string }) {
-  const props = { size: 16, stroke: 1.5, className: "text-ink-muted" };
-  switch (type) {
-    case "ssh": return <TerminalIcon {...props} />;
-    case "rdp": return <DesktopIcon {...props} />;
-    case "vnc": return <ServerIcon {...props} />;
-    case "web": return <GlobeWwwIcon {...props} />;
-    case "credential": return <KeyIcon {...props} />;
-    default: return <ServerIcon {...props} />;
-  }
+  const Icon = getEntryIcon(type as EntryType);
+  return <Icon size={16} stroke={1.5} className="text-ink-muted" />;
 }
+
+/** A row's own space on the left. */
+const ROW_INSET_PX = 8;
 
 function renderFolderTree(folders: FolderTreeItem[]) {
   const rootFolders = folders.filter(f => !f.parent_id || !folders.some(p => p.id === f.parent_id));
@@ -288,10 +269,11 @@ function renderFolderTree(folders: FolderTreeItem[]) {
 
   const renderFolder = (folder: FolderTreeItem, depth: number): JSX.Element => (
     <div key={folder.id}>
-      <div className="flex h-6 items-center gap-2" style={{ paddingLeft: `${depth * 16}px` }}>
-        <FolderIcon size={16} className="shrink-0 text-ink-muted" />
-        <span>{folder.name}</span>
-      </div>
+      <ListRow leading={<FolderIcon size={16} className="text-ink-muted" />} style={{ paddingLeft: ROW_INSET_PX + depth * TREE_INDENT_PX }}>
+        <span className="block truncate" onPointerEnter={titleWhenCut}>
+          {folder.name}
+        </span>
+      </ListRow>
       {(childMap.get(folder.id) ?? []).map(child => renderFolder(child, depth + 1))}
     </div>
   );

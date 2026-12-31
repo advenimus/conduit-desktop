@@ -352,7 +352,7 @@ describe("scheduled chats in the chat list", () => {
     expect(calls("scheduled_update")[0]).toMatchObject({ id: BACKUPS, name: "Nightly backup check", timing: { kind: "daily", hour: 9, minute: 0 } });
   });
 
-  it("shows Run now on the card without hovering, while More waits for hover", async () => {
+  it("shows Run now and More on the card without hovering", async () => {
     const view = await shownScheduled();
     const card = cardOf(view, "Backup check");
     const hiddenUntilHover = (el: HTMLElement) => {
@@ -360,7 +360,7 @@ describe("scheduled chats in the chat list", () => {
       return false;
     };
     expect(hiddenUntilHover(within(card).getByRole("button", { name: "Run now" }))).toBe(false);
-    expect(hiddenUntilHover(within(card).getByRole("button", { name: "More" }))).toBe(true);
+    expect(hiddenUntilHover(within(card).getByRole("button", { name: "More" }))).toBe(false);
   });
 
   it("runs a scheduled chat now and opens the run", async () => {
@@ -473,6 +473,18 @@ describe("the Scheduled view over the chat list", () => {
     await waitFor(() => expect(useChatStore.getState().chatId).toBe("run-failed"));
     expect(screen.getByRole("region", { name: "Scheduled" })).toBeTruthy();
     await waitFor(() => expect(card.querySelector('[data-cv-scheduled-run="run-failed"] [data-selected]')).not.toBeNull());
+  });
+
+  it("says a run started late under its time, on a line the result beside it cannot cut off", async () => {
+    extraRuns = [{ chatId: "run-late", createdAt: NOW - 48 * HOUR, ranLate: true }];
+    const view = await shownScheduled();
+    const card = cardOf(view, "Backup check");
+    await waitFor(() => expect(runIds(card)).toContain("run-late"));
+    const run = card.querySelector<HTMLElement>('[data-cv-scheduled-run="run-late"]')!;
+    const late = within(run).getByText("Ran late");
+    expect(late).toHaveAttribute("title", "Started late, for a run time it missed");
+    expect(late.parentElement).not.toHaveTextContent(/at 8:00 AM/);
+    expect(within(run).getByRole("button")).toContainElement(late);
   });
 
   it("says a failed or working last run on the card, and collapses and expands the runs", async () => {

@@ -41,7 +41,16 @@ describe("PickerCredentialList", () => {
     expect(admin).toHaveAttribute("type", "button");
     expect(admin).not.toHaveTextContent("#extra");
     expect(within(deploy).getByText("SSH key").tagName).toBe("SPAN");
-    expect(lab).toHaveClass("h-row");
+    expect(admin).toHaveClass("h-row-2line");
+    expect(deploy).toHaveClass("h-row-2line");
+    expect(lab).toHaveClass("min-h-row-lg");
+    for (const row of rows()) expect(row.querySelector(".text-entry-credential, .text-entry-sshkey")).not.toBeNull();
+  });
+
+  it("does not spread the hyphens of a user name or a vault name as it does digits", () => {
+    mount(inVault([{ ...META[0], username: "svc-admin" }], "L-acme", "acme-prod"));
+    expect(screen.getByText("svc-admin").closest(".tabular-nums")).toBeNull();
+    expect(screen.getByText("acme-prod")).toHaveClass("normal-nums");
   });
 
   it("marks the keyboard selection with data-selected and moves it with the arrows", () => {

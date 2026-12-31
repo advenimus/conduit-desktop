@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent, LiveChatEvent } from "../../../lib/chatEvents";
 
@@ -168,7 +168,17 @@ describe("the chat in the Chat tab", () => {
     render(<ChatView />);
     const controls = document.querySelector("[data-cv-chat-controls]") as HTMLElement;
     expect(controls.querySelector(".flex-wrap")).not.toBeNull();
-    expect(controls.lastElementChild).toHaveAccessibleName("Send");
+    expect(within(controls).getAllByRole("button").pop()).toHaveAccessibleName("Send");
+  });
+
+  it("keeps Send on the last line of controls: it is no item of the wrapping row, and the last control leaves its room free", () => {
+    render(<ChatView />);
+    const row = document.querySelector("[data-cv-chat-controls] .flex-wrap")!;
+    const send = screen.getByRole("button", { name: "Send" }).parentElement!;
+    expect(send).toBe(row.lastElementChild);
+    expect(send).toHaveClass("absolute", "right-0", "bottom-0");
+    expect(row).toHaveClass("relative", "*:nth-last-2:mr-9");
+    expect(send.previousElementSibling).toHaveAccessibleName("Don't use memory");
   });
 
   it("ignores events of another chat", async () => {
@@ -324,7 +334,7 @@ describe("saved chats in the Chat tab", () => {
   it("tells the user when chats cannot be saved on this computer", async () => {
     savedLatest({ status: "not_saved", damaged: 0, chat: null });
     render(<ChatView />);
-    expect(await screen.findByText(/Chats can't be saved on this computer/)).toBeInTheDocument();
+    expect(await screen.findByText(/Chats can't be saved because .* Chats saved earlier are not lost/)).toBeInTheDocument();
   });
 
   it("offers Continue on a saved Codex chat, which then takes messages again", async () => {

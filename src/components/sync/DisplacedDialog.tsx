@@ -2,6 +2,7 @@ import { useSyncStore } from "../../stores/syncStore";
 import type { DisplacedEvent, DisplacingEvent } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
 import { DEFAULT_DEVICE_CAP, deviceNameOr, stillRunningText } from "./sync-copy";
+import BusyLine from "./BusyLine";
 import { updateConduit } from "./plan-actions";
 import SeePlansLink from "../upgrade/SeePlansLink";
 
@@ -70,8 +71,8 @@ export function displacingTitle(ev: DisplacingEvent): string {
 export function DisplacingOverlay({ event }: { event: DisplacingEvent }) {
   return (
     <SyncDialogFrame icon="lock" tone="warn" title={displacingTitle(event)} footer={null}>
-      <p className="text-ink">Saving your last changes...</p>
-      <p>Your open connections keep running.</p>
+      <BusyLine>Saving your last changes...</BusyLine>
+      <p className="pb-2">Your open connections keep running.</p>
     </SyncDialogFrame>
   );
 }
@@ -110,9 +111,11 @@ export default function DisplacedDialog({ event }: { event: DisplacedEvent }) {
       }
     >
       <p className="text-ink">{copy.body}</p>
-      {displacedDetails(event).map((line) => (
-        <p key={line}>{line}</p>
-      ))}
+      <div className="space-y-1">
+        {displacedDetails(event).map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
     </SyncDialogFrame>
   );
 }

@@ -6,7 +6,7 @@ export interface SerializedToastAction {
 
 export interface SerializedToast {
   id: string;
-  type: 'success' | 'error' | 'warning' | 'info';
+  type: 'success' | 'error' | 'warning' | 'waiting' | 'info';
   title: string;
   message?: string;
   actions?: SerializedToastAction[];

@@ -1,12 +1,16 @@
 import { useState, useEffect } from "react";
 import { invoke } from "../../lib/electron";
 import RecoveryPassphraseDialog from "./RecoveryPassphraseDialog";
-import { DesktopIcon, KeyIcon, type IconComponent } from "../../lib/icons";
-import { Button, Callout, Dialog, EmptyState, Spinner, TextInput } from "../ui";
+import { copyToClipboard } from "../chat/copyToClipboard";
+import { ChevronRightIcon, DesktopIcon, KeyIcon } from "@conduit/design-system/icons";
+import { BusyState, Button, Callout, Card, Dialog, EmptyState, IconButton, ListRow, ReadOutCode, Spinner, TextInput, type IconSource } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
 
 const NO_KEY_STORE_NOTE =
   "This computer has no system keyring, so Conduit keeps your team key only until it quits. You'll recover it again each time Conduit starts.";
+
+const NO_KEY_NOTE =
+  "Conduit got no key from this computer's secure storage at this start, so it keeps your team key only until it quits. A team key saved here earlier comes back when you quit Conduit and open it again.";
 
 const POLL_MS = 3000;
 
@@ -59,13 +63,13 @@ export default function DeviceSetupDialog({
   // Tracks mode before error so "Back" returns to the right screen
   const [errorReturnMode, setErrorReturnMode] = useState<SetupMode>("first-time");
 
-  const [keyStoreProtects, setKeyStoreProtects] = useState(true);
+  const [keyStoreNote, setKeyStoreNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    invoke<{ usable: boolean } | undefined>("key_store_status")
+    invoke<{ usable: boolean; reason: string } | undefined>("key_store_status")
       .then((status) => {
-        if (!cancelled && status) setKeyStoreProtects(status.usable);
+        if (!cancelled && status && !status.usable) setKeyStoreNote(status.reason === "no-key" ? NO_KEY_NOTE : NO_KEY_STORE_NOTE);
       })
       .catch(() => {});
     return () => { cancelled = true; };
@@ -218,7 +222,7 @@ export default function DeviceSetupDialog({
   }
 
   const skip = (
-    <Button variant="ghost" onClick={onSkip}>
+    <Button onClick={onSkip}>
       Skip for now
     </Button>
   );
@@ -265,7 +269,7 @@ export default function DeviceSetupDialog({
     <Dialog
       open
       title="Set up team access"
-      description="Set up this device to open team vaults"
+      description="Set up this device to open team vaults."
       width={440}
       hideClose
       closeOnEscape={false}
@@ -279,9 +283,9 @@ export default function DeviceSetupDialog({
         </div>
       )}
 
-      {!keyStoreProtects && (mode === "first-time" || mode === "choose") && (
+      {keyStoreNote && (mode === "first-time" || mode === "choose") && (
         <Callout tone="warning" title="Kept only until Conduit quits">
-          {NO_KEY_STORE_NOTE}
+          {keyStoreNote}
         </Callout>
       )}
 
@@ -289,29 +293,26 @@ export default function DeviceSetupDialog({
         <p>Conduit creates a key for this device and gives you a recovery passphrase to keep.</p>
       )}
 
-      {mode === "generating" && (
-        <div className="flex flex-col items-center gap-3 py-8">
-          <Spinner size={24} className="text-ink-muted" />
-          <p className="text-ink">Creating your key...</p>
-        </div>
-      )}
+      {mode === "generating" && <BusyState text="Creating your key..." />}
 
       {mode === "choose" && (
         <>
           <p>You set up a key on another device. Choose how to bring it to this one.</p>
-          <RecoveryOption
-            icon={KeyIcon}
-            title="Enter recovery passphrase"
-            description="Use the recovery passphrase you saved"
-            onClick={() => setMode("passphrase")}
-          />
-          <RecoveryOption
-            icon={DesktopIcon}
-            title="Approve from another device"
-            description="Approve access from a device you already use"
-            onClick={handleRequestDeviceAuth}
-            disabled={loading}
-          />
+          <Card inset="rows">
+            <RecoveryOption
+              icon={KeyIcon}
+              title="Enter recovery passphrase"
+              description="Use the recovery passphrase you saved"
+              onClick={() => setMode("passphrase")}
+            />
+            <RecoveryOption
+              icon={DesktopIcon}
+              title="Approve from another device"
+              description="Approve access from a device you already use"
+              onClick={handleRequestDeviceAuth}
+              disabled={loading}
+            />
+          </Card>
         </>
       )}
 
@@ -322,7 +323,7 @@ export default function DeviceSetupDialog({
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
             placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-            className="font-mono"
+            mono
             autoFocus
             onKeyDown={(e) => {
               if (e.key === "Enter") handleRecoverWithPassphrase();
@@ -332,19 +333,16 @@ export default function DeviceSetupDialog({
       )}
 
       {mode === "waiting" && (
-        <div className="flex flex-col items-center gap-4 py-6">
-          <Spinner size={24} className="text-ink-muted" />
-          <div className="text-center">
-            <p className="text-ink">Waiting for approval...</p>
-            <p className="mt-1 text-meta text-ink-muted">Open Conduit on your other device and type this code</p>
-          </div>
-          {request && (
-            <p className="select-all font-mono text-title font-semibold text-ink" data-testid="device-auth-code">
-              {request.code}
-            </p>
-          )}
-          <Button onClick={handleCancel}>Cancel</Button>
-        </div>
+        <BusyState
+          text="Waiting for approval..."
+          description="Open Conduit on your other device and type this code."
+          action={
+            <div className="flex flex-col items-center gap-4">
+              {request && <ReadOutCode data-testid="device-auth-code">{request.code}</ReadOutCode>}
+              <Button onClick={handleCancel}>Cancel</Button>
+            </div>
+          }
+        />
       )}
 
       {mode === "compare" && (
@@ -352,9 +350,19 @@ export default function DeviceSetupDialog({
           <p>
             Is this the safety number of your other device? Open Settings &gt; Team there and look under Your safety number. Use the key only if it is the same.
           </p>
-          <p className="select-all py-2 text-center font-mono text-title font-semibold tabular-nums text-ink" data-testid="received-safety-number">
+          <ReadOutCode
+            data-testid="received-safety-number"
+            action={
+              <IconButton
+                size="sm"
+                icon="copy"
+                label="Copy safety number"
+                onClick={() => void copyToClipboard(receivedNumber ?? "", "Safety number copied", "Could not copy the safety number")}
+              />
+            }
+          >
             {receivedNumber}
-          </p>
+          </ReadOutCode>
           <p className="text-meta text-ink-muted">No number there? Update Conduit on that device and look again.</p>
           {error && <Callout tone="danger">{error}</Callout>}
         </>
@@ -376,30 +384,21 @@ export default function DeviceSetupDialog({
 }
 
 function RecoveryOption({
-  icon: Icon,
+  icon,
   title,
   description,
   onClick,
   disabled,
 }: {
-  icon: IconComponent;
+  icon: IconSource;
   title: string;
   description: string;
   onClick: () => void;
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="group flex w-full items-center gap-3 rounded-md border border-card-border px-3 py-2 text-left transition-colors hover:border-(--c-control-border) hover:bg-hover disabled:opacity-40"
-    >
-      <Icon size={16} className="shrink-0 text-ink-muted transition-colors group-hover:text-ink" />
-      <span className="min-w-0">
-        <span className="block text-ink">{title}</span>
-        <span className="block text-meta text-ink-muted">{description}</span>
-      </span>
-    </button>
+    <ListRow leading={icon} description={description} meta={<ChevronRightIcon size={16} />} onClick={onClick} disabled={disabled}>
+      {title}
+    </ListRow>
   );
 }

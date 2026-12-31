@@ -59,6 +59,7 @@ export function samePassword(given: string, held: string): boolean {
 
 function storeRefusal(reason: string, storeName: string): string {
   if (reason === 'write-failed') return "Conduit couldn't save the unlock. Try again.";
+  if (reason === 'no-key') return `Conduit got no key from the ${storeName} at this start. Quit Conduit, open it again, and try again.`;
   return `Automatic unlock needs the ${storeName}, and it isn't usable on this computer.`;
 }
 

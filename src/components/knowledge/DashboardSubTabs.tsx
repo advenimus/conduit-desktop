@@ -7,7 +7,7 @@ import { vaultEntriesOf } from "../../stores/vault-entries";
 import { useVaultStore } from "../../stores/vaultStore";
 import ConfirmDialog from "../common/ConfirmDialog";
 import DocumentView from "../sessions/DocumentView";
-import { SubTab, SubTabList } from "../ui";
+import { SubTab, SubTabList } from "@conduit/design-system";
 import { KIND_META } from "./kbUi";
 
 interface DashboardSubTabsProps {
@@ -54,26 +54,29 @@ export default function DashboardSubTabs({ host, homeLabel, visible, children }:
   const requestClose = (id: string) => (dirty.has(id) ? setConfirmClose(id) : closeTab(host, id));
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col bg-editor">
-      <SubTabList label="Open articles" className="shrink-0 border-b border-divider px-2 pt-1.5" data-cv-article-tabs={host}>
-        <SubTab selected={shown === null} onSelect={() => activate(host, null)} label={homeLabel} />
-        {articles.map(({ key, entry }) => {
-          const kind = KIND_META[readKb(entry.config)?.kind ?? "facts"] ?? KIND_META.facts;
-          return (
-            <SubTab
-              key={key}
-              selected={shown === key}
-              onSelect={() => activate(host, key)}
-              icon={kind.icon}
-              label={entry.name}
-              after={dirty.has(key) && <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label="Unsaved changes" />}
-              onClose={() => requestClose(key)}
-              closeLabel={`Close ${entry.name}`}
-              title={entry.name}
-            />
-          );
-        })}
-      </SubTabList>
+    <div className="@container flex h-full min-h-0 flex-1 flex-col bg-sheet">
+      {/* The first tab's word starts on the page's edge (PAGE_X), less the tab's own 10px. */}
+      <div className="shrink-0 border-b border-hairline px-1.5 pt-1.5 @xl:px-3.5">
+        <SubTabList label="Open articles" data-cv-article-tabs={host}>
+          <SubTab selected={shown === null} onSelect={() => activate(host, null)} label={homeLabel} />
+          {articles.map(({ key, entry }) => {
+            const kind = KIND_META[readKb(entry.config)?.kind ?? "facts"] ?? KIND_META.facts;
+            return (
+              <SubTab
+                key={key}
+                selected={shown === key}
+                onSelect={() => activate(host, key)}
+                icon={kind.icon}
+                label={entry.name}
+                after={dirty.has(key) && <span className="size-1.5 shrink-0 rounded-full bg-warning forced-colors:bg-[CanvasText]" aria-label="Unsaved changes" />}
+                onClose={() => requestClose(key)}
+                closeLabel={`Close ${entry.name}`}
+                title={entry.name}
+              />
+            );
+          })}
+        </SubTabList>
+      </div>
       {/* Every view stays mounted, so switching tabs keeps scroll position and unsaved edits. */}
       <div className={shown === null ? "flex min-h-0 flex-1 flex-col" : "hidden"}>{children}</div>
       {articles.map(({ tab, key }) => (

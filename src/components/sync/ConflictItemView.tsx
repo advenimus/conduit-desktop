@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { syncApi } from "../../lib/sync-api";
 import { errorText } from "../../lib/errorText";
 import { useSyncStore } from "../../stores/syncStore";
@@ -6,9 +6,9 @@ import { useEntryStore } from "../../stores/entryStore";
 import { toast } from "../common/Toast";
 import type { ConflictItem, ResolveRequest } from "../../types/sync";
 import ConflictFieldRow from "./ConflictFieldRow";
-import SmallButton from "./SmallButton";
-import { FIELD_LABEL_CLASS, Radio, TextInput } from "../ui";
+import { Button, FIELD_LABEL_CLASS, Radio, TextInput, cx } from "@conduit/design-system";
 import { InlineError } from "./PasswordFields";
+import ReviewBlock from "./ReviewBlock";
 import {
   appearanceRequest,
   canUseVersion,
@@ -16,6 +16,8 @@ import {
   editDeleteText,
   folderDeleteText,
   initialAppearanceSelections,
+  isCodeValue,
+  isWordsOnly,
   versionCaption,
   versionText,
 } from "./conflict-logic";
@@ -29,15 +31,6 @@ async function runResolve(request: ResolveRequest, success: string): Promise<voi
   } catch (err) {
     toast.error("Could not save your choice", errorText(err, "Try again."));
   }
-}
-
-function ItemBox({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div data-cv-review-field="" className="space-y-2 rounded-lg border border-card-border p-3">
-      <p data-cv-review-field-label="" className="text-body font-semibold text-ink">{title}</p>
-      {children}
-    </div>
-  );
 }
 
 function AppearanceView({ item }: { item: Item<"appearance"> }) {
@@ -56,7 +49,7 @@ function AppearanceView({ item }: { item: Item<"appearance"> }) {
   };
   const later = () => void useSyncStore.getState().snooze(item.snoozeKey).catch((err) => toast.error("Could not snooze", errorText(err, "Try again.")));
   return (
-    <ItemBox title="Appearance">
+    <ReviewBlock title="Appearance">
       <p className="text-meta text-ink-muted">Keep newest is selected. Change any choice, then Apply.</p>
       {item.fields.map((f) => (
         <div key={f.key.reg} className="space-y-1">
@@ -70,29 +63,31 @@ function AppearanceView({ item }: { item: Item<"appearance"> }) {
               onChange={() => setSelections({ ...selections, [f.key.reg]: v.id })}
               className="w-full"
             >
-              <span className="font-mono text-ink">{versionText(f, v)}</span>
-              <span className="text-ink-muted">{versionCaption(v)}</span>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span className={cx("min-w-0 wrap-anywhere", isWordsOnly(f, v) ? "text-ink-muted" : cx("text-ink", isCodeValue(f) && "font-mono"))}>{versionText(f, v)}</span>
+                <span className="text-meta text-ink-muted tabular-nums">{versionCaption(v)}</span>
+              </span>
             </Radio>
           ))}
         </div>
       ))}
-      <div className="flex gap-2 pt-1">
-        <SmallButton primary disabled={busy} onClick={() => void apply()}>Apply</SmallButton>
-        <SmallButton disabled={busy} onClick={later}>Decide later</SmallButton>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => void apply()}>Apply</Button>
+        <Button size="sm" disabled={busy} onClick={later}>Decide later</Button>
       </div>
-    </ItemBox>
+    </ReviewBlock>
   );
 }
 
 function EditDeleteView({ item }: { item: Item<"edit-delete"> }) {
   return (
-    <ItemBox title="Deleted and edited">
-      <p className="text-meta text-ink-secondary">{editDeleteText(item)}</p>
-      <div className="flex gap-2">
-        <SmallButton primary onClick={() => void runResolve({ kind: "edit-delete", row: item.row, choice: "keep" }, "Item kept.")}>Keep item</SmallButton>
-        <SmallButton onClick={() => void runResolve({ kind: "edit-delete", row: item.row, choice: "delete" }, "Item deleted.")}>Delete item</SmallButton>
+    <ReviewBlock title="Deleted and edited">
+      <p className="text-body text-ink-secondary wrap-break-word">{editDeleteText(item)}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" onClick={() => void runResolve({ kind: "edit-delete", row: item.row, choice: "keep" }, "Item kept.")}>Keep item</Button>
+        <Button size="sm" onClick={() => void runResolve({ kind: "edit-delete", row: item.row, choice: "delete" }, "Item deleted.")}>Delete item</Button>
       </div>
-    </ItemBox>
+    </ReviewBlock>
   );
 }
 
@@ -100,14 +95,14 @@ function FolderDeleteView({ item, title }: { item: Item<"folder-delete">; title:
   const choose = (choice: "keep-with-changed" | "delete-all" | "restore-all", done: string) =>
     void runResolve({ kind: "folder-delete", folder: item.folder, choice }, done);
   return (
-    <ItemBox title="Folder deleted">
-      <p className="text-meta text-ink-secondary">{folderDeleteText(item, title)}</p>
+    <ReviewBlock title="Folder deleted">
+      <p className="text-body text-ink-secondary wrap-break-word">{folderDeleteText(item, title)}</p>
       <div className="flex flex-wrap gap-2">
-        <SmallButton primary onClick={() => choose("keep-with-changed", "Folder kept with changed items.")}>Keep folder with changed items</SmallButton>
-        <SmallButton onClick={() => choose("delete-all", "Folder deleted.")}>Delete folder and items</SmallButton>
-        <SmallButton onClick={() => choose("restore-all", "Folder restored.")}>Restore everything in folder</SmallButton>
+        <Button size="sm" variant="primary" onClick={() => choose("keep-with-changed", "Folder kept with changed items.")}>Keep folder with changed items</Button>
+        <Button size="sm" onClick={() => choose("delete-all", "Folder deleted.")}>Delete folder and items</Button>
+        <Button size="sm" onClick={() => choose("restore-all", "Folder restored.")}>Restore everything in folder</Button>
       </div>
-    </ItemBox>
+    </ReviewBlock>
   );
 }
 
@@ -122,18 +117,18 @@ function CycleView({ item }: { item: Item<"cycle"> }) {
   const [a, b] = item.rowIds;
   const request = (choice: Extract<ResolveRequest, { kind: "cycle" }>["choice"]): ResolveRequest => ({ kind: "cycle", tbl: item.tbl, rowIds: item.rowIds, choice });
   return (
-    <ItemBox title="Moved into each other">
-      <p className="text-meta text-ink-secondary">{cycleText(item, names)}</p>
+    <ReviewBlock title="Moved into each other">
+      <p className="text-body text-ink-secondary wrap-break-word">{cycleText(item, names)}</p>
       <div className="flex flex-wrap gap-2">
         {a && b && item.rowIds.length === 2 && (
           <>
-            <SmallButton onClick={() => void runResolve(request({ kind: "put-under", child: a, parent: b }), "Moved.")}>Put {names[0]} in {names[1]}</SmallButton>
-            <SmallButton onClick={() => void runResolve(request({ kind: "put-under", child: b, parent: a }), "Moved.")}>Put {names[1]} in {names[0]}</SmallButton>
+            <Button size="sm" onClick={() => void runResolve(request({ kind: "put-under", child: a, parent: b }), "Moved.")}>Put {names[0]} in {names[1]}</Button>
+            <Button size="sm" onClick={() => void runResolve(request({ kind: "put-under", child: b, parent: a }), "Moved.")}>Put {names[1]} in {names[0]}</Button>
           </>
         )}
-        <SmallButton primary onClick={() => void runResolve(request({ kind: "all-root" }), "Moved to the top level.")}>All at top level</SmallButton>
+        <Button size="sm" variant="primary" onClick={() => void runResolve(request({ kind: "all-root" }), "Moved to the top level.")}>All at top level</Button>
       </div>
-    </ItemBox>
+    </ReviewBlock>
   );
 }
 
@@ -160,8 +155,8 @@ function UndecryptableView({ item }: { item: Item<"undecryptable"> }) {
   };
   const who = locked ? versionCaption(locked) : "another device";
   return (
-    <ItemBox title={field.label}>
-      <p className="text-meta text-ink-secondary">A value saved on {who} used your old master password.</p>
+    <ReviewBlock title={field.label}>
+      <p className="text-body text-ink-secondary wrap-break-word">A value saved on {who} used your old master password.</p>
       {asking && (
         <TextInput
           type="password"
@@ -175,15 +170,15 @@ function UndecryptableView({ item }: { item: Item<"undecryptable"> }) {
         />
       )}
       <InlineError message={error} />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {asking ? (
-          <SmallButton primary disabled={oldPassword.length === 0} onClick={() => void recover()}>Recover</SmallButton>
+          <Button size="sm" variant="primary" disabled={oldPassword.length === 0} onClick={() => void recover()}>Recover</Button>
         ) : (
-          <SmallButton primary onClick={() => setAsking(true)}>Enter old password</SmallButton>
+          <Button size="sm" variant="primary" onClick={() => setAsking(true)}>Enter old password</Button>
         )}
-        <SmallButton onClick={() => void runResolve({ kind: "undecryptable-discard", key: field.key }, "Value discarded.")}>Discard</SmallButton>
+        <Button size="sm" onClick={() => void runResolve({ kind: "undecryptable-discard", key: field.key }, "Value discarded.")}>Discard</Button>
       </div>
-    </ItemBox>
+    </ReviewBlock>
   );
 }
 
@@ -204,9 +199,9 @@ export default function ConflictItemView({ item, title }: { item: ConflictItem; 
       return <UndecryptableView item={item} />;
     case "epoch":
       return (
-        <ItemBox title="Master password">
-          <p className="text-meta text-ink-secondary">The master password was changed on two devices. Conduit asks you to choose when syncing.</p>
-        </ItemBox>
+        <ReviewBlock title="Master password">
+          <p className="text-body text-ink-secondary">The master password was changed on two devices. Conduit asks you to choose when syncing.</p>
+        </ReviewBlock>
       );
   }
 }

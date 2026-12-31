@@ -48,7 +48,7 @@ A beta is tagged `vX.Y.Z-beta.N` and needs its own notes file, `docs/releases/vX
 Older clients display the first entry in the public manifest regardless of their version. Keep upcoming notes in `release-notes/held.json` until stable release.
 
 - To opt in a beta, list its exact version in the stable entry's `betaVersions` array. The beta shows that entry under its own version and uses the light and dark captures from the stable media directory. Other betas keep their usual behavior.
-- For 1.0.0, maintain the single entry and the two GIFs in `release-notes/v1.0.0/`. Keep release-specific test instructions in the GitHub beta notes.
+- For 1.1.0, maintain the single entry and the two GIFs in `release-notes/v1.1.0/` (`scripts/verify/capture-whatsnew.mjs` records them; `src/components/whats-new/bundledDemos.ts` names the folder the app ships). Keep release-specific test instructions in the GitHub beta notes.
 - When releasing stable, move the same entry to the front of `release-notes/manifest.json`, remove `betaVersions`, and set the release date. Publish no duplicate beta card. Keep both GIFs at the original paths.
 
 ## Format

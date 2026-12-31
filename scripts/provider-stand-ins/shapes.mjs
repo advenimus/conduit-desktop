@@ -12,6 +12,7 @@ import { listCodexTapes, loadCodexTape } from './codex/tape.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SHAPES_FILE = path.join(HERE, 'shapes.json');
 const RECORDER_FIELDS = new Set(['label']);
+const CLAUDE_STEPS = new Set(['canUseTool', 'canUseToolAnswer', 'hook', 'push', 'interrupt', 'interruptAnswer', 'cancel', 'cancelAnswer', 'kill']);
 
 function addKeys(shapes, kind, value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
@@ -23,7 +24,7 @@ function claudeShapes(shapes) {
   for (const name of listClaudeTapes()) {
     for (const step of loadClaudeTape(name).steps) {
       if (step.kind !== 'sdk') {
-        if (step.kind === 'canUseTool' || step.kind === 'canUseToolAnswer' || step.kind === 'hook' || step.kind === 'kill') addKeys(shapes, `claude ${step.kind}`, step.data);
+        if (CLAUDE_STEPS.has(step.kind)) addKeys(shapes, `claude ${step.kind}`, step.data);
         continue;
       }
       const msg = step.data;

@@ -293,7 +293,7 @@ Recent rows today: `ListRow` with file name, folder, `PendingBadge` and a finger
 ```
 
 - "Startup" on the startup vault's row. It is a small button styled as `Badge tone="neutral"`, and it opens the same menu, so the menu is reachable from the keyboard. It also shows on a team row when that team vault is the startup choice.
-- `LockOpenIcon` (size 16, `text-ink-muted`, title "Unlocks automatically on this computer", plus the same words as `sr-only` text) when it has a saved unlock. The icon exists in every pack (`src/lib/icons/index.ts:46`) [V].
+- `LockOpenIcon` (size 16, `text-ink-muted`, title "Unlocks automatically on this computer", plus the same words as `sr-only` text) when it has a saved unlock. The icon exists in every pack (`design-system/icons/index.ts:51`) [V].
 - "Open at Startup" sets the startup vault. When another vault has a saved unlock, the same confirm as 2.4 runs first. Toast: "{name} opens at startup".
 - "Stop Opening at Startup" sets the startup choice to "Vault Hub" and forgets the saved unlock. Toast: "{name} won't open at startup", with the message "Automatic unlock is off too." when a saved unlock was forgotten.
 - "Turn Off Automatic Unlock" forgets the saved unlock and keeps the startup choice. Toast as in 2.5.
@@ -332,7 +332,7 @@ While the open vault has a saved unlock, a 12px `LockOpenIcon` in `text-ink-fain
 | Skipped (escape hatch or Go to Vault Hub) | info "Startup vault skipped" / "Conduit opened the Vault Hub. {name} opens next time." |
 | Startup open cancelled (Cancel on a fallback dialog) | info "{name} didn't open" / "It will try again at the next start." [Stop Opening at Startup]. After a stale saved password (already forgotten) the message is "Automatic unlock is off. Conduit will ask for the master password at the next start." |
 | Startup file missing | warning "Couldn't find {file}" / "It may have been moved or renamed. Conduit opened the Vault Hub." [Open Vault File...] [Stop Opening at Startup] |
-| Sign-out or account change forgot it | info "Automatic unlock is off" / "Signing out turns it off on this computer." (account change: "Another account signed in, so it was turned off on this computer.") |
+| Sign-out or account change forgot it | info "Automatic unlock is off" / "Signing out turns it off on this computer." (account change: "The account signed in to Conduit changed, so it was turned off on this computer.") |
 | Release or own copy changed it | info "Automatic unlock is off" / "{name} is no longer yours to open at startup." (release) or "Your copy opens at startup. Turn automatic unlock on again from the unlock screen." (own copy) |
 
 All through `toast` from `src/components/common/Toast.tsx`, per `.claude/commands/notification.md` [V].

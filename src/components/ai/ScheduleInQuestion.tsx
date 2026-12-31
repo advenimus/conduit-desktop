@@ -7,7 +7,8 @@ import { modeLabel } from "../../lib/approvalModes";
 import { useSettingsStore } from "../../stores/settingsStore";
 import type { ApprovalMode } from "../../lib/chatEvents";
 import ProviderName from "./ProviderName";
-import { Tag } from "../ui";
+import { actionText } from "./ActionText";
+import { Fact, Tag, type ApprovalFact } from "@conduit/design-system";
 import { effortLabel, type ChatEffort } from "../../lib/chatContext";
 
 type ScheduleField = "name" | "instructions" | "provider" | "model" | "effort" | "approval_mode" | "vaults" | "timing" | "paused";
@@ -30,51 +31,61 @@ export interface ScheduleInQuestion {
 
 export { scheduleQuestionTitle } from "../../../electron/services/chats/question-words";
 
-function Row({ label, changed, children }: { label: string; changed: boolean; children: ReactNode }) {
+function Changed() {
   return (
-    <>
-      <dt className="text-ink-muted">{label}</dt>
-      <dd className="min-w-0 wrap-anywhere text-ink-secondary allow-select">
-        {children}
-        {changed && (
-          <Tag tone="warning" title="Changed by this call" className="ml-2">
-            Changed
-          </Tag>
-        )}
-      </dd>
-    </>
+    <Tag tone="warning" title="Changed by this call" className="ml-2">
+      Changed
+    </Tag>
   );
 }
 
-/** The scheduled chat's rows for a question's list of details, with what a change changes marked. */
-export function ScheduleRows({ schedule }: { schedule: ScheduleInQuestion }) {
-  const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
-  const changed = (...fields: ScheduleField[]) => fields.some((f) => schedule.changes.includes(f));
+function modeWords(mode: ApprovalMode, fullAutoAllowed: boolean): ReactNode {
+  if (mode === "full_auto" && fullAutoAllowed) return <span className="text-warning">Full auto: runs act without asking</span>;
+  return modeLabel(mode, fullAutoAllowed);
+}
+
+function scheduleFacts(schedule: ScheduleInQuestion, fullAutoAllowed: boolean): ApprovalFact[] {
+  const isChanged = (...fields: ScheduleField[]) => fields.some((f) => schedule.changes.includes(f));
+  const fact = (label: string, value: ReactNode, ...fields: ScheduleField[]): ApprovalFact => ({
+    label,
+    value: (
+      <>
+        {value}
+        {isChanged(...fields) && <Changed />}
+      </>
+    ),
+  });
   const vaults = schedule.vaults.kind === "all" ? "Every open vault" : schedule.vaults.vaults.map((v) => v.name).join(", ");
-  const showState = schedule.paused || changed("paused");
-  const runsOn = [schedule.model, schedule.effort && `${effortLabel(schedule.effort)} effort`].filter(Boolean).join(", ");
-  return (
+  const runsOn = [schedule.model && actionText(schedule.model), schedule.effort && `${effortLabel(schedule.effort)} effort`].filter(Boolean).join(", ");
+  const agent = (
     <>
-      <Row label="Name" changed={changed("name")}>{schedule.name}</Row>
-      <Row label="Each run" changed={changed("instructions")}>
-        <span className="whitespace-pre-wrap">{schedule.instructions}</span>
-      </Row>
-      <Row label="When" changed={changed("timing")}>{timingLabel(schedule.timing)}</Row>
-      <Row label="Vaults" changed={changed("vaults")}>{vaults}</Row>
-      <Row label="Mode" changed={changed("approval_mode")}>
-        {schedule.approval_mode === "full_auto" && fullAutoAllowed ? (
-          <span className="text-warning">Full auto: runs act without asking</span>
-        ) : (
-          modeLabel(schedule.approval_mode, fullAutoAllowed)
-        )}
-      </Row>
-      <Row label="Agent" changed={changed("provider", "model", "effort")}>
-        <ProviderName provider={schedule.provider} />
-        {runsOn && ` (${runsOn})`}
-      </Row>
-      {showState && (
-        <Row label="State" changed={changed("paused")}>{schedule.paused ? "Paused" : "Runs on its schedule"}</Row>
-      )}
+      <ProviderName provider={schedule.provider} />
+      {runsOn && ` (${runsOn})`}
     </>
   );
+  const showsState = schedule.paused || isChanged("paused");
+  return [
+    fact("Name", actionText(schedule.name), "name"),
+    fact("Each run", <span className="whitespace-pre-wrap">{actionText(schedule.instructions)}</span>, "instructions"),
+    fact("When", timingLabel(schedule.timing), "timing"),
+    fact("Vaults", vaults, "vaults"),
+    fact("Mode", modeWords(schedule.approval_mode, fullAutoAllowed), "approval_mode"),
+    fact("Agent", agent, "provider", "model", "effort"),
+    ...(showsState ? [fact("State", schedule.paused ? "Paused" : "Runs on its schedule", "paused")] : []),
+  ];
+}
+
+/** The scheduled chat's facts for a question, with what a change changes marked; none for a question about something else. */
+export function useScheduleFacts(schedule: ScheduleInQuestion | undefined): readonly ApprovalFact[] {
+  const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
+  return schedule ? scheduleFacts(schedule, fullAutoAllowed) : [];
+}
+
+/** The scheduled chat's facts, for a question's FactList. */
+export function ScheduleFacts({ schedule }: { schedule: ScheduleInQuestion }) {
+  return useScheduleFacts(schedule).map(({ label, value }) => (
+    <Fact key={label} label={label}>
+      {value}
+    </Fact>
+  ));
 }

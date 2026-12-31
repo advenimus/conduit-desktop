@@ -7,6 +7,10 @@ import { useTeamStore } from "../../../stores/teamStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useAuthStore } from "../../../stores/authStore";
 import { useVaultStore } from "../../../stores/vaultStore";
+import { useOpenSessionsStore } from "../../../stores/openSessionsStore";
+import { useSessionStore } from "../../../stores/sessionStore";
+import { useShellStore } from "../../../stores/shellStore";
+import { resetPanelSettings, setAddressOnRight } from "../../vault-panel/panelSettings";
 import type { EntryMeta, FolderData } from "../../../types/entry";
 
 // Stores read settings through window.electron while these modules load.
@@ -41,6 +45,7 @@ function setup({
   vaultType = "personal",
   role = null as string | null,
   canManagePermissions = false,
+  addresses = false,
 } = {}) {
   vi.stubGlobal("electron", {
     invoke: vi.fn(async (cmd: string, args?: { key?: string }) =>
@@ -63,6 +68,9 @@ function setup({
   } as never);
   useTeamStore.setState({ getEffectiveRole: () => role, canManagePermissions: () => canManagePermissions } as never);
   useSyncStore.setState({ conflictKeys: new Set<string>() } as never);
+  useShellStore.setState({ vaultWidth: 288 });
+  resetPanelSettings();
+  if (addresses) setAddressOnRight(true);
 }
 
 const rowOf = (name: string) => screen.getByText(name).closest("[style]") as HTMLElement;
@@ -78,7 +86,7 @@ afterEach(() => {
 });
 
 describe("EntryTree rows", () => {
-  it("draws 28px rows indented 12px per level from a 4px inset", async () => {
+  it("draws 30px rows indented 12px per level from a 4px inset", async () => {
     setup();
     render(<EntryTree />);
     await screen.findByText("db-01");
@@ -109,19 +117,14 @@ describe("EntryTree rows", () => {
     expect(leaf.querySelector("[data-cv-tree-twistie]")?.querySelector("svg")).toBeNull();
   });
 
-  it("draws an indent guide per ancestor level at 12px + 12px steps, hidden until the tree is hovered", async () => {
+  it("shows at rest what belongs to what, with a line under the chevron of every folder above", async () => {
     setup();
-    const { container } = render(<EntryTree />);
+    render(<EntryTree />);
     await screen.findByText("db-01");
-    const guides = [...rowOf("db-01").querySelectorAll("[data-indent-guide]")] as HTMLElement[];
+    const guides = [...rowOf("db-01").querySelectorAll<HTMLElement>("[data-indent-guide]")];
     expect(guides.map((g) => g.style.left)).toEqual(["12px", "24px"]);
-    expect(guides[0].className).toContain("opacity-0");
-    expect(guides[0].className).toContain("group-hover/tree:opacity-100");
-    expect(guides[0].className).toContain("group-focus-within/tree:opacity-100");
+    for (const guide of guides) expect(guide.className).not.toMatch(/opacity|hover|transition|animate/);
     expect(rowOf("Runbook").querySelector("[data-indent-guide]")).toBeNull();
-    expect((container.firstElementChild as HTMLElement).className).toContain("group/tree");
-    // Hundreds of lines fading at once hold up the window as the pointer enters the tree.
-    for (const guide of guides) expect(guide.className).not.toMatch(/transition|duration|animate/);
   });
 
   it("marks the selected row with data-selected and the neutral selection", async () => {
@@ -139,35 +142,168 @@ describe("EntryTree rows", () => {
     expect(other.className).toContain("text-ink-secondary");
   });
 
-  it("draws the favorite star in the favourite yellow and the lock in the muted text colour, both at 16px", async () => {
+  it("draws a small filled star on a favorite, and a lock on a faded row over the plan's limit", async () => {
     setup({ locked: ["e4"] });
     render(<EntryTree />);
     await screen.findByText("db-01");
     const star = rowOf("web-01").querySelector("svg.text-favorite") as SVGElement;
-    expect(star.getAttribute("width")).toBe("16");
+    expect(star.getAttribute("width")).toBe("12");
     const lockedRow = rowOf("Locked Box");
-    expect(lockedRow.className).toContain("opacity-60");
+    expect(lockedRow.querySelector("[data-leading]")!.className).toContain("opacity-60");
     const lock = lockedRow.querySelector("svg.text-ink-muted") as SVGElement;
     expect(lock.getAttribute("width")).toBe("16");
   });
 
-  it("renames in a 20px input that commits on Enter", async () => {
-    setup();
+  it("renames in a field in the name's place, without the address, and commits on Enter", async () => {
+    setup({ addresses: true });
     showContextMenu.mockResolvedValue("rename");
     render(<EntryTree />);
-    await screen.findByText("db-01");
+    await screen.findByText("127.0.0.1");
     await act(async () => {
-      fireEvent.contextMenu(rowOf("Runbook"));
+      fireEvent.contextMenu(rowOf("web-01"));
     });
-    const input = (await screen.findByDisplayValue("Runbook")) as HTMLInputElement;
-    expect(input.className).toContain("h-5");
-    expect(input.className).toContain("text-body");
-    expect(input.className).toContain("bg-input");
-    expect(input.className).toContain("border-(--c-focus)");
-    expect(input.className).toContain("w-full");
-    fireEvent.change(input, { target: { value: "Runbook 2" } });
+    const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Rename web-01" });
+    expect(input).toHaveFocus();
+    expect(input.value).toBe("web-01");
+    expect(screen.queryByText("127.0.0.1")).toBeNull();
+    expect(input.closest("[role=treeitem]")).toHaveAttribute("draggable", "false");
+    fireEvent.change(input, { target: { value: "web-02" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(useEntryStore.getState().updateEntry).toHaveBeenCalledWith("e3", { name: "Runbook 2" }, undefined);
+    expect(useEntryStore.getState().updateEntry).toHaveBeenCalledTimes(1);
+    expect(useEntryStore.getState().updateEntry).toHaveBeenCalledWith("e1", { name: "web-02" }, undefined);
+    expect(await screen.findByText("127.0.0.1")).toBeTruthy();
+  });
+
+  it("keeps the name when the field is left empty or left with Escape", async () => {
+    setup();
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    for (const [text, key] of [["  ", "Enter"], ["Other", "Escape"]]) {
+      fireEvent.keyDown(rowOf("Runbook"), { key: "F2" });
+      const input = await screen.findByRole("textbox", { name: "Rename Runbook" });
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.keyDown(input, { key });
+      await screen.findByText("Runbook");
+    }
+    expect(useEntryStore.getState().updateEntry).not.toHaveBeenCalled();
+  });
+});
+
+describe("EntryTree quiet facts", () => {
+  const meta = (name: string) => rowOf(name).querySelector("[data-meta]")?.textContent ?? null;
+  const open = (entryId: string) => useOpenSessionsStore.setState({ sessions: [{ sessionId: "s1", name: "db-01", connectionType: "ssh", vault: { vaultId: "v1", name: "Acme" }, entryId, openedBy: { kind: "manual" }, takenOver: false }] } as never);
+
+  it("shows an entry's address and how many entries a folder holds, sub-folders included", async () => {
+    setup({ addresses: true });
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(["web-01", "db-01", "Runbook", "Production", "Databases"].map(meta)).toEqual(["127.0.0.1", null, null, "2", "1"]);
+  });
+
+  it("shows the address of an entry that holds others", async () => {
+    setup({ addresses: true, expanded: ["f1", "e1"] });
+    useEntryStore.setState({ entries: ENTRIES.map((e) => (e.id === "e2" ? { ...e, parent_entry_id: "e1" } : e)) } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(rowOf("web-01")).toHaveAttribute("aria-expanded", "true");
+    expect(meta("web-01")).toBe("127.0.0.1");
+  });
+
+  it("neither shows nor says an address while a person has them turned off, and brings them back at once", async () => {
+    setup();
+    act(() => setAddressOnRight(false));
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(meta("web-01")).toBeNull();
+    expect(rowOf("web-01")).not.toHaveAttribute("aria-description");
+    expect(meta("Production")).toBe("2");
+    act(() => setAddressOnRight(true));
+    expect(meta("web-01")).toBe("127.0.0.1");
+  });
+
+  it("drops the addresses in a pane under 260px and keeps the counts", async () => {
+    setup({ addresses: true });
+    act(() => useShellStore.setState({ vaultWidth: 259 }));
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(meta("web-01")).toBeNull();
+    expect(rowOf("web-01")).toHaveAccessibleDescription("127.0.0.1");
+    expect(meta("Production")).toBe("2");
+    act(() => useShellStore.setState({ vaultWidth: 260 }));
+    expect(meta("web-01")).toBe("127.0.0.1");
+  });
+
+  it("decides by depth, not by each name, whether a host that can be cut has room", async () => {
+    setup({ addresses: true });
+    const host = { entry_type: "web", host: "https://grafana.acme.example" };
+    useEntryStore.setState({ entries: ENTRIES.map((e) => (e.id === "e1" || e.id === "e2" ? { ...e, ...host } : e)) } as never);
+    act(() => useShellStore.setState({ vaultWidth: 287 }));
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    // One level deep, and two.
+    expect([meta("web-01"), meta("db-01")]).toEqual(["grafana.acme.example", null]);
+    act(() => useShellStore.setState({ vaultWidth: 288 }));
+    expect([meta("web-01"), meta("db-01")]).toEqual(["grafana.acme.example", "grafana.acme.example"]);
+  });
+
+  it("draws the chips of the tree flat, as hundreds of them scroll by", async () => {
+    setup({ addresses: true });
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    const plate = rowOf("db-01").querySelector("[data-leading] [class*='border-plate-line']")!;
+    expect(plate.className).not.toContain("shadow");
+  });
+
+  it("puts a dot on the chip of an entry with an open session", async () => {
+    setup({ addresses: true });
+    useVaultStore.setState({ activeVaultId: "v1" } as never);
+    open("e1");
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(rowOf("web-01").querySelector("[data-live]")).not.toBeNull();
+    expect(rowOf("db-01").querySelector("[data-live]")).toBeNull();
+    act(() => useOpenSessionsStore.setState({ sessions: [] }));
+    expect(rowOf("web-01").querySelector("[data-live]")).toBeNull();
+  });
+
+  it("puts no dot on the entry of a page that failed to load, though the main process still holds its session", async () => {
+    setup({ addresses: true });
+    useVaultStore.setState({ activeVaultId: "v1" } as never);
+    open("e1");
+    act(() => useSessionStore.setState({ sessions: [{ id: "s1", type: "web", title: "web-01", status: "disconnected" }] }));
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(rowOf("web-01").querySelector("[data-live]")).toBeNull();
+    expect(rowOf("web-01")).toHaveAccessibleDescription("127.0.0.1");
+    act(() => {
+      useSessionStore.setState({ sessions: [] });
+      useOpenSessionsStore.setState({ sessions: [] });
+    });
+  });
+
+  it("names a row by the entry's name alone and says the rest in its description", async () => {
+    setup({ addresses: true });
+    useVaultStore.setState({ activeVaultId: "v1" } as never);
+    open("e1");
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    expect(rowOf("web-01")).toHaveAccessibleName("web-01");
+    expect(rowOf("web-01")).toHaveAccessibleDescription("Connected, 127.0.0.1");
+    expect(rowOf("Production")).toHaveAccessibleName("Production");
+    expect(rowOf("Production")).toHaveAccessibleDescription("2 entries");
+    expect(rowOf("Databases")).toHaveAccessibleDescription("1 entry");
+    act(() => useOpenSessionsStore.setState({ sessions: [] }));
+  });
+});
+
+describe("EntryTree on its sheet", () => {
+  it("has the same 6px above its rows and below them", async () => {
+    setup();
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    // With the sheet's own 4px: 2 above; below, 8px of drop strip of which 2 lie under the last row and 4 on the sheet's space.
+    expect(screen.getByRole("tree")).toHaveClass("pt-0.5");
+    expect(document.querySelector("[data-cv-tree-root-drop]")).toHaveClass("h-2", "-mt-0.5", "-mb-1", "rounded-md");
   });
 });
 
@@ -175,7 +311,11 @@ describe("EntryTree flat mode", () => {
   it("labels each group in title case without uppercase or letter spacing", async () => {
     setup();
     render(<EntryTree searchQuery="01" />);
-    const label = (await screen.findByText("Production / Databases")).parentElement as HTMLElement;
+    const label = await screen.findByTitle("Production / Databases");
+    expect(label.textContent).toBe("Production / Databases");
+    expect([...label.children].map((part) => part.textContent)).toEqual(["Production", " / Databases"]);
+    expect(label.firstElementChild).toHaveClass("min-w-0", "truncate");
+    expect(label.lastElementChild).toHaveClass("shrink-0");
     expect(label.className).toMatch(/\bh-row\b/);
     expect(label.className).not.toMatch(/\bpt-2\b/);
     expect(label.parentElement?.className).toContain("mt-2");
@@ -184,8 +324,7 @@ describe("EntryTree flat mode", () => {
     expect(label.className).toContain("text-meta");
     expect(label.className).toContain("font-semibold");
     expect(label.className).toContain("text-ink-muted");
-    expect(label.title).toBe("Production / Databases");
-    expect(screen.getByText("Production").parentElement?.title).toBe("Production");
+    expect(screen.getByTitle("Production").textContent).toBe("Production");
   });
 
   it("keeps the empty texts", async () => {
@@ -431,7 +570,7 @@ describe("EntryTree keyboard", () => {
     const tree = screen.getByRole("tree");
     expect(tree.getAttribute("aria-label")).toBeTruthy();
     expect(screen.getAllByRole("treeitem").map((r) => r.getAttribute("aria-level"))).toEqual(["1", "2", "3", "2", "1", "1"]);
-    expect(rowsInTabOrder().map((r) => r.textContent)).toEqual(["Production"]);
+    expect(rowsInTabOrder()).toEqual([rowOf("Production")]);
     expect(tree.querySelectorAll("button, a, input").length).toBe(0);
   });
 
@@ -578,6 +717,18 @@ describe("EntryTree delete confirmation", () => {
     useSyncStore.setState({ state: null } as never);
   });
 
+  it("gives the focus to the next row once the one that had it is gone", async () => {
+    setup();
+    useEntryStore.setState({ deleteEntry: vi.fn(async (id: string) => useEntryStore.setState({ entries: ENTRIES.filter((e) => e.id !== id) })) } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    rowOf("db-01").focus();
+    await menuFor("db-01", "delete");
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(rowOf("web-01")).toHaveFocus());
+    expect(screen.queryByText("db-01")).toBeNull();
+  });
+
   it("says nothing about getting an item back when nothing keeps it", async () => {
     setup();
     useSyncStore.setState({ state: null } as never);
@@ -613,6 +764,23 @@ describe("EntryTree move to", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: /Databases/ }));
     await waitFor(() => expect(moveEntries).toHaveBeenCalledWith(["e3"], { folder_id: "f2" }, undefined));
+  });
+
+  it("gives the focus to the row in its new place, though the row it had was taken away", async () => {
+    setup();
+    const moveEntries = vi.fn(async () => {
+      useEntryStore.setState({ entries: ENTRIES.map((e) => (e.id === "e3" ? { ...e, folder_id: "f2" } : e)) });
+      return { moved: 1, failed: 0 };
+    });
+    useEntryStore.setState({ moveEntries } as never);
+    render(<EntryTree />);
+    await screen.findByText("db-01");
+    rowOf("Runbook").focus();
+    const before = rowOf("Runbook");
+    await menuFor("Runbook", "move_to");
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Databases/ }));
+    await waitFor(() => expect(rowOf("Runbook")).toHaveFocus());
+    expect(rowOf("Runbook")).not.toBe(before);
   });
 
   it("moves a folder to the top level, and will not offer the folder itself or where it is now", async () => {

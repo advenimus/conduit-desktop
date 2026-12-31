@@ -2,9 +2,8 @@ import { useState } from "react";
 import { invoke } from "../../../lib/electron";
 import { useSessionStore } from "../../../stores/sessionStore";
 import type { WebTabInfo } from "../../../stores/webTabStore";
-import { CloseIcon, GlobeIcon, PlusIcon } from "../../../lib/icons";
-import { IconButton, cx } from "../../ui";
-import { COLOR_TRANSITION } from "../../ui/cx";
+import { PlusIcon } from "@conduit/design-system/icons";
+import { IconButton, IconSlot, SubTab, SubTabList } from "@conduit/design-system";
 
 interface WebSubTabBarProps {
   sessionId: string;
@@ -24,8 +23,7 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
     invoke("web_session_switch_tab", { sessionId, tabId }).catch(console.error);
   };
 
-  const handleCloseTab = async (e: React.MouseEvent, tabId: string) => {
-    e.stopPropagation();
+  const handleCloseTab = async (tabId: string) => {
     try {
       const result = await invoke<{ lastTab: boolean }>("web_session_close_tab", { sessionId, tabId });
       if (result.lastTab) {
@@ -86,66 +84,48 @@ export default function WebSubTabBar({ sessionId, tabs, activeTabId }: WebSubTab
   };
 
   return (
-    <div className="flex-none h-8 bg-editor border-b border-divider flex items-center gap-0.5 px-1 overflow-x-auto scrollbar-none">
-      {tabs.map((tab, index) => {
-        const isActive = tab.id === activeTabId;
-        const isDragging = dragIndex === index;
-        const isDropTarget = dropIndex === index && dragIndex !== null && dragIndex !== index;
+    <div className="flex shrink-0 items-end gap-0.5 border-b border-hairline bg-sheet pl-0.5 pr-2 pt-1.5">
+      <SubTabList label="Pages of this session">
+        {tabs.map((tab, index) => {
+          const isDragging = dragIndex === index;
+          const isDropTarget = dropIndex === index && dragIndex !== null && dragIndex !== index;
+          const name = tab.title || safeHostname(tab.url);
 
-        return (
-          <div
-            key={tab.id}
-            draggable
-            onDragStart={(e) => handleDragStart(e, index)}
-            onDragOver={(e) => handleDragOver(e, index)}
-            onDragLeave={() => setDropIndex(null)}
-            onDrop={(e) => handleDrop(e, index)}
-            onDragEnd={handleDragEnd}
-            onClick={() => handleSwitchTab(tab.id)}
-            data-active={isActive ? "" : undefined}
-            data-drop-target={isDropTarget ? "" : undefined}
-            data-dragging={isDragging ? "" : undefined}
-            className={cx(
-              "group flex h-7 min-w-0 max-w-48 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 text-meta", COLOR_TRANSITION,
-              isActive ? "bg-selected text-ink" : "text-ink-muted hover:bg-hover",
-              isDragging && "opacity-50",
-              // An inset bar marks the drop position without shifting the row.
-              isDropTarget && "shadow-[inset_2px_0_0_var(--c-accent)]",
-            )}
-          >
-            {/* Favicon */}
-            {tab.faviconImage ? (
-              <img
-                src={tab.faviconImage}
-                alt=""
-                className="size-4 shrink-0"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = "none";
-                }}
-              />
-            ) : (
-              <GlobeIcon size={16} className="shrink-0 text-ink-muted" />
-            )}
-
-            {/* Title */}
-            <span className="min-w-0 flex-1 truncate">
-              {tab.title || safeHostname(tab.url)}
-            </span>
-
-            {/* Close button, shown on hover as today */}
-            <IconButton
-              size="sm"
-              icon={CloseIcon}
-              label="Close tab"
-              onClick={(e) => handleCloseTab(e, tab.id)}
-              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          return (
+            <SubTab
+              key={tab.id}
+              shrinks
+              selected={tab.id === activeTabId}
+              onSelect={() => handleSwitchTab(tab.id)}
+              icon={tab.faviconImage ? <Favicon key={tab.faviconImage} image={tab.faviconImage} /> : "globe"}
+              label={name}
+              title={name}
+              onClose={() => void handleCloseTab(tab.id)}
+              closeLabel="Close tab"
+              draggable
+              onDragStart={(e) => handleDragStart(e, index)}
+              onDragOver={(e) => handleDragOver(e, index)}
+              onDragLeave={() => setDropIndex(null)}
+              onDrop={(e) => handleDrop(e, index)}
+              onDragEnd={handleDragEnd}
+              dropBefore={isDropTarget}
+              dragging={isDragging}
+              data-active={tab.id === activeTabId ? "" : undefined}
+              data-drop-target={isDropTarget ? "" : undefined}
+              data-dragging={isDragging ? "" : undefined}
             />
-          </div>
-        );
-      })}
-
-      {/* New tab button */}
-      <IconButton icon={PlusIcon} label="New tab" onClick={handleNewTab} />
+          );
+        })}
+      </SubTabList>
+      <span className="mb-1 flex h-control-sm shrink-0 items-center">
+        <IconButton size="sm" icon={PlusIcon} label="New tab" onClick={handleNewTab} />
+      </span>
     </div>
   );
+}
+
+function Favicon({ image }: { image: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <IconSlot icon="globe" className="shrink-0" />;
+  return <img src={image} alt="" className="size-4 shrink-0" onError={() => setBroken(true)} />;
 }

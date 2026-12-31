@@ -1,6 +1,6 @@
 import { useVaultStore } from "../../stores/vaultStore";
 import { useFrontVaultName } from "../vault-panel/useFrontVaultName";
-import { AlertTriangleIcon, CloudIcon, CloudOffIcon } from "../../lib/icons";
+import { AlertTriangleIcon, CloudIcon, CloudOffIcon } from "@conduit/design-system/icons";
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
@@ -38,7 +38,7 @@ export default function CloudSyncIndicator() {
 
   if (status === "syncing") {
     return (
-      <div className="flex size-toolbar shrink-0 animate-pulse items-center justify-center text-ink-muted" title={named("Syncing...")}>
+      <div className="flex size-toolbar shrink-0 animate-pulse motion-reduce:animate-none items-center justify-center text-ink-muted" title={named("Syncing...")}>
         <CloudIcon size={16} />
       </div>
     );

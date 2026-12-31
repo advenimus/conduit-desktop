@@ -132,7 +132,7 @@ A vault owned by your production account is refused on the local stack ("This va
 npm run dev:electron:owner-bypass
 ```
 
-This only works in an unpackaged preview build, never writes the vault's owner tag, and shows an "Owner check skipped (dev)" banner. `CONDUIT_DEV_VAULT_DEVICE_LIMIT` is the sibling override for the device limit. Both are explained in `docs/PLAN_ENFORCEMENT.md` section 4.12.
+This only works in an unpackaged preview build, never writes the vault's owner tag, and shows an "Owner check skipped (dev)" banner. Its X hides it for the rest of the day. `CONDUIT_DEV_VAULT_DEVICE_LIMIT` is the sibling override for the device limit. Both are explained in `docs/PLAN_ENFORCEMENT.md` section 4.12.
 
 ## Mail
 

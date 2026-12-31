@@ -25,11 +25,14 @@ function sameLineage(state: SyncStateResponse, lineageId: string): boolean {
 
 /**
  * Applies a `sync:state-changed` payload. Returns null when the event cannot be placed
- * (no state yet, or another vault), so the caller refreshes from `sync_get_state`.
+ * (no state yet, or another vault), so the caller refreshes from `sync_get_state`. A vault whose changes
+ * are published leaves the pending list, or its row would call them unsynced once it is locked.
  */
 export function withStatus(prev: SyncStateResponse | null, status: SyncStatus): SyncStateResponse | null {
   if (prev === null || !sameLineage(prev, status.lineageId)) return null;
-  return { ...prev, status };
+  const saved = !status.pendingPublish && prev.pendingVaults.some((p) => p.lineageId === status.lineageId);
+  const pendingVaults = saved ? prev.pendingVaults.filter((p) => p.lineageId !== status.lineageId) : prev.pendingVaults;
+  return { ...prev, status, pendingVaults };
 }
 
 function sideFilesPrompt(status: SyncStatus | null | undefined): Extract<SyncPrompt, { kind: "side-files" }> | null {

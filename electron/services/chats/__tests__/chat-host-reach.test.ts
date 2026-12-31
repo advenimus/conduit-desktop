@@ -47,7 +47,7 @@ describe("a chat's vault reach", () => {
   it('reaches every open vault by default, and records nothing for it', async () => {
     const { h, reaches, reachEvents } = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'hi');
+    await h.send(chatId, h.typed('hi'));
     expect(reaches.of(chatId)).toEqual(ALL_OPEN_VAULTS);
     expect(reachEvents()).toEqual([]);
   });
@@ -57,7 +57,7 @@ describe("a chat's vault reach", () => {
     const chatId = h.start('claude', { reach: WORK });
     expect(reaches.of(chatId)).toEqual(WORK);
     expect(published).toEqual([]);
-    await h.send(chatId, 'hi');
+    await h.send(chatId, h.typed('hi'));
     expect(published).toEqual([
       { chatId, event: { type: 'vault_reach', reach: WORK } },
       { chatId, event: { type: 'user_message', text: 'hi' } },
@@ -67,7 +67,7 @@ describe("a chat's vault reach", () => {
   it('changes at once when the user changes it, and the change is recorded', async () => {
     const { h, reaches, reachEvents } = host();
     const chatId = h.start('claude', { reach: WORK });
-    await h.send(chatId, 'hi');
+    await h.send(chatId, h.typed('hi'));
     await h.setReach(chatId, CLINIC);
     expect(reaches.of(chatId)).toEqual(CLINIC);
     await h.setReach(chatId, ALL_OPEN_VAULTS);
@@ -84,7 +84,7 @@ describe("a chat's vault reach", () => {
     const chatId = h.start('claude', { reach: WORK });
     await h.setReach(chatId, CLINIC);
     expect(reachEvents()).toEqual([]);
-    await h.send(chatId, 'hi');
+    await h.send(chatId, h.typed('hi'));
     expect(reachEvents().map((p) => p.event)).toEqual([
       { type: 'vault_reach', reach: WORK },
       { type: 'vault_reach', reach: CLINIC },

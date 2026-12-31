@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { SerializedToast, SerializedToastAction } from "../../types/toast";
 
-export type ToastType = "success" | "error" | "warning" | "info";
+export type ToastType = "success" | "error" | "warning" | "waiting" | "info";
 
 export interface ToastAction {
   label: string;
@@ -78,6 +78,9 @@ export const toast = {
     addFn(buildToast("error", title, messageOrOptions)),
   warning: (title: string, messageOrOptions?: ToastParam) =>
     addFn(buildToast("warning", title, messageOrOptions)),
+  /** A question to the user, with the hand every waiting question has. */
+  waiting: (title: string, messageOrOptions?: ToastParam) =>
+    addFn(buildToast("waiting", title, messageOrOptions)),
   info: (title: string, messageOrOptions?: ToastParam) =>
     addFn(buildToast("info", title, messageOrOptions)),
   dismiss: (id: string) => removeFn(id),
@@ -86,6 +89,8 @@ export const toast = {
 
 const MAX_VISIBLE = 5;
 const DEFAULT_DURATION_MS = 5000;
+/** A little longer than --c-motion-close, so the message has faded before its place closes. */
+const LEAVE_MS = 140;
 /** A toast that waited out an absence stays at least this long after the window comes back. */
 const MIN_SHOWN_AFTER_RETURN_MS = 2000;
 
@@ -177,7 +182,7 @@ export function ToastController() {
           return next;
         });
       }
-    }, 200);
+    }, LEAVE_MS);
     timersRef.current.set(`anim:${id}`, animTimer);
   }, []);
 

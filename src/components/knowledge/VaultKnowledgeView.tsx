@@ -1,12 +1,12 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { isStale, needsReview, readKb, type KbKind } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
-import { Button, EmptyState, PageHeader, SearchInput, SectionHeader, Select } from "../ui";
+import { Button, Card, cx, EmptyState, PageHeader, SearchInput, SectionHeader, Select, Tray, TrayCard, TraySheet } from "@conduit/design-system";
 import ArticleRow from "./ArticleRow";
 import { KNOWLEDGE_SESSION_ID } from "../../lib/dashboardSessions";
 import NewArticleDialog from "./NewArticleDialog";
 import { contentOf, KIND_META, type ArticleItem } from "./kbUi";
-import { CONTENT_WIDTH } from "../dashboard/pageLayout";
+import { LIST_WIDTH, PAGE_X } from "../dashboard/pageLayout";
 
 type ScopeFilter = "all" | "asset" | "folder" | "vault";
 type StateFilter = "all" | "review" | "stale" | "archived";
@@ -23,6 +23,7 @@ export default function VaultKnowledgeView() {
   const [author, setAuthor] = useState<AuthorFilter>("all");
   const [state, setState] = useState<StateFilter>("all");
   const [creating, setCreating] = useState(false);
+  const reviewTitleId = useId();
 
   const articles: ArticleItem[] = useMemo(
     () => hiddenEntries.flatMap((entry) => {
@@ -33,6 +34,14 @@ export default function VaultKnowledgeView() {
   );
   const now = new Date().toISOString();
   const reviewQueue = articles.filter((a) => needsReview(a.kb));
+
+  const clearFilters = () => {
+    setQuery("");
+    setKind("all");
+    setScope("all");
+    setAuthor("all");
+    setState("all");
+  };
 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const listed = articles
@@ -59,11 +68,19 @@ export default function VaultKnowledgeView() {
         ? (folders.find((f) => f.id === a.entry.folder_id)?.name ?? "Folder")
         : "Vault";
 
+  const rowsOf = (list: ArticleItem[]) => (
+    <>
+      {list.map((a) => (
+        <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
+      ))}
+    </>
+  );
+
   return (
-    <div className="@container flex h-full flex-1 flex-col overflow-y-auto bg-editor [--row-surface:var(--c-editor)]" data-cv-knowledge-view="">
-      <div className="border-b border-divider py-5">
+    <div className="@container flex h-full flex-1 flex-col overflow-y-auto bg-sheet" data-cv-knowledge-view="">
+      <div className="shrink-0 border-b border-hairline py-5">
         <PageHeader
-          className={`${CONTENT_WIDTH} px-6`}
+          className={cx(LIST_WIDTH, PAGE_X)}
           title="Knowledge"
           meta={`${articles.length} ${articles.length === 1 ? "article" : "articles"} that agents and you keep about this vault`}
           actions={
@@ -74,27 +91,27 @@ export default function VaultKnowledgeView() {
         />
       </div>
 
-      <div className={`${CONTENT_WIDTH} px-6 py-6`}>
-        <div className="mb-4 flex items-center gap-2">
-          <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge" aria-label="Search knowledge" wrapperClassName="min-w-40 flex-1" />
-          <Select width="filter" value={kind} onChange={(e) => setKind(e.target.value as KbKind | "all")} aria-label="Kind">
+      <div className={cx(LIST_WIDTH, PAGE_X, "py-5")}>
+        <div className="mb-4 grid grid-cols-2 gap-2 @lg:grid-cols-4 @3xl:grid-cols-[minmax(0,1fr)_8.75rem_7.5rem_6.5rem_8.75rem]">
+          <SearchInput value={query} onChange={setQuery} placeholder="Search knowledge" aria-label="Search knowledge" wrapperClassName="col-span-2 @lg:col-span-4 @3xl:col-span-1" />
+          <Select value={kind} onChange={(e) => setKind(e.target.value as KbKind | "all")} aria-label="Kind">
             <option value="all">All kinds</option>
             {(Object.keys(KIND_META) as KbKind[]).map((k) => (
               <option key={k} value={k}>{KIND_META[k].label}</option>
             ))}
           </Select>
-          <Select width="filter" value={scope} onChange={(e) => setScope(e.target.value as ScopeFilter)} aria-label="Where">
+          <Select value={scope} onChange={(e) => setScope(e.target.value as ScopeFilter)} aria-label="Where">
             <option value="all">Everywhere</option>
             <option value="asset">Assets</option>
             <option value="folder">Folders</option>
             <option value="vault">Vault</option>
           </Select>
-          <Select width="filter" value={author} onChange={(e) => setAuthor(e.target.value as AuthorFilter)} aria-label="Edited by">
+          <Select value={author} onChange={(e) => setAuthor(e.target.value as AuthorFilter)} aria-label="Edited by">
             <option value="all">Anyone</option>
             <option value="agent">Agents</option>
             <option value="user">You</option>
           </Select>
-          <Select width="filter" value={state} onChange={(e) => setState(e.target.value as StateFilter)} aria-label="State">
+          <Select value={state} onChange={(e) => setState(e.target.value as StateFilter)} aria-label="State">
             <option value="all">Active</option>
             <option value="review">Needs review</option>
             <option value="stale">Due for a check</option>
@@ -106,31 +123,25 @@ export default function VaultKnowledgeView() {
           articles.length === 0 ? (
             <EmptyState icon="notes" title="No knowledge yet" description="Agents add articles as they work on your assets" />
           ) : (
-            <EmptyState compact flush title="No articles match" />
+            <EmptyState icon="search" title="No articles match these filters" action={<Button onClick={clearFilters}>Clear filters</Button>} />
           )
+        ) : reviewFirst.length > 0 ? (
+          <div className="space-y-6">
+            <section aria-labelledby={reviewTitleId} data-cv-knowledge-review="">
+              <Tray>
+                <SectionHeader
+                  on="tray"
+                  titleId={reviewTitleId}
+                  title={`Needs review (${reviewFirst.length})`}
+                  description="Agent edits you have not seen, and articles flagged as out of date"
+                />
+                <TraySheet>{rowsOf(reviewFirst)}</TraySheet>
+              </Tray>
+            </section>
+            {others.length > 0 && <TrayCard title="Everything else">{rowsOf(others)}</TrayCard>}
+          </div>
         ) : (
-          <>
-            {reviewFirst.length > 0 && (
-              <section className="mb-6" data-cv-knowledge-review="">
-                <SectionHeader title={`Needs review (${reviewFirst.length})`} description="Agent edits you have not seen, and articles flagged as out of date" />
-                <div className="-mx-2">
-                  {reviewFirst.map((a) => (
-                    <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
-                  ))}
-                </div>
-              </section>
-            )}
-            {others.length > 0 && (
-              <section>
-                {reviewFirst.length > 0 && <SectionHeader title="Everything else" />}
-                <div className="-mx-2">
-                  {others.map((a) => (
-                    <ArticleRow key={a.entry.id} entry={a.entry} kb={a.kb} context={contextOf(a)} host={KNOWLEDGE_SESSION_ID} />
-                  ))}
-                </div>
-              </section>
-            )}
-          </>
+          <Card inset="rows">{rowsOf(others)}</Card>
         )}
       </div>
 

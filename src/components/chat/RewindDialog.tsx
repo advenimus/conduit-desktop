@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Dialog, DialogBody, DialogFooter, DialogHeader, Spinner } from "../ui";
+import { Button, Checkbox, Dialog, DialogBody, DialogFooter, DialogHeader, Spinner } from "@conduit/design-system";
 import { useChatStore, type RewindPlan } from "../../stores/chatStore";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { toolActionText } from "./toolActions";
@@ -28,7 +28,7 @@ function StaysDone({ plan }: { plan: RewindPlan }) {
           <li key={action.id}>{actionText(action)}</li>
         ))}
       </ul>
-      <p>To undo these, ask the agent after the rewind, or do it by hand.</p>
+      <p className="mt-1.5">To undo these, ask the agent after the rewind, or do it by hand.</p>
     </div>
   );
 }
@@ -78,8 +78,8 @@ export default function RewindDialog({ messageId, text, onClose }: Props) {
   return (
     <Dialog open onClose={onClose} title="Rewind to before this message?" width={480} layout="custom">
       <DialogHeader icon="rewind" />
-      <DialogBody className="flex flex-col gap-3 pb-4">
-        <blockquote className="line-clamp-3 whitespace-pre-wrap border-l-2 border-divider pl-3 text-body text-ink-secondary">{text}</blockquote>
+      <DialogBody>
+        <blockquote className="line-clamp-3 whitespace-pre-wrap border-l-2 border-line-strong pl-3 text-body text-ink-secondary">{text}</blockquote>
         {plan ? (
           <>
             <p data-cv-rewind-sessions="" className="text-meta text-ink-muted">

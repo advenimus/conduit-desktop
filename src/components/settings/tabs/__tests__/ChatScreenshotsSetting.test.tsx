@@ -38,6 +38,14 @@ describe("saved chat screenshots in Settings", () => {
     expect(await screen.findByText("3 screenshots saved")).toBeTruthy();
   });
 
+  it("keeps the count and the button together in the row the live tests read", async () => {
+    render(<ChatScreenshotsSetting />);
+    const line = await screen.findByText("3 screenshots saved");
+    const row = document.querySelector("[data-cv-chat-screenshots-setting]")!;
+    expect(row).toContainElement(line);
+    expect(row).toContainElement(screen.getByRole("button", { name: "Delete screenshots now" }));
+  });
+
   it("deletes every saved screenshot after a confirm, and the open chat shows them as removed", async () => {
     useChatStore.setState({
       transcript: applyChatEvents(newTranscript("claude"), [

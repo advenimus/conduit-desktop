@@ -45,6 +45,8 @@ import { secretCommandRefusal } from './secret-command.js';
 import { handlerAsksItself, requestClass, requestRisk, savedCommandOf, savedCommandText } from './request-classes.js';
 import { describeRequest, requestTargetId } from './request-detail.js';
 import { gateChatCall, type ChatGateDeps } from './chat-call-gate.js';
+import { callerLeft, type CallerLeft } from './caller-left.js';
+import { replyStops } from '../services/chats/reply-stops.js';
 import { toolCallPasses } from '../services/chats/tool-call-passes.js';
 import { chatApprovals } from '../services/chats/chat-approvals.js';
 import { requestAsset } from './request-asset.js';
@@ -52,7 +54,7 @@ import { answerCovers } from '../services/ai/answered-risk.js';
 import { savedExternalAgentMode } from '../services/ai/approval-mode.js';
 import { modeUnderLock } from '../services/ai/full-auto-lock.js';
 import { agentSessionTokens } from '../services/agent-session-tokens.js';
-import { currentChat, runAsCaller, runInSession } from '../services/request-caller.js';
+import { currentChat, runAsCaller, runInSession, runWhileWanted } from '../services/request-caller.js';
 import { fullAutoAllowed, readSettings } from '../ipc/settings.js';
 import { actingSessionId, parseAgentIdentity } from './agent-requests.js';
 import { errorResponse, successResponse, type IpcResponse } from './ipc-response.js';
@@ -84,6 +86,8 @@ import { chatReaches } from '../services/chats/chat-reach.js';
 import { chatVaultActs } from '../services/chats/chat-vault-acts.js';
 import { agentDisplayName } from './agent-names.js';
 import type { ConduitVault } from '../services/vault/vault.js';
+import type { WebTabInfo } from '../services/web/tab.js';
+import { webOrigin } from '../services/web/script-residue.js';
 import { entryNameIn, pairingRefusal, type RequestVault, type VaultResolution } from './request-vault.js';
 import type { AgentIdentity } from './session-claims.js';
 import { runWithAgentClaims } from './agent-sessions.js';
@@ -110,6 +114,15 @@ const NO_VAULT_FOR_EXTERNAL_AGENTS =
 /** A local shell or a page an agent opens is of no vault: no vault's lock closes it while another vault stays open. */
 function vaultlessOrigin(agent: AgentIdentity | null): SessionOrigin {
   return { vault: null, entryId: null, openedBy: agentOpener(agent) };
+}
+
+/**
+ * A web session's tab as agents get it: without the icon image, which is for the app's tab bar, and
+ * without the names in an untrusted certificate, which the server wrote and could word as instructions.
+ * The warning gives only its site: a redirect could have put a typed secret in the rest of its address.
+ */
+function tabForAgent({ faviconImage: _image, certWarning, ...tab }: WebTabInfo) {
+  return { ...tab, certWarning: certWarning && { origin: webOrigin(certWarning.url), error: certWarning.error } };
 }
 
 function sessionOpenedBy(state: AppState, sessionId: string, agent: AgentIdentity | null): boolean {
@@ -182,6 +195,7 @@ export async function handleRequest(
     return logRequest({ type: String(request.type), payload: {}, agent: request.agent, token: request.token }, actionLoggingFor(state, externalAgents, null), async () => refused);
   }
   const valid = checked.ok;
+  const left = callerLeft(valid, signal, { passes: toolCallPasses, stops: replyStops });
   // Chosen from the registry alone; a refusal names open vaults, so it is answered only after the switch check.
   const resolution = chooseVaultInReach<ConduitVault>(valid, state, chatReaches.of(toolCallPasses.chatOf(valid.token)?.id));
   const reached = resolution.kind === 'reached' ? resolution.vault : null;
@@ -190,7 +204,7 @@ export async function handleRequest(
   const admitted = externalAgentsRefusal(callerOf(valid, externalAgents), externalAgents) === null;
   const savedCommand = admitted ? savedCommandOf(valid, reached?.unlocked() ?? null) : null;
   const typedBefore = typedLines.before(valid, state);
-  return logRequest(valid, actionLoggingFor(state, externalAgents, reached, { savedCommand, typedBefore }), () => answerRequest(valid, state, resolution, savedCommand, signal, waiting));
+  return logRequest(valid, actionLoggingFor(state, externalAgents, reached, { savedCommand, typedBefore }), () => answerRequest(valid, state, resolution, savedCommand, left, signal, waiting));
 }
 
 async function answerRequest(
@@ -198,6 +212,7 @@ async function answerRequest(
   state: AppState,
   resolution: VaultResolution<ConduitVault>,
   savedCommand: string | null,
+  left: CallerLeft,
   signal?: AbortSignal,
   waiting?: () => void,
 ): Promise<IpcResponse> {
@@ -244,11 +259,14 @@ async function answerRequest(
     chatVaultActs.note(toolCallPasses.chatOf(request.token)?.id, reached.ref());
     // An agent acting in a trusted vault keeps its trust from ending for lack of use.
     noteAgentUse(reached.reached().map((v) => v.label.id));
-    return typedLines.send(request, state, () => inRdpInputTurn(r, state, async () => refusal() ?? dispatchRequest(r, state, agent, reached, gate, savedCommand)));
+    return typedLines.send(request, state, () => inRdpInputTurn(r, state, async () => refusal() ?? runWhileWanted(left, () => dispatchRequest(r, state, agent, reached, gate, savedCommand))));
   };
   // A chat that ended is told so by the chat gate rather than that the session is another chat's.
   const notOwner = toolCallPasses.ended(request.token) ? null : anotherChatRefusal(request, toolCallPasses.chatOf(request.token), state.mcpConnections);
   if (notOwner) return notOwner;
+  // Before the user is asked about a call of a reply they stopped.
+  const gone = left();
+  if (gone) return gone;
   const inRiskyTurn = async (run: () => Promise<IpcResponse>): Promise<IpcResponse> => {
     const session = sessionOf(request, state);
     const risky = requestRisk(request, savedCommand, typedLines.before(request, state)) !== null;
@@ -285,7 +303,7 @@ async function answerRequest(
               const covered = answerCovers({ riskyText: riskOf(checked), inputs }, { riskyText: riskOf(line), inputs: now });
               return seenOtherwise || !covered ? errorResponse('COMMAND_CHANGED', LINE_CHANGED) : null;
             };
-            const refused = (now: number) => takenOverRefusal(request, state) ?? changed(now);
+            const refused = (now: number) => left() ?? takenOverRefusal(request, state) ?? changed(now);
             return refused(typedLines.inputs(request, state))
               ?? secretCommandRefusal(request, r, line, () => requestRisk(request, savedCommand, line))
               ?? dispatch(r, () => refused(typedLines.inputs(request, state, { out: true })));
@@ -869,8 +887,7 @@ async function dispatchRequest(
         const { session_id } = request.payload as { session_id: string };
         try {
           const { tabs, activeTabId } = state.webManager.getTabList(session_id);
-          // The icon image is for the app's tab bar; agents get its address.
-          return successResponse({ tabs: tabs.map(({ faviconImage: _image, ...tab }) => tab), active_tab_id: activeTabId });
+          return successResponse({ tabs: tabs.map(tabForAgent), active_tab_id: activeTabId });
         } catch (e) {
           return errorResponse('WEB_ERROR', String(e));
         }

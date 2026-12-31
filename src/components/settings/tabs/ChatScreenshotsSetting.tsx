@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../../../lib/electron";
-import { Button, SettingsRow } from "../../ui";
+import { Button, SettingsRow } from "@conduit/design-system";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
 import { useChatStore } from "../../../stores/chatStore";
@@ -38,28 +38,33 @@ export default function ChatScreenshotsSetting() {
     await refresh();
   };
 
+  const line = savedLine(count);
   return (
+    // The live tests read the count and the button through this hook.
     <SettingsRow
+      data-cv-chat-screenshots-setting=""
       title="Screenshots in chats"
       control={
-        <span data-cv-chat-screenshots-setting="" className="flex items-center gap-3">
-          <span className="text-meta text-ink-muted tabular-nums">{savedLine(count)}</span>
-          <Button size="sm" disabled={count === 0} onClick={() => setConfirming(true)}>
-            Delete screenshots now
-          </Button>
-        </span>
+        <Button size="sm" disabled={count === 0} onClick={() => setConfirming(true)}>
+          Delete screenshots now
+        </Button>
       }
       description="Conduit keeps its copy encrypted for 30 days. Claude Code and Codex keep the screenshots in their own chat history, which Conduit leaves alone."
     >
-      {confirming && (
-        <ConfirmDialog
-          title="Delete saved screenshots?"
-          message="Conduit's copy of every screenshot in your chats on this computer is deleted. The chats stay. Claude Code and Codex keep the screenshots in their own chat history."
-          confirmLabel="Delete"
-          variant="danger"
-          onConfirm={() => void deleteAll()}
-          onCancel={() => setConfirming(false)}
-        />
+      {(line || confirming) && (
+        <>
+          {line && <p className="text-meta text-ink-muted tabular-nums">{line}</p>}
+          {confirming && (
+            <ConfirmDialog
+              title="Delete saved screenshots?"
+              message="Conduit's copy of every screenshot in your chats on this computer is deleted. The chats stay. Claude Code and Codex keep the screenshots in their own chat history."
+              confirmLabel="Delete"
+              variant="danger"
+              onConfirm={() => void deleteAll()}
+              onCancel={() => setConfirming(false)}
+            />
+          )}
+        </>
       )}
     </SettingsRow>
   );

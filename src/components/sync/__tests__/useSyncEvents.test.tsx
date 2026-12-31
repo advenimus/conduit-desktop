@@ -40,6 +40,27 @@ describe("useSyncEvents: several vaults open", () => {
     useVaultStore.setState({ openVaults: [view("A"), view("B")], activeVaultId: "B" });
   });
 
+  const stateReads = () => invoke.mock.calls.filter(([channel]) => channel === "sync_get_state").length;
+
+  it("reads the sync state again when a vault in the background is locked, so its row can say what is not synced", async () => {
+    render(<SyncLayer />);
+    await waitFor(() => expect(stateReads()).toBeGreaterThan(0));
+    await new Promise((done) => setTimeout(done, 0));
+    const before = stateReads();
+    useVaultStore.setState({ openVaults: [{ ...view("A"), unlocked: false }, view("B")] });
+    await waitFor(() => expect(stateReads()).toBe(before + 1));
+  });
+
+  it("does not read it again when an open vault only changes its name", async () => {
+    render(<SyncLayer />);
+    await waitFor(() => expect(stateReads()).toBeGreaterThan(0));
+    await new Promise((done) => setTimeout(done, 0));
+    const before = stateReads();
+    useVaultStore.setState({ openVaults: [{ ...view("A"), name: "Office" }, view("B")] } as never);
+    await new Promise((done) => setTimeout(done, 0));
+    expect(stateReads()).toBe(before);
+  });
+
   it("a vault in the background taken by another device does not lock the vault in front and shows no blocking notice", () => {
     render(<SyncLayer />);
     handlers.get("vault:session-displacing")?.({ lineageId: "A", reason: "takeover", byDeviceName: "iPhone" });

@@ -175,7 +175,7 @@ export async function userDeleted(deps: Deps, userId: string): Promise<void> {
 }
 
 /** The nightly run starts no other account after this, because the function has 30 seconds for all of its work. */
-const ACCOUNTS_UNTIL_MS = 12_000;
+const ACCOUNTS_UNTIL_MS = 14_000;
 
 /** Accounts are deleted, or made with an ID that is taken, one by one. Many at once mean that Appwrite is not whole, for example halfway through a restore. */
 export const MAX_ACCOUNTS_IN_ONE_NIGHT = 5;
@@ -356,30 +356,9 @@ async function correctLiveAccess(deps: Deps, now: number, inTime: () => boolean)
   return corrected;
 }
 
-/** The two pg_cron jobs, and what other work left undone. */
-export async function nightly(deps: Deps): Promise<Record<string, number>> {
-  const clock = deps.now ?? Date.now;
-  const now = clock();
-  const before = (ms: number) => () => clock() - now < ms;
-  const inTime = before(ACCOUNTS_UNTIL_MS);
-  const counts: Record<string, number> = {};
-  const purge = async (table: string, column: string, before: number, only: readonly Filter[] = []) => {
-    const spec = tableSpec(table);
-    const rows = await deps.store.list(spec, [...only, { column, op: 'lt', value: new Date(before).toISOString() }]);
-    for (let i = 0; i < rows.length; i += 90) {
-      await inUnit(deps, async (engine) => {
-        for (const r of rows.slice(i, i + 90)) await engine.deleteRow(spec, r);
-      });
-    }
-    counts[table] = rows.length;
-  };
-  await purge('vault_audit_log', 'created_at', now - 730 * DAY);
-  await purge('personal_vault_sessions', 'heartbeat_at', now - 30 * DAY);
-  await purge('rate_limits', 'updated_at', now - DAY);
-  await purge('device_auth_requests', 'created_at', now - DAY);
-  await purge('pairings', 'expires_at', now, [{ column: 'status', op: 'eq', value: 'pending' }]);
-  /** One that cannot be done tonight keeps none of the others from its work. */
-  const job = async (name: string, run: () => Promise<Record<string, number>>) => {
+/** One that cannot be done tonight keeps none of the others from its work. */
+export function jobsInto(counts: Record<string, number>) {
+  return async (name: string, run: () => Promise<Record<string, number>>): Promise<void> => {
     try {
       Object.assign(counts, await run());
     } catch (e) {
@@ -387,6 +366,29 @@ export async function nightly(deps: Deps): Promise<Record<string, number>> {
       counts.jobs_failed = (counts.jobs_failed ?? 0) + 1;
     }
   };
+}
+
+/** The two pg_cron jobs, and what other work left undone. `now` is when the function started, because its time counts from there. */
+export async function nightly(deps: Deps, now = (deps.now ?? Date.now)(), counts: Record<string, number> = {}): Promise<Record<string, number>> {
+  const clock = deps.now ?? Date.now;
+  const before = (ms: number) => () => clock() - now < ms;
+  const inTime = before(ACCOUNTS_UNTIL_MS);
+  const job = jobsInto(counts);
+  const purge = (table: string, column: string, before: number, only: readonly Filter[] = []) => job(`clean-up of ${table}`, async () => {
+    const spec = tableSpec(table);
+    const rows = await deps.store.list(spec, [...only, { column, op: 'lt', value: new Date(before).toISOString() }]);
+    for (let i = 0; i < rows.length; i += 90) {
+      await inUnit(deps, async (engine) => {
+        for (const r of rows.slice(i, i + 90)) await engine.deleteRow(spec, r);
+      });
+    }
+    return { [table]: rows.length };
+  });
+  await purge('vault_audit_log', 'created_at', now - 730 * DAY);
+  await purge('personal_vault_sessions', 'heartbeat_at', now - 30 * DAY);
+  await purge('rate_limits', 'updated_at', now - DAY);
+  await purge('device_auth_requests', 'created_at', now - DAY);
+  await purge('pairings', 'expires_at', now, [{ column: 'status', op: 'eq', value: 'pending' }]);
   await job('is_team_member', async () => ({ is_team_member: await correctIsTeamMember(deps, inTime) }));
   await job('report of teams without an owner', async () => {
     const unowned = await deps.store.list(TEAMS, [{ column: 'owner_id', op: 'eq', value: NO_ACCOUNT }, { column: 'stripe_subscription_id', op: 'isnot', value: null }]);

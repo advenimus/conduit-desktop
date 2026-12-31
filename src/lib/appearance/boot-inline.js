@@ -1,4 +1,4 @@
-/* Pre-paint appearance boot (spec 6.2), inlined into every HTML shell by the conduitAppearanceBoot() Vite
+/* Pre-paint appearance boot, inlined into every HTML shell by the conduitAppearanceBoot() Vite
    plugin, which also replaces the two JSON placeholders. Plain ES5: it runs before any bundle loads.
    The migration mirrors migrate.ts and electron/services/appearance-migration.ts (parity-tested). */
 (function () {
@@ -10,7 +10,7 @@
     iconPack: "conduit-icon-pack",
     version: "conduit-appearance-version"
   };
-  // The mirrors of the retired settings keys (spec 6.1), removed at every boot.
+  // The mirrors of the retired settings keys, removed at every boot.
   var RETIRED_KEYS = ["conduit-platform-theme", "conduit-density"];
   var root = document.documentElement;
 
@@ -61,7 +61,7 @@
     return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
   }
 
-  // max(2, the stored integer): a higher version was written by a later build and is never written back as 2.
+  // max(the table's version, the stored integer): a higher version was written by a later build and is never lowered.
   function keptVersion(value) {
     var stored = Number(value);
     return isFinite(stored) && Math.floor(stored) === stored && stored > TABLE.version ? stored : TABLE.version;
@@ -73,15 +73,21 @@
     return retired !== undefined ? retired : scheme;
   }
 
+  // A stored pack; Lucide from before the version that made Phosphor the default moves with it, once.
+  function savedPack(raw) {
+    var move = TABLE.packMove;
+    return raw.icon_pack === move.from && Number(raw.appearance_version) < move.since ? move.to : raw.icon_pack;
+  }
+
   function migrate(raw) {
     var d = TABLE.defaults;
     var theme = pick(raw.theme, TABLE.themes, d.theme);
     var version = keptVersion(raw.appearance_version);
-    if (Number(raw.appearance_version) >= TABLE.version) {
+    if (Number(raw.appearance_version) >= TABLE.schemesSince) {
       return {
         version: version,
         color_scheme: pick(retiredOr(raw.color_scheme), TABLE.schemes, d.color_scheme),
-        icon_pack: pick(raw.icon_pack, TABLE.iconPacks, d.icon_pack),
+        icon_pack: pick(savedPack(raw), TABLE.iconPacks, d.icon_pack),
         theme: theme
       };
     }

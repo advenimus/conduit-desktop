@@ -18,13 +18,15 @@ function draw(vault: PanelVault, collapsed = false) {
 }
 
 describe("a vault section's body", () => {
-  it("draws the tree flush under the header, with no guide line or odd indent of its own", () => {
+  it("lays the tree on a sheet on the vault's tray", () => {
     const body = draw(HOME)!;
-    expect(body.className).not.toMatch(/\[|border-l/);
+    expect(body).toHaveAttribute("data-tray-sheet");
+    expect(body).toHaveClass("bg-sheet");
+    expect(body.parentElement).toHaveClass("bg-tray");
     expect(body.querySelector("[data-testid=tree]")).not.toBeNull();
   });
 
-  it("draws no body while the vault is collapsed or locked", () => {
+  it("is only the tray while the vault is collapsed or locked", () => {
     expect(draw(HOME, true)).toBeNull();
     expect(draw({ ...HOME, state: "locked" })).toBeNull();
   });

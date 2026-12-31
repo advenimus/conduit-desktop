@@ -38,6 +38,15 @@ export function visibleRows<N extends NavNode>(nodes: readonly N[], expanded: Re
   return rows;
 }
 
+/** The row that takes the focus when `removed` rows go, with all that is inside them: the next one that stays, else the one before. */
+export function rowAfterRemoving(rows: readonly NavRow[], removed: ReadonlySet<string>): string | null {
+  const gone = new Set<string>();
+  for (const row of rows) if (removed.has(row.id) || (row.parentId !== null && gone.has(row.parentId))) gone.add(row.id);
+  const first = rows.findIndex((row) => gone.has(row.id));
+  const stays = (row: NavRow) => !gone.has(row.id);
+  return (rows.slice(first + 1).find(stays) ?? rows.slice(0, Math.max(first, 0)).reverse().find(stays))?.id ?? null;
+}
+
 /** What a key does on the row `currentId`, or null when the tree leaves the key alone. */
 export function treeKeyAction(event: NavKey, rows: readonly NavRow[], currentId: string): NavAction | null {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;

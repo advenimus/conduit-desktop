@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { invoke } from "../../lib/electron";
-import { DEFAULT_SCHEME } from "../../lib/schemes";
+import { DEFAULT_SCHEME, Button, Callout, Dialog, DialogFooter, DialogHeader, PageHeader } from "@conduit/design-system";
 import SettingsNav from "./SettingsNav";
-import { settingsPageTitle } from "./settingsPages";
+import { SettingsPageArea } from "./SettingsPageArea";
+import { settingsPageIntro, settingsPageTitle } from "./settingsPages";
 import GeneralTab from "./tabs/GeneralTab";
 import AppearanceTab from "./tabs/AppearanceTab";
 import SessionTerminalTab from "./tabs/SessionTerminalTab";
@@ -27,8 +28,7 @@ import { HARDCODED_RDP_DEFAULTS, HARDCODED_WEB_DEFAULTS, HARDCODED_TERMINAL_DEFA
 import { useSettingsStore } from "../../stores/settingsStore";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useEntryStore } from "../../stores/entryStore";
-import { DEFAULT_ICON_PACK } from "../../lib/icons";
-import { Button, Callout, Dialog, DialogFooter, DialogHeader, PageHeader } from "../ui";
+import { DEFAULT_ICON_PACK } from "@conduit/design-system/icons";
 import type { ThemeChangeDetail } from "../../lib/appearance/useAppearance";
 import { mergeChangedSettings } from "./settings-merge";
 import { errorText } from "../../lib/errorText";
@@ -37,11 +37,11 @@ import { toast } from "../common/Toast";
 
 export type { SettingsTab } from "./SettingsHelpers";
 
-/** Today's max-w-3xl (spec 4.8, D-18). */
-const SETTINGS_WIDTH = 768;
+/** Wide enough that a hint inside a card has the 510px it had on the bare page; it still fits an 860px window. */
+const SETTINGS_WIDTH = 800;
 
 /** The body grows with the window, so a long tab shows more of itself on a tall screen. */
-const SETTINGS_BODY_HEIGHT = "h-[clamp(500px,70vh,720px)]";
+const SETTINGS_BODY_HEIGHT = "h-[clamp(31.25rem,70vh,45rem)]";
 
 const NO_VAULT_OPEN = "No vault is open. Open a vault to change its settings.";
 
@@ -116,8 +116,9 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
     allow_external_agents: false,
     external_agent_mode: "ask_for_changes",
   });
-  const originalSettingsRef = useRef<Settings | null>(null);
-  const changed = originalSettingsRef.current !== null && JSON.stringify(settings) !== JSON.stringify(originalSettingsRef.current);
+  /** What is saved right now; the form is compared with it. */
+  const [saved, setSaved] = useState<Settings | null>(null);
+  const changed = saved !== null && JSON.stringify(settings) !== JSON.stringify(saved);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -127,7 +128,7 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
       try {
         const loaded = await invoke<Settings>("settings_get");
         setSettings(loaded);
-        originalSettingsRef.current = { ...loaded };
+        setSaved(loaded);
       } catch (err) {
         console.error("Failed to load settings:", err);
       }
@@ -139,10 +140,9 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
   useEffect(
     () =>
       useSettingsStore.subscribe((now, before) => {
-        const original = originalSettingsRef.current;
-        if (now.fullAutoAllowed || !before.fullAutoAllowed || original === null) return;
+        if (now.fullAutoAllowed || !before.fullAutoAllowed) return;
         const moved = (s: Settings): Settings => (s.external_agent_mode === "full_auto" ? { ...s, external_agent_mode: "ask_for_changes" } : s);
-        originalSettingsRef.current = moved(original);
+        setSaved((s) => s && moved(s));
         setSettings(moved);
       }),
     [],
@@ -153,7 +153,7 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
     setError(null);
 
     try {
-      await saveChangedSettings(settings, originalSettingsRef.current);
+      await saveChangedSettings(settings, saved);
 
       // Refresh the cached session defaults store
       await useSettingsStore.getState().refresh();
@@ -171,13 +171,13 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
 
   const handleCancel = useCallback(() => {
     // Revert live-previewed scheme to what it was on dialog open
-    if (originalSettingsRef.current) {
-      dispatchThemeChange(originalSettingsRef.current);
+    if (saved) {
+      dispatchThemeChange(saved);
       // Revert live-previewed UI scale
-      window.electron?.send?.("set-zoom-factor", originalSettingsRef.current.ui_scale ?? 1);
+      window.electron?.send?.("set-zoom-factor", saved.ui_scale ?? 1);
     }
     onClose();
-  }, [onClose]);
+  }, [onClose, saved]);
 
   const requestCancel = useCallback(() => {
     if (changed) setConfirmDiscard(true);
@@ -190,7 +190,7 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
     const rdp = updatedSettings.session_defaults_rdp;
     try {
       await saveRdpDefaults(rdp);
-      if (originalSettingsRef.current) originalSettingsRef.current = { ...originalSettingsRef.current, session_defaults_rdp: rdp };
+      setSaved((s) => s && { ...s, session_defaults_rdp: rdp });
       await useSettingsStore.getState().refresh();
       // Reconnect all active RDP sessions in the background
       const rdpSessions = useSessionStore.getState().sessions.filter(
@@ -245,23 +245,25 @@ export default function SettingsDialog({ onClose, initialTab, initialVaultId }: 
 
   return (
     <Dialog open onClose={requestCancel} title="Settings" width={SETTINGS_WIDTH} layout="custom" data-cv-settings="">
-      <DialogHeader />
-      <div data-cv-settings-body="" className={`flex min-h-0 border-y border-divider ${SETTINGS_BODY_HEIGHT}`}>
+      <DialogHeader divided />
+      <div data-cv-settings-body="" className={`flex min-h-0 border-y border-hairline ${SETTINGS_BODY_HEIGHT}`}>
         <SettingsNav activeTab={activeTab} onTabChange={setActiveTab} />
-        <div className="min-w-0 flex-1 overflow-y-auto p-6 text-body text-ink-secondary">
+        {/* The key starts every page at its top. The scroll bar's 8px always stay free, so the cards of every page end on one line. */}
+        <SettingsPageArea key={activeTab}>
           <PageHeader
+            kind="entry"
             title={settingsPageTitle(activeTab)}
-            meta={vaultPage && vaults.length === 0 ? NO_VAULT_OPEN : undefined}
+            meta={vaultPage && vaults.length === 0 ? NO_VAULT_OPEN : settingsPageIntro(activeTab)}
             actions={vaultPage ? <SettingsVaultPicker vaults={vaults} value={vault?.id ?? null} onChange={pick} /> : undefined}
-            className="mb-6"
+            className="mb-5"
           />
           {renderTab()}
           {error && (
-            <Callout tone="danger" className="mt-6">
+            <Callout tone="danger" className="mt-5">
               {error}
             </Callout>
           )}
-        </div>
+        </SettingsPageArea>
       </div>
       <DialogFooter divided>
         {FORMLESS_TABS.has(activeTab) && !changed ? (

@@ -1,4 +1,5 @@
-import { Button } from "../ui";
+import { Button, SessionBar } from "@conduit/design-system";
+import CutText from "./CutText";
 import { useOpenSessionsStore } from "../../stores/openSessionsStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { sessionVaultLabel } from "../../lib/openSessionLabels";
@@ -18,25 +19,26 @@ export default function ManualSessionBar({ sessionId }: { sessionId: string }) {
     vault: { id: record.vault.vaultId, name: vaultName },
   };
   const startLabel = `Start a chat about ${record.name}`;
-  // The machine name is the bar's point: the meta gives way first, then "Opened by you" and the button's words drop in a narrow pane.
+  // The machine name is the bar's point: the meta gives way first and then the button's words are cut.
+  // In a narrow pane "Opened by you" and the button's words drop.
   return (
-    <div data-cv-manual-session-bar="" className="@container flex h-8 w-full shrink-0 items-center gap-2 border-b border-divider bg-editor px-3 text-meta">
-      <span data-cv-session-name="" className="max-w-3/5 shrink-0 truncate font-semibold text-ink">{record.name}</span>
-      <span data-cv-session-meta="" className="min-w-0 truncate text-ink-muted">{TYPE_NAMES[record.connectionType]} in {vaultName}</span>
+    <SessionBar data-cv-manual-session-bar="">
+      <CutText data-cv-session-name="" className="max-w-3/5 shrink-0 font-semibold text-ink">{record.name}</CutText>
+      <CutText data-cv-session-meta="" className="shrink-9999 text-ink-muted">{TYPE_NAMES[record.connectionType]} in {vaultName}</CutText>
       <span data-cv-session-opener="" className="hidden shrink-0 text-ink-muted @lg:inline">Opened by you</span>
       <span className="flex-1" />
       <Button
         size="sm"
-        variant="secondary"
         icon="message"
         aria-label={startLabel}
         title={startLabel}
         data-cv-start-chat-about=""
-        className="shrink-0 @max-xl:px-1"
+        iconWhenNarrow
+        truncate
         onClick={() => void startChatAboutAsset(target)}
       >
-        <span className="hidden @xl:inline">{startLabel}</span>
+        {startLabel}
       </Button>
-    </div>
+    </SessionBar>
   );
 }

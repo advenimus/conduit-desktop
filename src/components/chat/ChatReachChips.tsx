@@ -1,6 +1,7 @@
 import { Fragment, useRef, useState } from "react";
-import { IconSlot, Popover } from "../ui";
-import { composerControl } from "./composerControl";
+import { Button, IconSlot, Popover, cx } from "@conduit/design-system";
+import { CONTROL_WORDS } from "./composerControl";
+import ControlArrow from "./ControlArrow";
 import { toast } from "../common/Toast";
 import { useVaultStore } from "../../stores/vaultStore";
 import type { VaultReach } from "../../lib/chatEvents";
@@ -22,7 +23,6 @@ function Chips({ reach }: { reach: VaultReach }) {
     </>
   );
 }
-
 
 /** A vault icon, with the words beside it where the box is wide enough. */
 function Label() {
@@ -49,7 +49,7 @@ export default function ChatReachChips({ reach, editable, onChange }: {
   };
   if (!editable) {
     return (
-      <span data-cv-chat-reach="" className={composerControl({ className: "shrink-[4]" })} aria-label={`Can reach: ${names}`}>
+      <span data-cv-chat-reach="" className={cx(CONTROL_WORDS, "h-control-sm shrink-[4] px-2 text-meta text-ink-secondary")} aria-label={`Can reach: ${names}`}>
         <Label />
         <Chips reach={reach} />
       </span>
@@ -57,20 +57,24 @@ export default function ChatReachChips({ reach, editable, onChange }: {
   }
   return (
     <>
-      <button
+      <Button
         ref={anchor}
-        type="button"
+        variant="ghost"
+        size="sm"
         data-cv-chat-reach=""
         aria-label={`Can reach: ${names}`}
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={composerControl({ on: open, className: "shrink-[4]" })}
+        className="min-w-0 shrink-[4]"
       >
-        <Label />
-        <Chips reach={reach} />
-        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-muted" />
-      </button>
-      <Popover anchorRef={anchor} open={open} onClose={() => setOpen(false)}>
+        <span className={CONTROL_WORDS}>
+          <Label />
+          <Chips reach={reach} />
+          <ControlArrow />
+        </span>
+      </Button>
+      <Popover role="dialog" aria-label="Can reach" anchorRef={anchor} open={open} onClose={() => setOpen(false)}>
         <ChatReachPicker reach={reach} onChange={change} framed={false} />
       </Popover>
     </>

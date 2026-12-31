@@ -179,6 +179,10 @@ export class PageSecret {
   private marks = 0;
   /** The values typed into the page before this one, kept for one page: a form sent with GET carries them into the next address. */
   carried: readonly string[] = [];
+  /** Values typed into the page loaded now whose mark ended early. */
+  private ended: readonly string[] = [];
+  /** Values typed into the page before this one whose mark ended early there: its scripts could still put them in the next address. */
+  private endedBefore: readonly string[] = [];
 
   constructor(
     private readonly frame: () => PageFrame | null,
@@ -202,6 +206,14 @@ export class PageSecret {
   /** The values typed into the page now. */
   get typed(): readonly string[] {
     return unique(this.records.map((r) => r.value));
+  }
+
+  /**
+   * The values the tab's address or title could show: typed into the page before this one, or into this
+   * one, even when it no longer holds them. A load that is refused leaves its address on this page.
+   */
+  get maybeInAddress(): readonly string[] {
+    return unique([...this.carried, ...this.endedBefore, ...this.ended, ...this.typed]);
   }
 
   /** The page holds a secret and an agent's request reached it: the copy guard and the clipboard refusal apply. */
@@ -273,6 +285,7 @@ export class PageSecret {
     const ends = await this.look(frame, endCheckScript(values, noted), 'could not check whether a page still holds a typed secret');
     if (ends !== true || at.epoch !== this.epoch || at.marks !== this.marks || !this.checkable()) return;
     this.marked = false;
+    this.ended = unique([...this.ended, ...values]);
     this.records = [];
     this.startOver();
   }
@@ -296,6 +309,8 @@ export class PageSecret {
     this.carried = unique(own.map((r) => r.value));
     this.leftBehind = unique([...this.leftBehind, ...own.filter((r) => !NOT_PUT_BACK.has(r.how) || this.edited).map((r) => r.value)]);
     this.marked = false;
+    this.endedBefore = this.ended;
+    this.ended = [];
     this.records = [];
     this.edited = false;
     this.wasGiven = false;

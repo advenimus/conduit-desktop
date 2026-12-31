@@ -29,6 +29,15 @@ describe('a chat that was working when the record ends', () => {
     expect(workingAtEnd([said('hi'), call('t1'), asked('t1'), { type: 'question_taken_down', id: 't1', reason: 'agent_stopped' }])).toBe(true);
   });
 
+  it('reads nothing from a message found read once the chat opened again: it is told after its reply', () => {
+    const found: ChatEvent = { type: 'user_message', text: 'wait', midReply: true, waitingIds: ['w-1'] };
+    expect(workingAtEnd([said('hi'), ended, found])).toBe(false);
+    expect(workingAtEnd([said('hi'), { type: 'text_delta', text: 'wor' }, found])).toBe(true);
+    const locked: ChatEvent = { type: 'paused', reason: 'vault_locked', vault: { id: 'v', name: 'Work', kind: 'personal', path: null }, cause: 'locked', closed: [] };
+    expect(pausedChat([said('hi'), locked, found])?.lock?.vault.name).toBe('Work');
+    expect(pausedChat([said('hi'), locked, said('again'), ended])).toBeNull();
+  });
+
   it('reads a record that starts in the middle of a reply, as the end of a long chat is read', () => {
     const middle: ChatEvent[] = [
       { type: 'thinking' },

@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useId } from "react";
-import { TabPanel, Tabs, type TabItem } from "../ui";
+import { TabPanel, Tabs, Textarea, type TabItem } from "@conduit/design-system";
 import MarkdownRenderer from "./MarkdownRenderer";
 import type { ToolbarAction } from "./markdownToolbar";
 import FormattingBar from "./FormattingBar";
@@ -61,24 +61,28 @@ export default function MarkdownEditor({ value, onChange, placeholder = "Write m
   );
 
   return (
-    <div className="overflow-hidden rounded-md border border-input-border bg-input">
-      <Tabs idBase={idBase} items={TABS} value={tab} onChange={setTab} className="border-b border-divider" />
+    <div className="overflow-hidden rounded-md border border-edge bg-input has-[textarea:focus]:border-focus forced-colors:has-[textarea:focus]:outline-2">
+      <div className="border-b border-hairline">
+        <Tabs idBase={idBase} items={TABS} value={tab} onChange={setTab} />
+      </div>
 
       <TabPanel idBase={idBase} value={tab}>
         {tab === "write" ? (
           <>
-            <FormattingBar onAction={handleToolbar} ownerId={ownerId} onInsertRef={insertRef} className="border-b border-divider px-2 py-1" />
-            <textarea
+            <FormattingBar onAction={handleToolbar} ownerId={ownerId} onInsertRef={insertRef} className="flex h-part-title items-center border-b border-hairline px-2" />
+            <Textarea
               ref={textareaRef}
+              bare
+              resizable
+              mono
               value={value}
               onChange={(e) => onChange(e.target.value)}
               placeholder={placeholder}
               rows={minRows}
-              className="block w-full resize-y bg-transparent px-3 py-2 font-mono text-body text-(--c-input-fg) placeholder:text-(--c-input-placeholder)"
             />
           </>
         ) : (
-          <div className="min-h-32 overflow-y-auto px-3 py-2">
+          <div className="min-h-32 overflow-y-auto px-3 py-2.5">
             {value.trim() ? (
               <MarkdownRenderer content={value} />
             ) : (

@@ -3,12 +3,10 @@ import { useVaultStore } from "../../../stores/vaultStore";
 import CredentialPicker from "../../vault/CredentialPicker";
 import Field from "../Field";
 import type { GatewayLoginChoice } from "../gatewayForm";
-import { IconButton, PasswordInput, Radio, RadioGroup, TextInput, HINT_CLASS } from "../../ui";
+import { IconButton, PasswordInput, Radio, RadioGroup, TextInput, HINT_CLASS } from "@conduit/design-system";
 import SavedSecretNote from "../SavedSecretNote";
 import { typeSecret, type SecretDraft } from "../../../lib/savedSecret";
-
-const PICKER_BUTTON =
-  "h-control w-full rounded border border-input-border bg-input px-1.5 text-left text-body text-(--c-input-fg) hover:border-(--c-control-border)";
+import CredentialField from "./CredentialField";
 
 interface GatewayLoginTabProps {
   login: GatewayLoginChoice;
@@ -68,10 +66,15 @@ export default function GatewayLoginTab({
 
       {login === "saved" && (
         <Field label="Saved credential" group htmlFor={pickerId}>
-          <div className="flex items-center gap-1">
-            <button id={pickerId} type="button" onClick={() => setShowPicker(true)} className={PICKER_BUTTON}>
-              {credentialName ?? <span className="text-(--c-input-placeholder)">Choose a credential</span>}
-            </button>
+          <div className="flex items-center gap-2">
+            <CredentialField
+              id={pickerId}
+              credentialId={credentialId}
+              credentialName={credentialName}
+              placeholder="Choose a credential"
+              aria-invalid={(showErrors && !credentialId) || undefined}
+              onClick={() => setShowPicker(true)}
+            />
             {credentialId && (
               <IconButton size="sm" icon="close" label="Clear gateway credential" onClick={() => setCredentialId(null)} />
             )}

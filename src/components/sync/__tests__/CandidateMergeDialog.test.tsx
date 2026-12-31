@@ -50,4 +50,12 @@ describe("CandidateMergeDialog (spec 4.9)", () => {
     expect(screen.getByText("Missing from this copy (1)")).toBeInTheDocument();
     expect(screen.getByText("Delete the missing items from the vault too")).toBeInTheDocument();
   });
+
+  it("says each different value in one sentence: whose it is, the vault's and the copy's", async () => {
+    const changed = { key: { tbl: 1, rowId: "e1", reg: "host" }, label: "Host", rowTitle: "web-01", current: "10.0.0.5", incoming: "10.0.0.9", masked: false } as const;
+    showing(preview("replica", { changedFields: [changed] }));
+    const value = await screen.findByText("10.0.0.5");
+    expect(value.parentElement?.textContent).toBe("web-01 Host: 10.0.0.5 in the vault, 10.0.0.9 in the copy");
+    expect(value).toHaveClass("font-mono");
+  });
 });

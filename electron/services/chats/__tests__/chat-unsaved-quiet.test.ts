@@ -71,7 +71,7 @@ describe('a chat that is not saved on this computer', () => {
   it('reads and opens again after going quiet, from the copy kept in memory', async () => {
     const { host, resumed } = setUp();
     const chatId = host.start('claude');
-    await host.send(chatId, 'Check the backups');
+    await host.send(chatId, host.typed('Check the backups'));
     expect(await store.status()).toBe('not_saved');
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
     expect(host.isOpen(chatId)).toBe(true);
@@ -79,7 +79,7 @@ describe('a chat that is not saved on this computer', () => {
     const read = await store.read(chatId, OWNER);
     expect(read?.events.map((e) => e.type)).toEqual(['conversation', 'user_message', 'text_delta', 'turn_ended']);
 
-    await host.send(chatId, 'And the logs');
+    await host.send(chatId, host.typed('And the logs'));
     expect(resumed).toHaveLength(1);
     expect(resumed[0].sent).toEqual(['And the logs']);
     expect((await store.read(chatId, OWNER))?.events.filter((e) => e.type === 'user_message')).toHaveLength(2);

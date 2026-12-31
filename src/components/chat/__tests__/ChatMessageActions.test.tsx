@@ -99,16 +99,35 @@ describe("the menu at the end of a reply", () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("**Patched.** Run:\n\n```sh\nsudo reboot\n```\n"));
   });
 
-  it("sits inside the column, in the right gutter every row of the transcript keeps, so all rows share one right edge", () => {
+  it("sits beside the column, in the space the transcript keeps there, so every row and card ends on the column's own edge", () => {
     show(TURN);
     const button = screen.getByRole("button", { name: "Reply actions" });
     const menu = button.closest("[data-cv-message-menu]")!;
     const transcript = document.querySelector("[data-cv-chat-transcript]")!;
-    expect(button.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "top-0", "right-0"]));
-    expect(button.className).not.toMatch(/(^|\s)-right-/);
+    expect(button.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "-top-0.5", "-right-6"]));
     expect(menu.parentElement).toBe(transcript);
-    expect(menu.className.split(" ")).not.toContain("pr-7");
-    expect(transcript.className.split(" ")).toContain("*:pr-7");
+    // As wide as the button: narrower, and the chat would scroll sideways.
+    expect(transcript.className.split(" ")).toContain("p-6");
+    expect(transcript.className).not.toMatch(/\*:pr-/);
+  });
+
+  it("stands level with the first line, also when that is a folded row, whose words start lower", () => {
+    const call: ChatEvent[] = [
+      { type: "tool_call", id: "t1", name: "terminal_execute", input: { command: "uptime" } },
+      { type: "tool_result", id: "t1", output: "up 8 days", isError: false },
+    ];
+    const [asked, ...reply] = TURN;
+    const looks = (events: ChatEvent[]) => {
+      const view = show(events);
+      const classes = screen.getByRole("button", { name: "Reply actions" }).className.split(" ");
+      view.unmount();
+      return classes.filter((c) => /top-/.test(c));
+    };
+    expect(looks(TURN)).toEqual(["-top-0.5"]);
+    expect(looks([asked, ...call, ...reply])).toEqual(["top-0.5"]);
+    expect(looks([asked, { type: "thinking" }, { type: "thinking_delta", text: "Read the log." }, ...reply])).toEqual(["top-0.5"]);
+    // Thinking without words is not drawn, so the text is the first line.
+    expect(looks([asked, { type: "thinking" }, ...reply])).toEqual(["-top-0.5"]);
   });
 
   it("opens on right-click on the reply", () => {
@@ -158,6 +177,20 @@ describe("Copy on a code block", () => {
     expect(withLang.querySelector("pre button")).toBeNull();
     expect(header.compareDocumentPosition(withLang.querySelector("pre")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(plain.querySelector("[data-cv-code-header]")).toHaveTextContent("Code");
+  });
+
+  it("holds one code element, so the prose look for code in a sentence never reaches the block", () => {
+    render(<TextBlock content={"```sh\nuptime\n```\n"} />);
+    const block = document.querySelector("[data-cv-code-block]")!;
+    expect(block.querySelectorAll("code")).toHaveLength(1);
+    expect(block.querySelector("pre > code")).toHaveClass("language-sh");
+  });
+
+  it("select all inside a block takes its code alone", () => {
+    render(<TextBlock content={"Before.\n\n```sh\nuptime\n```\n\nAfter."} />);
+    const pre = document.querySelector("[data-cv-code-block] pre")!;
+    expect(fireEvent.keyDown(pre, { key: "a", metaKey: true })).toBe(false);
+    expect(window.getSelection()?.toString().trim()).toBe("uptime");
   });
 
   it("shows the error toast when the clipboard can't be reached", async () => {

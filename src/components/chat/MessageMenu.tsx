@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { IconButton, Menu, MenuItem, Popover, cx, type IconSource } from "../ui";
+import { IconButton, Menu, MenuItem, Popover, cx, type IconSource } from "@conduit/design-system";
 
 export interface MessageMenuItem {
   id: string;
@@ -27,15 +27,18 @@ function pointAnchor(p: Point, focusTarget: () => void): HTMLElement {
 export default function MessageMenu({
   label,
   items,
-  align,
+  turn,
+  startsWithRow = false,
   className,
   children,
 }: {
   label: string;
   /** With none there is no menu: only the wrapper stays, so what it holds is not built again when the items come. */
   items: readonly MessageMenuItem[];
-  /** "end": the "..." sits left of a right-aligned message; "start": at the right of a full-width one, in the gutter the transcript gives every row. */
-  align: "start" | "end";
+  /** Whose message it is. The "..." stands left of yours, and beside the column at the first line of a reply, in the space the transcript keeps there. */
+  turn: "user" | "agent";
+  /** The reply starts with a folded row, whose words stand 4px lower than those of a text. */
+  startsWithRow?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -64,7 +67,7 @@ export default function MessageMenu({
 
   const hasMenu = items.length > 0;
   return (
-    <div data-cv-message-menu={hasMenu ? "" : undefined} onContextMenu={hasMenu ? openAtPointer : undefined} className={cx("group/message relative", className)}>
+    <div data-chat-turn={turn} data-cv-message-menu={hasMenu ? "" : undefined} onContextMenu={hasMenu ? openAtPointer : undefined} className={cx("group/message relative", className)}>
       {children}
       {hasMenu && (
         <>
@@ -73,12 +76,10 @@ export default function MessageMenu({
             icon="ellipsis"
             label={label}
             size="sm"
-            tone="inherit"
             className={cx(
-              "text-ink-muted opacity-0 transition-opacity duration-100 hover:text-ink focus-visible:opacity-100 group-hover/message:opacity-100",
-              open && "opacity-100",
-              "absolute",
-              align === "end" ? "bottom-1 -left-7" : "top-0 right-0",
+              "absolute focus-visible:opacity-100 group-hover/message:opacity-100",
+              open ? "opacity-100" : "opacity-0",
+              turn === "user" ? "bottom-1.5 -left-7" : cx("-right-6", startsWithRow ? "top-0.5" : "-top-0.5"),
             )}
             onClick={openAtButton}
           />

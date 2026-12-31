@@ -19,7 +19,6 @@ const TYPED_PW = 'verify-typed-new-pw-9Pd';
 const DIALOG = '[data-dialog-content]';
 
 const readClipboard = (ui, d) => ui.mainEval(d, ({ clipboard }) => clipboard.readText(), null, { label: 'read the clipboard' });
-const writeClipboard = (ui, d, text) => ui.mainEval(d, ({ clipboard }, t) => clipboard.writeText(t), text, { label: 'set the clipboard' });
 
 function clipboardHolds(ctx, d, value, label) {
   return ctx.waitFor(async () => (await readClipboard(ctx.ui, d)) === value, { timeoutMs: 10_000, label });
@@ -61,7 +60,7 @@ async function entryPage(ctx, device, ids) {
   const { ui } = ctx;
   await openInfo(device, ids.web);
   const code = await ctx.waitFor(async () => {
-    const text = await device.page.evaluate(() => document.querySelector('.tabular-nums')?.textContent?.replace(/\s/g, '') ?? '');
+    const text = await device.page.evaluate(() => document.querySelector('[data-cv-totp-code]')?.textContent?.replace(/\s/g, '') ?? '');
     return /^\d{6}$/.test(text) ? text : null;
   }, { timeoutMs: 15_000, label: 'the entry page shows a one-time password' });
   ctx.check(codesNear(S.seed).includes(code), `the entry page shows the seed's current code (${code}), worked out in the main process`);
@@ -129,8 +128,6 @@ async function editor(ctx, device, ids) {
 export async function secretsWriteOnly(ctx) {
   const { flows, ui } = ctx;
   const device = await ctx.launchDevice('wo');
-  const before = await readClipboard(ui, device);
-  ctx.run.onCleanup('put the clipboard back', () => writeClipboard(ui, device, before).catch(() => undefined));
   await flows.enterLocalMode(device);
   await flows.createVault(device, path.join(ctx.cloudDir, 'WriteOnly.conduit'), VAULT_PASSWORD);
   const ids = await seed(ctx, device);

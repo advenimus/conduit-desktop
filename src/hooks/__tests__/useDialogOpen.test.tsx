@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { Dialog } from "../../components/ui";
+import { Dialog } from "@conduit/design-system";
 import { useDialogOpen } from "../useDialogOpen";
 
 afterEach(cleanup);

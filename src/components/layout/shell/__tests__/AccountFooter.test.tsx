@@ -33,7 +33,7 @@ describe("AccountFooter", () => {
   it("is one 32px band under a hairline, level with the vault footer: the email, then Settings (Home is a pinned tab; Knowledge sits in the vault footer), then Sign Out", () => {
     setup("authenticated");
     expect(footer().className).toContain("border-t");
-    expect(footer().className).toContain("border-divider");
+    expect(footer().className).toContain("border-hairline");
     expect(footer().className).toContain("h-8");
     expect(footer().querySelectorAll(".border-t")).toHaveLength(0);
     expect(buttonsIn(footer()).map(describeButton)).toEqual([

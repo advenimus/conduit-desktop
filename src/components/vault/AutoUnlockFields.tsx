@@ -1,5 +1,5 @@
 import { useStartupVaultStore } from "../../stores/startupVaultStore";
-import { Button, Callout, Checkbox } from "../ui";
+import { Button, Callout, Checkbox } from "@conduit/design-system";
 
 /** The note that replaces the status line when the saved unlock did not work (docs/AUTO_UNLOCK.md 2.1). */
 export function AutoUnlockFallbackNote({ onTurnOff }: { onTurnOff: () => void }) {

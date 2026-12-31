@@ -128,7 +128,7 @@ describe('a chat the host let go of, opened in the window', () => {
   it('reads whole while quiet, numbered up to its last event, and still open', async () => {
     const a = app();
     a.host.start('claude');
-    await a.host.send(CHAT_ID, 'Check the backups');
+    await a.host.send(CHAT_ID, a.host.typed('Check the backups'));
     a.providers[0].stream('All four ');
     a.providers[0].stream('passed.');
     a.providers[0].finish();
@@ -144,12 +144,12 @@ describe('a chat the host let go of, opened in the window', () => {
   it('joins up with the events after it, read while the next reply opens the chat again and while it streams', async () => {
     const a = app();
     a.host.start('claude');
-    await a.host.send(CHAT_ID, 'Check the backups');
+    await a.host.send(CHAT_ID, a.host.typed('Check the backups'));
     a.providers[0].stream('All four passed.');
     a.providers[0].finish();
     await vi.advanceTimersByTimeAsync(CHAT_IDLE_STOP_MS);
 
-    const sending = a.host.send(CHAT_ID, 'And the logs');
+    const sending = a.host.send(CHAT_ID, a.host.typed('And the logs'));
     const whileOpening = a.read();
     await sending;
     const resumed = a.providers[1];
@@ -172,7 +172,7 @@ describe('a chat the host let go of, opened in the window', () => {
     it(`keeps the only copy of a chat that is not on disk (${saving}): it reads whole while quiet and takes its next message`, async () => {
       const a = app(saving);
       a.host.start('claude');
-      await a.host.send(CHAT_ID, 'Check the backups');
+      await a.host.send(CHAT_ID, a.host.typed('Check the backups'));
       a.providers[0].stream('All four passed.');
       a.providers[0].finish();
       await settle();
@@ -185,7 +185,7 @@ describe('a chat the host let go of, opened in the window', () => {
       expect(quiet.live).toBe(true);
       expect(applyChatEvents(newTranscript('claude'), quiet.events)).toEqual(a.truth());
 
-      await a.host.send(CHAT_ID, 'And the logs');
+      await a.host.send(CHAT_ID, a.host.typed('And the logs'));
       expect(a.providers).toHaveLength(2);
       a.providers[1].stream('Two warnings.');
       a.providers[1].finish();

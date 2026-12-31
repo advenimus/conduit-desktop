@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Callout } from "../ui";
+import { Button, Callout } from "@conduit/design-system";
 import ConfirmDialog from "../common/ConfirmDialog";
 import { toast } from "../common/Toast";
 import { useScheduledChatsStore } from "../../stores/scheduledChatsStore";
@@ -32,8 +32,8 @@ export default function ScheduledSavingNotice() {
   if (saving === "not_saved") {
     return (
       <Callout data-cv-scheduled-saving="not_saved" tone="warning" size="sm" className={NOTICE}>
-        Scheduled chats can't be saved on this computer because its secure storage is not available. They are kept until
-        Conduit quits.
+        Scheduled chats can't be saved because this computer's secure storage is not available. New ones are kept until
+        Conduit quits. Ones saved earlier are not lost, and opening Conduit again may bring them back.
       </Callout>
     );
   }

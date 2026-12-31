@@ -195,3 +195,26 @@ describe("a chat's sessions after its agent is done", () => {
     expect(closed).toEqual([]);
   });
 });
+
+describe("a chat's own events", () => {
+  const after = (...events: Array<Parameters<ChatSessionIdle['heard']>[1]>) => {
+    registry.register(record('s-1', byChat(CHAT_A)));
+    const told = events.map((event) => idle.heard(CHAT_A.id, event));
+    vi.advanceTimersByTime(AGENT_DONE_CLOSE_MS);
+    return { told, closed };
+  };
+
+  it('start and end its work', () => {
+    expect(after({ type: 'user_message', text: 'Check the backups', id: 'm-1' })).toEqual({ told: [true], closed: [] });
+    expect(after({ type: 'text_delta', text: 'On it' }, { type: 'turn_ended', outcome: 'done' })).toEqual({ told: [false, true], closed: ['s-1'] });
+  });
+
+  it.each([{ type: 'ended' }, { type: 'paused', reason: 'vault_locked', vault: { id: 'v-1', name: 'Work', kind: 'personal', path: null }, cause: 'locked', closed: [] }] as Array<Parameters<ChatSessionIdle['heard']>[1]>)('end its work too when it is $type', (event) => {
+    idle.agentWorking(CHAT_A.id);
+    expect(after(event)).toEqual({ told: [true], closed: ['s-1'] });
+  });
+
+  it('start no work with a message found read once its reply was over, so its sessions still close', () => {
+    expect(after({ type: 'user_message', text: 'Skip web-02', midReply: true })).toEqual({ told: [false], closed: ['s-1'] });
+  });
+});

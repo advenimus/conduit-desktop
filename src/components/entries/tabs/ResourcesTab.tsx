@@ -3,9 +3,11 @@ import { SOUND_OPTIONS } from "../../../lib/sessionOptions";
 import { invoke } from "../../../lib/electron";
 import DefaultableSelect from "../DefaultableSelect";
 import DefaultableCheckbox from "../DefaultableCheckbox";
+import FormRows from "../FormRows";
 import { toast } from "../../common/Toast";
-import { FolderIcon } from "../../../lib/icons";
-import { Button, IconButton, SettingsRow, TextInput } from "../../ui";
+import { FolderIcon } from "@conduit/design-system/icons";
+import { Button, IconButton, SettingsRow, TextInput } from "@conduit/design-system";
+import { titleWhenCut } from "../../../lib/cutTitle";
 
 interface ResourcesTabProps {
   config: Partial<RdpEntryConfig>;
@@ -45,14 +47,13 @@ export default function ResourcesTab({ config, onChange, globalDefaults }: Resou
   };
 
   return (
-    <div>
+    <FormRows>
       <SettingsRow
         title="Sound"
         htmlFor="entry-rdp-sound"
         control={
           <DefaultableSelect<string>
             id="entry-rdp-sound"
-            width="md"
             value={config.sound}
             defaultLabel={SOUND_OPTIONS.find((o) => o.value === globalDefaults.sound)?.label ?? "Play locally"}
             options={SOUND_OPTIONS}
@@ -82,8 +83,8 @@ export default function ResourcesTab({ config, onChange, globalDefaults }: Resou
         {sharedFolders.length > 0 && (
           <div className="space-y-2">
             {sharedFolders.map((folder, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <FolderIcon size={16} className="shrink-0 text-ink-muted" />
+              <div key={i} className="flex items-center gap-2 text-ink-muted">
+                <FolderIcon size={16} className="shrink-0" />
                 <div className="w-28 shrink-0">
                   <TextInput
                     value={folder.name}
@@ -92,23 +93,23 @@ export default function ResourcesTab({ config, onChange, globalDefaults }: Resou
                     aria-label="Share name"
                   />
                 </div>
-                <span className="flex-1 truncate font-mono text-meta text-ink-muted" title={folder.path}>
+                <span className="min-w-0 flex-1 truncate text-meta" onPointerEnter={titleWhenCut}>
                   {folder.path}
                 </span>
-                <IconButton
-                  size="sm"
-                  tone="inherit"
-                  icon={folder.readOnly ? "lock" : "lockOpen"}
-                  label={folder.readOnly ? "Read-only (click to allow writes)" : "Read and write (click to make read-only)"}
-                  onClick={() => updateSharedFolder(i, { readOnly: !folder.readOnly })}
-                  className="text-ink-muted"
-                />
-                <IconButton size="sm" tone="danger" icon="trash" label="Remove shared folder" onClick={() => removeSharedFolder(i)} />
+                <div className="-mr-1 flex shrink-0 items-center gap-0.5">
+                  <IconButton
+                    size="sm"
+                    icon={folder.readOnly ? "lock" : "lockOpen"}
+                    label={folder.readOnly ? "Read-only (click to allow writes)" : "Read and write (click to make read-only)"}
+                    onClick={() => updateSharedFolder(i, { readOnly: !folder.readOnly })}
+                  />
+                  <IconButton size="sm" tone="danger" icon="trash" label="Remove shared folder" onClick={() => removeSharedFolder(i)} />
+                </div>
               </div>
             ))}
           </div>
         )}
       </SettingsRow>
-    </div>
+    </FormRows>
   );
 }

@@ -3,7 +3,10 @@
  * The main process keeps a copy of the validation in electron/services/terminal-font.ts.
  */
 
-export const TERMINAL_FONT_FALLBACK = 'Menlo, Monaco, Consolas, "Courier New", monospace';
+/** Comes with the app (design-system/fonts), so it has to load before anything is measured with it. */
+export const BUILT_IN_TERMINAL_FONT = "JetBrains Mono";
+const SYSTEM_FONTS = 'Menlo, Monaco, Consolas, "Courier New", monospace';
+export const TERMINAL_FONT_FALLBACK = `"${BUILT_IN_TERMINAL_FONT}", ${SYSTEM_FONTS}`;
 export const MAX_FONT_FAMILY_LENGTH = 100;
 
 // The name is wrapped in double quotes inside a CSS font list, so anything that could close the
@@ -23,9 +26,38 @@ export function sanitizeFontFamily(raw: unknown): string {
   return [...name].some(isUnsafeChar) ? "" : name;
 }
 
+// The styles a terminal draws: a glyph drawn before its file arrives would stay in the wrong font.
+const TERMINAL_FACES = ["", "bold ", "italic ", "italic bold "];
+let builtInFontLoaded = false;
+let builtInFontLoading: Promise<void> | null = null;
+
+export function isBuiltInTerminalFontReady(): boolean {
+  return builtInFontLoaded || typeof document.fonts?.load !== "function";
+}
+
+/** Loads the terminal font that comes with the app. Never rejects: without it terminals use the system's fonts. */
+export function loadBuiltInTerminalFont(): Promise<void> {
+  if (isBuiltInTerminalFontReady()) return Promise.resolve();
+  builtInFontLoading ??= Promise.all(TERMINAL_FACES.map((face) => document.fonts.load(`${face}14px "${BUILT_IN_TERMINAL_FONT}"`)))
+    .then((faces) => {
+      if (faces.some((found) => found.length === 0)) throw new Error("The page has no such font");
+      builtInFontLoaded = true;
+    })
+    .catch((err: unknown) => console.warn(`[terminalFont] Could not load "${BUILT_IN_TERMINAL_FONT}"; terminals use the system's fonts`, err))
+    .finally(() => {
+      builtInFontLoading = null;
+    });
+  return builtInFontLoading;
+}
+
+/**
+ * The font list for a terminal, with the built-in font in it only once that is loaded: xterm measures its
+ * cells once per list, so a list naming a font that is still on its way would leave the grid wrong.
+ */
 export function buildTerminalFontStack(name: unknown): string {
   const safe = sanitizeFontFamily(name);
-  return safe ? `"${safe}", ${TERMINAL_FONT_FALLBACK}` : TERMINAL_FONT_FALLBACK;
+  const builtIn = isBuiltInTerminalFontReady() ? TERMINAL_FONT_FALLBACK : SYSTEM_FONTS;
+  return safe ? `"${safe}", ${builtIn}` : builtIn;
 }
 
 /** Waits until the browser has the font ready, so xterm measures its cells with it. */

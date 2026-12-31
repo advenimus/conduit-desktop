@@ -68,7 +68,7 @@ describe('a Codex chat with memory off', () => {
     const loads: string[] = [];
     const { host, events } = codexHost(s, loads);
     const chatId = host.start('codex', { memoryOff: true });
-    await host.send(chatId, 'SAY slow150 Hello from the stand-in model, streamed in parts.');
+    await host.send(chatId, host.typed('SAY slow150 Hello from the stand-in model, streamed in parts.'));
 
     expect(turnTexts(s)).toEqual([`${MEMORY_OFF_LINE}\n\nSAY slow150 Hello from the stand-in model, streamed in parts.`]);
     expect(loads).toEqual([]);
@@ -83,7 +83,7 @@ describe('a Codex chat with memory off', () => {
     const loads: string[] = [];
     const { host } = codexHost(s, loads);
     const chatId = host.start('codex');
-    await host.send(chatId, 'SAY slow150 Hello from the stand-in model, streamed in parts.');
+    await host.send(chatId, host.typed('SAY slow150 Hello from the stand-in model, streamed in parts.'));
     expect(turnTexts(s)[0]).toContain('<memories>');
     expect(loads).toEqual([chatId]);
   });

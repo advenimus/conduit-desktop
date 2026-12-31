@@ -8,9 +8,10 @@ import { useSessionStore, type ConnectionStatus } from "../../stores/sessionStor
 import { useSettingsStore } from "../../stores/settingsStore";
 import { toast } from "../common/Toast";
 import { formatFileSize } from "../../lib/format";
-import { connectionErrorText, friendlyConnectionError } from "../../lib/errorMessages";
-import { Button } from "../ui";
-import { SessionConnecting, SessionError, SessionStatePanel } from "./SessionStates";
+import { errorText } from "../../lib/errorText";
+import { Button } from "@conduit/design-system";
+import ConnectionError from "./ConnectionError";
+import { SessionConnecting, SessionPage, SessionPageTitle } from "./SessionStates";
 
 interface DirtyRegion {
   x: number;
@@ -62,7 +63,7 @@ interface RdpViewProps {
  * Renders the remote desktop display on a canvas and handles
  * mouse and keyboard input forwarding to the RDP session.
  */
-export default function RdpView({ sessionId, entryId: _entryId, isActive = true, width: initialWidth, height: initialHeight, rdpMode, enableHighDpi, enableClipboard, reconnecting, status = "connected", connectionError, onClose }: RdpViewProps) {
+export default function RdpView({ sessionId, entryId, isActive = true, width: initialWidth, height: initialHeight, rdpMode, enableHighDpi, enableClipboard, reconnecting, status = "connected", connectionError, onClose }: RdpViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [rdpWidth, setRdpWidth] = useState(initialWidth);
@@ -74,10 +75,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
   // (triggered by framebuffer/canvas drift) is still propagating through React.
   const resyncTargetRef = useRef<string>("");
   const [cursorStyle, setCursorStyle] = useState<string>("default");
-  const isConnected = useRef(status === "connected");
-  const [error, setError] = useState<string | null>(connectionError ?? null);
   const sessionMetadata = useSessionStore((s) => s.sessions.find((x) => x.id === sessionId)?.metadata);
-  const gatewayId = sessionMetadata?.gatewayId as string | null | undefined;
   const gatewayName = sessionMetadata?.gatewayName as string | null | undefined;
   const gatewayHost = sessionMetadata?.gatewayHost as string | null | undefined;
 
@@ -116,7 +114,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
               lastProgressTimeRef.current = 0;
               lastSpeedRef.current = undefined;
               invoke("rdp_clipboard_files_request", { sessionId }).catch((err) => {
-                toast.error("Download failed", String(err));
+                toast.error("Download failed", errorText(err, "Try the download again"));
               });
             },
           },
@@ -251,14 +249,6 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     };
   }, []);
 
-  // Reset local error state when reconnecting (status transitions to "connecting")
-  useEffect(() => {
-    if (status === "connecting") {
-      setError(null);
-      isConnected.current = false;
-    }
-  }, [status]);
-
   useRemoteClipboard({
     sessionId,
     protocol: "rdp",
@@ -299,14 +289,6 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
 
     return { width: w, height: h, desktopScaleFactor, deviceScaleFactor };
   }, [enableHighDpi]);
-
-  // Sync status prop to internal refs/state
-  useEffect(() => {
-    isConnected.current = status === "connected";
-    if (status === "disconnected" && connectionError) {
-      setError(connectionError);
-    }
-  }, [status, connectionError]);
 
   // Sync dimensions when props change (e.g. connecting→connected transition)
   useEffect(() => {
@@ -353,7 +335,6 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
         ctx.putImageData(new ImageData(clamped, width, height), x, y);
       }
     });
-    isConnected.current = true;
 
     return unlisten;
   }, [sessionId]);
@@ -363,19 +344,6 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
     const container = containerRef.current;
     if (status === "connected" && container) return reportOnScreen("rdp", sessionId, container);
   }, [sessionId, status]);
-
-  // Listen for session status changes (e.g., unexpected disconnect from resize crash)
-  useEffect(() => onSessionEvent<{ sessionId: string; status: string; error: string | null }>("rdp:status", sessionId, (change) => {
-    if (change.status !== "disconnected") return;
-    // Ignore disconnect events while reconnecting — the reconnect flow
-    // triggers rdp_disconnect which emits this event, but we don't want
-    // to show the error screen during the reconnection process.
-    const session = useSessionStore.getState().sessions.find((s) => s.id === sessionId);
-    if (session?.metadata?.reconnecting) return;
-
-    setError(change.error || "Session disconnected");
-    isConnected.current = false;
-  }), [sessionId]);
 
   // Listen for server-initiated resize events (RDPEDISP)
   useEffect(() => onSessionEvent<{ sessionId: string; width: number; height: number }>("rdp:resize", sessionId, ({ width, height }) => {
@@ -763,44 +731,32 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
 
   if (rdpMode === "xfreerdp") {
     return (
-      <SessionStatePanel className="h-full w-full">
-        <div className="mb-2 text-heading font-semibold text-ink">RDP session open in its own window</div>
-        <div className="text-body text-ink-muted">This server needs Network Level Authentication, so it opened in a FreeRDP window.</div>
+      <SessionPage sessionId={sessionId}>
+        <SessionPageTitle tone="neutral">RDP session open in its own window</SessionPageTitle>
+        <div className="max-w-md text-body text-balance text-ink-secondary">This server needs Network Level Authentication, so it opened in a FreeRDP window.</div>
         {onClose && (
-          <Button className="mt-4" onClick={onClose}>
+          <Button className="mt-5" onClick={onClose}>
             Disconnect
           </Button>
         )}
-      </SessionStatePanel>
+      </SessionPage>
     );
   }
 
   if (status === "connecting") {
-    return (
-      <SessionConnecting
-        text={reconnecting ? "Reconnecting..." : gatewayName ? `Connecting through gateway ${gatewayName}` : "Connecting to RDP session..."}
-        detail={reconnecting ? "Waiting for server to release previous session" : gatewayName ? gatewayHost ?? undefined : undefined}
-      />
-    );
+    if (reconnecting) return <SessionConnecting sessionId={sessionId} text="Reconnecting..." detail="Waiting for server to release previous session" />;
+    return <SessionConnecting sessionId={sessionId} text={gatewayName ? `Connecting through gateway ${gatewayName}` : undefined} detail={gatewayName ? gatewayHost ?? undefined : undefined} />;
   }
 
-  if (error || status === "disconnected") {
-    const friendly = error ? friendlyConnectionError(error, "rdp", { gateway: !!gatewayId }) : "Disconnected";
-    const rawText = error ? connectionErrorText(error) : null;
-    return (
-      <SessionError
-        message={friendly}
-        raw={rawText && friendly !== rawText ? rawText : null}
-        actions={onClose && <Button onClick={onClose}>Close</Button>}
-      />
-    );
+  if (status === "disconnected" || connectionError) {
+    return <ConnectionError sessionId={sessionId} entryId={entryId} error={connectionError ?? "Session disconnected"} sessionType="rdp" onClose={onClose} />;
   }
 
   return (
     <div
       ref={containerRef}
       data-session-keyboard
-      className="h-full w-full flex items-center justify-center bg-editor overflow-hidden outline-none relative"
+      className="h-full w-full flex items-center justify-center bg-sheet overflow-hidden outline-none relative"
       tabIndex={0}
       onClick={handleContainerClick}
       onKeyDown={handleKeyDown}
@@ -823,7 +779,7 @@ export default function RdpView({ sessionId, entryId: _entryId, isActive = true,
         onContextMenu={handleContextMenu}
       />
       {rdpMode && (
-        <div className="absolute bottom-1 right-2 text-meta text-white/20 pointer-events-none select-none">
+        <div className="absolute bottom-1 right-2 text-meta text-ink-muted opacity-40 pointer-events-none select-none">
           FreeRDP
         </div>
       )}

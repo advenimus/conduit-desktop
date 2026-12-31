@@ -1,4 +1,4 @@
-import { Button, Dialog } from "../ui";
+import { Button, Dialog, Fact, FactList } from "@conduit/design-system";
 import SeePlansLink from "../upgrade/SeePlansLink";
 
 interface ProVaultLockDialogProps {
@@ -57,16 +57,10 @@ export default function ProVaultLockDialog({
       <p>
         Without the Team plan, one person can use a team vault at a time. <SeePlansLink />
       </p>
-      <dl className="space-y-1">
-        <div className="flex items-center gap-2">
-          <dt className="text-ink-muted">In use by</dt>
-          <dd className="text-ink">{lockedByEmail}</dd>
-        </div>
-        <div className="flex items-center gap-2">
-          <dt className="text-ink-muted">Since</dt>
-          <dd className="text-ink">{formatLockTime(lockedAt)}</dd>
-        </div>
-      </dl>
+      <FactList>
+        <Fact label="In use by">{lockedByEmail}</Fact>
+        <Fact label="Since">{formatLockTime(lockedAt)}</Fact>
+      </FactList>
     </Dialog>
   );
 }

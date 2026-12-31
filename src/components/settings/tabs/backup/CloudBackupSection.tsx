@@ -4,10 +4,11 @@ import type { CloudBackupNotice, CloudSyncState } from "../../../../stores/vault
 import { cloudBackupNoticeText } from "./cloud-backup-notice";
 import { toast } from "../../../common/Toast";
 import BackupHistoryPanel from "../../../vault/BackupHistoryPanel";
-import { Button, Callout, SettingsRow, Switch } from "../../../ui";
+import { Button, Callout, SettingsRow, Switch } from "@conduit/design-system";
 import { planNote } from "../../../../lib/planCopy";
 import PlanBadge from "../../PlanBadge";
 import SeePlansLink from "../../../upgrade/SeePlansLink";
+import { SettingsSheet } from "../../SettingsSection";
 
 import { errorText } from "../../../../lib/errorText";
 import { formatDateTime } from "../../../../lib/format";
@@ -97,11 +98,18 @@ export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBac
   );
 
   return (
-    <div data-cv-cloud-backup-section="">
+    <SettingsSheet data-cv-cloud-backup-section="">
       <SettingsRow
         title="Cloud backup"
         badge={!allowed && <PlanBadge data-cv-cloud-backup-badge="" />}
-        description={enabled && showStatus && cloudSyncState ? statusText(cloudSyncState) : hint}
+        description={
+          enabled && showStatus && cloudSyncState ? (
+            <span className={cloudSyncState.status === "error" ? "text-danger" : "tabular-nums"}>{statusText(cloudSyncState)}</span>
+          ) : (
+            hint
+          )
+        }
+        wide
         toggle={<Switch data-cv-toggle="" checked={enabled} disabled={syncing || !allowed} onChange={() => void toggle()} />}
       >
         {(notice !== null || enabled) && (
@@ -132,6 +140,6 @@ export function CloudBackupSection({ vaultId, allowed, onOpenManager }: CloudBac
           </div>
         )}
       </SettingsRow>
-    </div>
+    </SettingsSheet>
   );
 }

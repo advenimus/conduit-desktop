@@ -1,18 +1,15 @@
-import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { isDialogOpen, subscribeDialogPresence, useDialogPresence } from "../dialogPresence";
-
-afterEach(cleanup);
+import { describe, expect, it, vi } from "vitest";
+import { holdDialogOpen, isDialogOpen, subscribeDialogPresence } from "../dialogPresence";
 
 const marked = () => document.documentElement.hasAttribute("data-cv-dialog-open");
 
 describe("whether a dialog is on screen", () => {
   it("is yes until the last of them has closed", () => {
-    const first = renderHook(() => useDialogPresence());
-    const second = renderHook(() => useDialogPresence());
-    first.unmount();
+    const closeFirst = holdDialogOpen();
+    const closeSecond = holdDialogOpen();
+    closeFirst();
     expect([isDialogOpen(), marked()]).toEqual([true, true]);
-    second.unmount();
+    closeSecond();
     expect([isDialogOpen(), marked()]).toEqual([false, false]);
   });
 
@@ -21,7 +18,7 @@ describe("whether a dialog is on screen", () => {
     const leaves = vi.fn();
     const off = subscribeDialogPresence(stays);
     subscribeDialogPresence(leaves)();
-    renderHook(() => useDialogPresence()).unmount();
+    holdDialogOpen()();
     expect(stays).toHaveBeenCalledTimes(2);
     expect(leaves).not.toHaveBeenCalled();
     off();

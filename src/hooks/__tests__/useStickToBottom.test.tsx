@@ -301,6 +301,14 @@ describe("a hidden chat", () => {
 });
 
 describe("jumping to the latest text", () => {
+  it("goes there at once when the system asks for less motion", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    open();
+    moveTo(100);
+    scroll.follow();
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1000, behavior: "auto" });
+  });
+
   it("scrolls smoothly, and text that arrives on the way does not stop it from following", () => {
     open();
     moveTo(100);

@@ -9,7 +9,7 @@ import {
 import { dashboardApi } from "../../../lib/dashboardApi";
 import ConfirmDialog from "../../common/ConfirmDialog";
 import { toast } from "../../common/Toast";
-import { Button, Checkbox, FormField, Popover, SECTION_LABEL_CLASS, Select } from "../../ui";
+import { Button, Checkbox, FormField, Popover, SECTION_LABEL_CLASS, Select } from "@conduit/design-system";
 import { passwordPeriodText } from "./attention";
 import { useHomeSettings } from "./useHomeSettings";
 import { useHomeVaults } from "./homeVaults";
@@ -57,7 +57,12 @@ export default function CustomizeMenu({ onHistoryCleared }: { onHistoryCleared: 
 
   return (
     <>
-      <Button ref={anchorRef} variant="ghost" size="sm" icon="settings" className="-mr-2" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <Button
+        ref={anchorRef}
+        icon="settings"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
         Customize
       </Button>
       <Popover anchorRef={anchorRef} open={open} onClose={() => setOpen(false)} placement="bottom-end" className="w-72" aria-label="Customize Home">
@@ -103,7 +108,7 @@ export default function CustomizeMenu({ onHistoryCleared }: { onHistoryCleared: 
               </Select>
             </FormField>
           </div>
-          <div className="border-t border-divider pt-3">
+          <div className="border-t border-hairline pt-3">
             <Button
               variant="link"
               size="sm"

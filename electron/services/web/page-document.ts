@@ -8,6 +8,8 @@
  * document it was asked for.
  */
 
+import { mustStillBeWanted } from '../request-caller.js';
+
 export const PAGE_CHANGED = 'The page changed before Conduit could act on it. Nothing was done.';
 
 export class PageChangedError extends Error {
@@ -52,5 +54,6 @@ export async function inCheckedDocument<T>(contents: LoadingContents, document: 
   const checked = document();
   while (!contents.isDestroyed() && document() === checked && loading(contents)) await untilLoaded(contents);
   if (contents.isDestroyed() || document() !== checked) throw new PageChangedError();
+  mustStillBeWanted();
   return run();
 }

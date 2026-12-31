@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { errorText } from "./chatActions";
-import { Button, Disclosure, IconButton, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner, StatusText, Switch, cx, type IconSource, type StatusTone } from "../ui";
+import { Button, Card, Disclosure, IconButton, ListRow, Menu, MenuItem, MenuSeparator, Popover, Spinner, StatusText, Switch, cx, type IconSource, type StatusTone } from "@conduit/design-system";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { modelParts } from "../chat/chatModelMenu";
@@ -17,7 +17,7 @@ const RESULT_TONES: Record<RunResult, StatusTone> = {
   running: "neutral",
   paused: "neutral",
   failed: "danger",
-  done: "neutral",
+  done: "success",
 };
 
 const RESULT_ICONS: Record<Exclude<RunResult, "running">, IconSource> = {
@@ -69,20 +69,30 @@ function RunHistory({ chat, runs, now, openChatId, openRun }: {
   const [all, setAll] = useState(false);
   const shown = all ? runs : runs.slice(0, RUNS_SHOWN);
   return (
-    <div role="group" aria-label={`Runs of ${chat.name}`} data-cv-scheduled-history="" className="flex flex-col">
-      {shown.map((run) => (
-        <div key={run.chatId} data-cv-scheduled-run={run.chatId} data-cv-scheduled-run-result={run.result}>
-          <ListRow
-            selected={run.chatId === openChatId}
-            meta={<RunResultText result={run.result} />}
-            onClick={() => openRun(run.chatId)}
-            title={`Open the run from ${runTimeLabel(run.startedAt, now).toLowerCase()}`}
-          >
-            <span className="tabular-nums">{runTimeLabel(run.startedAt, now)}</span>
-            {run.ranLate && <span className="ml-2 text-meta text-ink-muted" title="Started late, for a run time it missed">Ran late</span>}
-          </ListRow>
-        </div>
-      ))}
+    // With the rows' own space at the sides their words stand under "Runs".
+    <div role="group" aria-label={`Runs of ${chat.name}`} data-cv-scheduled-history="" className="flex flex-col pl-4">
+      {shown.map((run) => {
+        const selected = run.chatId === openChatId;
+        // On a line of its own: beside the time there is no room next to the result, and the words would be cut off whole.
+        const late = run.ranLate ? (
+          <span className="block truncate" title="Started late, for a run time it missed">
+            Ran late
+          </span>
+        ) : undefined;
+        return (
+          <div key={run.chatId} data-cv-scheduled-run={run.chatId} data-cv-scheduled-run-result={run.result}>
+            <ListRow
+              selected={selected}
+              meta={<RunResultText result={run.result} />}
+              detail={late}
+              onClick={() => openRun(run.chatId)}
+              title={`Open the run from ${runTimeLabel(run.startedAt, now).toLowerCase()}`}
+            >
+              <span className="tabular-nums">{runTimeLabel(run.startedAt, now)}</span>
+            </ListRow>
+          </div>
+        );
+      })}
       {!all && runs.length > RUNS_SHOWN && (
         <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
           Show all {runs.length} runs
@@ -129,49 +139,51 @@ export default function ScheduledChatCard({ chat, runs, now, expanded, onToggle,
   const runsOn = modelParts(chat.provider, chat.model, chat.effort);
 
   return (
-    <div
+    <Card
+      inset="rows"
       data-cv-scheduled-chat={chat.id}
       data-cv-scheduled-paused={chat.paused ? "" : undefined}
       data-cv-scheduled-expanded={expanded ? "" : undefined}
-      className="group/row px-2 py-2"
+      className="flex flex-col"
     >
-      <div className="flex h-7 min-w-0 items-center gap-2">
-        <span className="flex size-4 shrink-0 items-center justify-center text-ink-muted">
+      <div className="flex min-w-0 items-start gap-1 py-0.5 pr-2 pl-1">
+        <span className="flex h-control-sm w-4 shrink-0 items-center justify-center text-ink-muted">
           <EngineLogo type={PROVIDER_ENGINES[chat.provider]} size={13} />
         </span>
-        <span data-cv-scheduled-name="" title={chat.name} className={cx("min-w-0 flex-1 truncate text-body", chat.paused ? "text-ink-muted" : "text-ink")}>
-          {chat.name}
-        </span>
-        <IconButton size="sm" icon="playerPlay" label="Run now" onClick={() => runNow(chat)} />
-        <span className="flex opacity-0 transition-opacity duration-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100">
-          <RowMenu chat={chat} onEdit={() => edit(chat)} onDelete={() => remove(chat)} />
-        </span>
-        <Switch checked={!chat.paused} onChange={setOn} label={`Run ${chat.name} on schedule`} title={chat.paused ? "Paused" : "On"} />
-      </div>
-      <div data-cv-scheduled-summary="" className="flex min-w-0 flex-col pl-6 text-meta text-ink-muted">
-        <span className="truncate">
-          {timingLabel(chat.timing)}
-          {" · "}
-          <span data-cv-scheduled-model="">
-            {runsOn.model}
-            {runsOn.effort && ` · ${runsOn.effort}`}
+        <span className="min-w-0 flex-1 py-0.75">
+          <span data-cv-scheduled-name="" title={chat.name} className={cx("line-clamp-2 wrap-break-word text-body font-medium", chat.paused ? "text-ink-muted" : "text-ink")}>
+            {chat.name}
           </span>
         </span>
-        <span data-cv-scheduled-state="" className={cx("truncate", chat.waiting && "text-warning")}>{state}</span>
+        <span className="-ml-1 flex h-control-sm shrink-0 items-center">
+          <IconButton size="sm" icon="playerPlay" label="Run now" onClick={() => runNow(chat)} />
+          <RowMenu chat={chat} onEdit={() => edit(chat)} onDelete={() => remove(chat)} />
+        </span>
+        <span className="flex h-control-sm shrink-0 items-center">
+          <Switch checked={!chat.paused} onChange={setOn} label={`Run ${chat.name} on schedule`} title={chat.paused ? "Paused" : "On"} />
+        </span>
+      </div>
+      <div data-cv-scheduled-summary="" className={cx("flex min-w-0 flex-col pr-2 pl-6 text-meta text-ink-muted tabular-nums", runs.length > 0 && "pb-1")}>
+        {/* Where the model goes to a line of its own, the dot before it falls outside the box and is cut off. */}
+        <span className="flex flex-wrap gap-x-2.5 overflow-x-clip">
+          <span className="min-w-0 wrap-break-word">{timingLabel(chat.timing)}</span>
+          <span className="relative min-w-0 wrap-break-word">
+            <span className="absolute right-full w-2.5 text-center">{" · "}</span>
+            <span data-cv-scheduled-model="">
+              {runsOn.model}
+              {runsOn.effort && ` · ${runsOn.effort}`}
+            </span>
+          </span>
+        </span>
+        <span data-cv-scheduled-state="" className={cx("wrap-break-word", chat.waiting && "text-warning")}>{state}</span>
       </div>
       {runs.length === 0 ? (
-        <p className="pl-6 text-meta text-ink-muted">No runs yet</p>
+        <p className="pr-2 pb-1.5 pl-6 text-meta text-ink-muted">No runs yet</p>
       ) : (
-        <Disclosure
-          label="Runs"
-          meta={<LastRun run={runs[0]} now={now} />}
-          open={expanded}
-          onOpenChange={onToggle}
-          className="mt-1"
-        >
+        <Disclosure label="Runs" meta={<LastRun run={runs[0]} now={now} />} open={expanded} onOpenChange={onToggle} flush>
           <RunHistory chat={chat} runs={runs} now={now} openChatId={openChatId} openRun={openRun} />
         </Disclosure>
       )}
-    </div>
+    </Card>
   );
 }

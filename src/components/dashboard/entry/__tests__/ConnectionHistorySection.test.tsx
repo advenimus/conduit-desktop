@@ -3,7 +3,6 @@ import { act, render, screen } from "@testing-library/react";
 import ConnectionHistorySection from "../ConnectionHistorySection";
 import { useSessionStore } from "../../../../stores/sessionStore";
 import type { ConnectionHistoryEvent } from "../../../../types/dashboard";
-import { rowParts } from "../../__tests__/fixtures";
 
 vi.hoisted(() => {
   Object.assign(globalThis, { electron: { invoke: async () => null, on: () => () => undefined } });
@@ -41,7 +40,7 @@ afterEach(() => {
 });
 
 describe("ConnectionHistorySection", () => {
-  it("titles the section and lists outcomes with date, time and duration", async () => {
+  it("titles the section and lists outcomes with date, time and duration under each, the label wrapping instead of being cut", async () => {
     historyForEntry.mockResolvedValue([
       event("1", "open", at(15, 0), null),
       event("2", "closed", at(14, 14), 65 * 60_000),
@@ -52,18 +51,20 @@ describe("ConnectionHistorySection", () => {
     const { container } = await setup();
     expect(historyForEntry).toHaveBeenCalledWith({ entryId: "e1", limit: 20 });
     expect(screen.getByRole("heading", { level: 3, name: "Recent connections" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Recent connections" })).toBeInTheDocument();
     expect(screen.getByText("From this device only")).toBeInTheDocument();
     const rows = [...container.querySelectorAll<HTMLElement>(".group\\/row")];
     expect(rows.every((row) => row.tagName === "DIV")).toBe(true);
-    expect(rows.map(rowParts)).toEqual([
-      { label: "Connected now", meta: "Sep 29, 3:00 PM" },
-      { label: "Connected", meta: "Sep 29, 2:14 PM · 1 h 5 min" },
-      { label: "Could not connect", meta: "Sep 29, 9:02 AM" },
-      { label: "Disconnected with an error", meta: "Sep 29, 8:40 AM · 12 min" },
-      { label: "Ended when Conduit closed", meta: "Sep 29, 7:05 AM" },
+    const words = (row: HTMLElement) => ["label", "time"].map((part) => row.querySelector(`[data-cv-history-${part}]`)?.textContent);
+    expect(rows[3].querySelector("[data-cv-history-label]")).toHaveClass("whitespace-normal");
+    expect(rows.map(words)).toEqual([
+      ["Connected now", "Sep 29, 3:00 PM"],
+      ["Connected", "Sep 29, 2:14 PM · 1 h 5 min"],
+      ["Could not connect", "Sep 29, 9:02 AM"],
+      ["Disconnected with an error", "Sep 29, 8:40 AM · 12 min"],
+      ["Ended when Conduit closed", "Sep 29, 7:05 AM"],
     ]);
     expect(rows[2].querySelector("svg")?.getAttribute("class")).toContain("text-danger");
-    expect(rows[0].parentElement).toHaveClass("-mx-2");
   });
 
   it("says when there is no history", async () => {

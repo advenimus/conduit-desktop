@@ -32,9 +32,11 @@ const { scenarioContext } = (await import('../verify/lib/context.mjs' as string)
   scenarioContext(arg: { run: unknown; env: unknown; step: (m: string) => void; options?: { strict?: boolean; before?: string } }): { ctx: { options: { strict: boolean; before: string | null } } };
 };
 const { redact } = (await import('../verify/lib/redact.mjs' as string)) as { redact(text: string): string };
-const { createRunContext, freePort } = (await import('../verify/lib/run-context.mjs' as string)) as {
+const { createRunContext, freePort, pruneOldRuns, stillRunning } = (await import('../verify/lib/run-context.mjs' as string)) as {
   createRunContext(opts?: { keep?: boolean }): RunContext;
   freePort(): Promise<number>;
+  pruneOldRuns(dir: string): void;
+  stillRunning(runDir: string): boolean;
 };
 
 describe('verify run.mjs parseArgs', () => {
@@ -125,7 +127,7 @@ describe('verify run.mjs suite selection', () => {
 const { writeLauncher } = (await import('../verify/lib/launcher.mjs' as string)) as { writeLauncher(root: string, opts: { version: string }): string };
 
 describe('verify launcher', () => {
-  it('writes a main module that parses, keeps popups only on request and records shortcuts and views', () => {
+  it('writes a main module that parses, keeps popups only on request and records shortcuts', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher '));
     try {
       const main = path.join(writeLauncher(root, { version: '1.0.0' }), 'main.mjs');
@@ -136,7 +138,6 @@ describe('verify launcher', () => {
       expect(src).toContain("process.env.CV_KEEP_POPUPS === '1'");
       expect(src).toContain("url.includes('/picker.html')");
       expect(src).toContain('globalThis.__cvShortcut');
-      expect(src).toContain('globalThis.__cvAttachedWebViews');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -156,6 +157,22 @@ describe('verify launcher', () => {
       expect(installed).toBeLessThan(src.indexOf('await import(pathToFileURL(mainJs).href)'));
       expect(src).toContain('globalThis.__cvTray');
       expect(src).toContain('globalThis.__cvNotifications');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('sets up the device\'s own clipboard before the app loads', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher '));
+    try {
+      const dir = writeLauncher(root, { version: '1.0.0' });
+      expect(fs.readFileSync(path.join(dir, 'private-clipboard.mjs'), 'utf8')).toBe(
+        fs.readFileSync(path.join(__dirname, '..', 'verify', 'lib', 'private-clipboard.mjs'), 'utf8'),
+      );
+      const src = fs.readFileSync(path.join(dir, 'main.mjs'), 'utf8');
+      const installed = src.indexOf('installPrivateClipboard(cp);');
+      expect(installed).toBeGreaterThan(-1);
+      expect(installed).toBeLessThan(src.indexOf('syncBuiltinESMExports();'));
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -258,6 +275,29 @@ describe('verify run context', () => {
       vi.useRealTimers();
       await run.runCleanup();
       fs.rmSync(run.runDir, { recursive: true, force: true });
+    }
+  });
+
+  it('marks its folder as a run that is still going', () => {
+    const run = createRunContext();
+    try {
+      expect(stillRunning(run.runDir)).toBe(true);
+    } finally {
+      fs.rmSync(run.runDir, { recursive: true, force: true });
+      fs.rmSync(run.tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('does not prune the folder of a run that is still going, however old', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-prune-'));
+    try {
+      const names = Array.from({ length: 22 }, (_, i) => `202801${String(i + 1).padStart(2, '0')}-000000-aaaaaa`);
+      for (const name of names) fs.mkdirSync(path.join(dir, name));
+      fs.writeFileSync(path.join(dir, names[0], 'running.pid'), String(process.pid));
+      pruneOldRuns(dir);
+      expect(fs.readdirSync(dir).sort()).toEqual([names[0], ...names.slice(2)]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -406,6 +446,8 @@ describe('the trust suite', () => {
       ['admin-blocks-trust-ends', undefined],
       ['web-session-window-closed', false],
       ['agent-web-session-window-closed', false],
+      ['web-pages-run-no-xslt', false],
+      ['untrusted-certificate-site', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending)).toEqual([]);
   });
@@ -446,6 +488,17 @@ describe('the chats suite', () => {
       ['thinking-inline', false],
       ['chats-named-after-first-message', false],
       ['stays-fast-and-in-place', false],
+      ['waiting-read-mid-reply', false],
+      ['codex-waiting-read-mid-reply', false],
+      ['stop-holds-waiting', false],
+      ['codex-stop-holds-waiting', false],
+      ['send-now', false],
+      ['codex-send-now', false],
+      ['change-waiting', false],
+      ['waiting-kept-after-quit', false],
+      ['waiting-kept-after-kill', false],
+      ['maybe-read-stays-behind', false],
+      ['lock-holds-waiting', false],
     ]);
     expect(scenarios.filter((sc) => sc.pending).map((sc) => sc.id)).toEqual([]);
     expect(scenarios.filter((sc) => sc.pending).every((sc) => sc.pending!.startsWith('needs '))).toBe(true);

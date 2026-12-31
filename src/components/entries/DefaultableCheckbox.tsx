@@ -3,7 +3,7 @@
  * When "Default" is selected, the value is undefined (inherit from global defaults).
  */
 import { useId, type ReactNode } from "react";
-import { Select, SettingsRow } from "../ui";
+import { Select, SettingsRow } from "@conduit/design-system";
 
 interface DefaultableCheckboxProps {
   value: boolean | undefined;
@@ -25,19 +25,20 @@ export default function DefaultableCheckbox({ value, defaultValue, label, descri
       description={description}
       htmlFor={id}
       control={
-        <Select
-          id={id}
-          width="md"
-          value={selectValue}
-          onChange={(e) => {
-            const v = e.target.value;
-            onChange(v === "default" ? undefined : v === "on");
-          }}
-        >
-          <option value="default">Default ({defaultLabel})</option>
-          <option value="on">On</option>
-          <option value="off">Off</option>
-        </Select>
+        <div className="w-60">
+          <Select
+            id={id}
+            value={selectValue}
+            onChange={(e) => {
+              const v = e.target.value;
+              onChange(v === "default" ? undefined : v === "on");
+            }}
+          >
+            <option value="default">Default ({defaultLabel})</option>
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </Select>
+        </div>
       }
     >
       {children}

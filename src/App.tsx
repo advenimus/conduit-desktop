@@ -72,7 +72,7 @@ import { useExternalAgentsNotice } from "./hooks/useExternalAgentsNotice";
 import { useHiddenVaultsToasts } from "./hooks/useHiddenVaultsToasts";
 import { useFreeze } from "./lib/native-freeze";
 import type { TeamVaultSummary } from "./stores/teamStore";
-import { Banner } from "./components/ui";
+import { Banner } from "@conduit/design-system";
 import FullScreenSpinner from "./components/common/FullScreenSpinner";
 import { useStartupVaultStore } from "./stores/startupVaultStore";
 import { skipStartupVault, installStartupInputReporters, reportInputScreen, runStartupVault, startupPromptClosed } from "./lib/startup-vault";
@@ -80,6 +80,7 @@ import { handleAutoUnlockEvent, watchVaultForStartupStatus } from "./lib/startup
 import StartupConfirmHost from "./components/vault/StartupConfirmHost";
 import { installPinnedTabGuard, openHome } from "./lib/openHome";
 import { preloadHomeSettings } from "./components/dashboard/home/useHomeSettings";
+import { preloadPanelSettings } from "./components/vault-panel/panelSettings";
 import { closeActiveTab } from "./lib/closeTab";
 import { lockAllVaultsAsked, runMenuAction } from "./lib/menuActions";
 import MenuDialogs from "./components/menu/MenuDialogs";
@@ -137,7 +138,7 @@ function NotificationStack() {
 
 const KEY_STORE_NOTE_MS = 12_000;
 
-/** Cached auth: the centered strip at the top of the main layout (spec 3.8). It has no role="status": the harness reads only sync banners by role. */
+/** Cached auth: the centered strip at the top of the main layout. It has no role="status": the harness reads only sync banners by role. */
 function OfflineBanner() {
   return (
     <Banner
@@ -146,7 +147,7 @@ function OfflineBanner() {
       status={false}
       align="center"
       className="shrink-0"
-      data-cv-top-banner=""
+      data-cv-top-banner="center"
       actions={[{ label: "Reconnect", onClick: () => void useAuthStore.getState().tryReauthenticate() }]}
     >
       Working offline. Using cached features.
@@ -242,6 +243,7 @@ function App() {
     void showAgentRulesNote();
   }, []);
   useEffect(preloadHomeSettings, []);
+  useEffect(preloadPanelSettings, []);
 
   // Initialize auth on mount
   useEffect(() => {
@@ -708,6 +710,15 @@ function App() {
       }
     });
 
+    // Listen for RDP mid-session disconnects. A reconnect ends the old connection itself, which is no failure.
+    const unlistenRdpStatus = window.electron.on("rdp:status", (payload: unknown) => {
+      const data = payload as { sessionId: string; status: string; error: string | null };
+      if (data.status !== 'disconnected') return;
+      const store = useSessionStore.getState();
+      if (store.sessions.find(s => s.id === data.sessionId)?.metadata?.reconnecting) return;
+      store.updateSessionStatus(data.sessionId, 'disconnected', data.error);
+    });
+
     // Listen for web session load failures
     const unlistenWebStatus = window.electron.on("web:status", (payload: unknown) => {
       const data = payload as { sessionId: string; status: string; error: string | null };
@@ -749,7 +760,7 @@ function App() {
       void followSystemLock(payload);
     });
 
-    // The window opened again after a close that locked an automatically opened vault (spec 4.6)
+    // The window opened again after a close that locked an automatically opened vault
     const unlistenStartupAgain = window.electron.on("vault-startup-again", () => {
       void runStartupVault();
     });
@@ -851,6 +862,7 @@ function App() {
       unwatchClosedSessions();
       unlistenTerminalStatus();
       unlistenVncStatus();
+      unlistenRdpStatus();
       unlistenWebStatus();
       unlistenEntriesRefreshed();
       unlistenEntryChanged();
@@ -887,7 +899,7 @@ function App() {
       return <OnboardingWizard onComplete={() => setShowOnboarding(false)} />;
     }
 
-    // The startup vault opening (spec 2.3): automatic unlock, or a team vault chosen in Settings
+    // The startup vault opening: automatic unlock, or a team vault chosen in Settings
     if (startupOpening) {
       return (
         <FullScreenSpinner
@@ -946,7 +958,7 @@ function App() {
 
     // Drawn afresh for each account, so text typed in it for one account never shows to the next.
     return (
-      <div key={accountId ?? ""} data-cv-app-shell="" className="flex flex-col h-screen bg-editor text-ink">
+      <div key={accountId ?? ""} data-cv-app-shell="" className="flex flex-col h-screen bg-sheet text-ink">
         <div data-cv-top-banners="" className="contents">
           {authMode === 'cached' && <OfflineBanner />}
           <SyncBanners />

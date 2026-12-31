@@ -1,15 +1,16 @@
 // Launches isolated Conduit devices with playwright-core. Each device has its own HOME, appData,
-// data dir and MCP socket under /tmp/cv-<id>/<name>, and a mock keychain.
+// data dir and MCP socket under /tmp/cv-<id>/<name>, a mock keychain and, on macOS, its own clipboard.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { REPO, dropForeignSignalHandlers } from './run-context.mjs';
 import { electronBinary, writeLauncher } from './launcher.mjs';
+import { privateClipboardEnv } from './private-clipboard.mjs';
 import { redact } from './redact.mjs';
 import { invoke, withTimeout } from './ui.mjs';
 
-export { buildForRun, startVite } from './app-build.mjs';
+export { buildForRun, buildOnce, startVite } from './app-build.mjs';
 export { electronBinary } from './launcher.mjs';
 
 const require = createRequire(import.meta.url);
@@ -17,6 +18,8 @@ const require = createRequire(import.meta.url);
 const APP_VERSION = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version;
 const LAUNCH_TIMEOUT_MS = 90_000;
 const QUIT_TIMEOUT_MS = 25_000;
+// macOS asks whether to reopen the windows of an app that crashed, which would hold up the next launch.
+const NO_WINDOW_RESTORE = process.platform === 'darwin' ? ['-ApplePersistenceIgnoreState', 'YES'] : [];
 const BASE_ENV_KEYS = ['PATH', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TERM'];
 
 /** Devices that are still running, for failure screenshots and cleanup. */
@@ -115,6 +118,20 @@ function deviceEnv(extra) {
   return { ...env, ...extra };
 }
 
+/** What the app of device `name` is started with. On macOS that always includes a clipboard of its own. */
+export function launchEnv(run, env, name, { home, appData, mainLog, extra }) {
+  return deviceEnv({
+    HOME: home,
+    CONDUIT_ENV: 'preview',
+    CONDUIT_DEV_SERVER_URL: env.devServerUrl,
+    CV_APPDATA: appData,
+    CV_MAIN_JS: env.mainJs,
+    CV_LOG: mainLog,
+    ...privateClipboardEnv(run, name),
+    ...extra,
+  });
+}
+
 function isMainWindow(page, devUrl) {
   const url = page.url();
   return url.startsWith(devUrl) && !/\.html(\?|#|$)/.test(url.slice(devUrl.length));
@@ -171,17 +188,9 @@ export async function launchDevice(run, env, name, opts = {}) {
   const { _electron: electron } = require('playwright-core');
   const app = await electron.launch({
     executablePath: electronBinary(),
-    args: ['--use-mock-keychain', ...(opts.args ?? []), launcher],
+    args: ['--use-mock-keychain', ...(opts.args ?? []), launcher, ...NO_WINDOW_RESTORE],
     cwd: root,
-    env: deviceEnv({
-      HOME: home,
-      CONDUIT_ENV: 'preview',
-      CONDUIT_DEV_SERVER_URL: env.devServerUrl,
-      CV_APPDATA: appData,
-      CV_MAIN_JS: env.mainJs,
-      CV_LOG: mainLog,
-      ...(opts.env ?? {}),
-    }),
+    env: launchEnv(run, env, name, { home, appData, mainLog, extra: opts.env }),
     timeout: LAUNCH_TIMEOUT_MS,
     ...scheme,
   });

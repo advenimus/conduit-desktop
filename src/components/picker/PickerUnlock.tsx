@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { invoke } from "../../lib/electron";
-import { AlertCircleIcon, LockIcon } from "../../lib/icons";
-import { Button, Spinner, TextInput } from "../ui";
+import { BusyState, Button, EmptyState, TextInput } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
 
 interface PickerUnlockProps {
@@ -59,50 +58,45 @@ export default function PickerUnlock({ vaultType, vaultExists, onUnlocked, onSho
 
   if (!vaultExists) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
-        <LockIcon size={24} className="text-ink-muted" />
-        <p className="text-body text-ink-secondary">No vault configured</p>
-        <Button variant="link" size="lg" onClick={onShowMain}>
-          Open Conduit to set up a vault
-        </Button>
-      </div>
+      <Centered>
+        <EmptyState icon="lock" title="No vault configured" action={<Button onClick={onShowMain}>Open Conduit to set up a vault</Button>} />
+      </Centered>
     );
   }
 
   // Team vault: auto-unlock with spinner
   if (vaultType === "team") {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
+      <Centered>
         {loading && !error ? (
-          <>
-            <Spinner size={24} className="text-ink-muted" />
-            <p className="text-body text-ink-secondary">Unlocking team vault...</p>
-          </>
+          <BusyState text="Unlocking team vault..." />
         ) : error ? (
-          <>
-            <AlertCircleIcon size={24} className="text-danger" />
-            <p data-cv-error="" className="text-body text-danger">{error}</p>
-            <Button variant="link" size="lg" onClick={onShowMain}>
-              Open Conduit
-            </Button>
-          </>
+          <EmptyState
+            icon="alertCircle"
+            title="Could not open the team vault"
+            description={<span data-cv-error="" className="text-danger">{error}</span>}
+            action={<Button onClick={onShowMain}>Open Conduit</Button>}
+          />
         ) : null}
-      </div>
+      </Centered>
     );
   }
 
   // Personal vault: password prompt
   return (
-    <div className="flex h-full flex-col items-center justify-center px-6">
-      <LockIcon size={24} className="mb-3 text-ink-muted" />
-      <p className="mb-4 text-body text-ink-secondary">Vault is locked</p>
-      <form onSubmit={handleSubmit} className="flex w-full max-w-64 flex-col gap-3">
+    <Centered>
+      <EmptyState icon="lock" title="Vault is locked" className="-mb-4" />
+      <form onSubmit={handleSubmit} className="relative flex w-64 flex-col gap-2.5">
         <TextInput
           ref={inputRef}
           type="password"
           value={password}
-          onChange={(e) => setPassword(e.target.value)}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setError(null);
+          }}
           placeholder="Enter master password..."
+          invalid={error !== null}
         />
         <Button
           type="submit"
@@ -114,10 +108,16 @@ export default function PickerUnlock({ vaultType, vaultExists, onUnlocked, onSho
         >
           Unlock
         </Button>
+        {/* Below the form and outside its height, so nothing moves when it appears. */}
         {error && (
-          <p data-cv-error="" className="text-center text-meta text-danger">{error}</p>
+          <p data-cv-error="" role="alert" className="absolute inset-x-0 top-full mt-2.5 text-center text-meta text-danger wrap-break-word">{error}</p>
         )}
       </form>
-    </div>
+    </Centered>
   );
+}
+
+/** The middle of the window as the eye sees it, a little above its true middle. */
+function Centered({ children }: { children: ReactNode }) {
+  return <div className="flex h-full flex-col items-center justify-center overflow-y-auto px-6 pb-12">{children}</div>;
 }

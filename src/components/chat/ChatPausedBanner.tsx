@@ -1,4 +1,5 @@
-import { Button, IconSlot } from "../ui";
+import { Button, IconSlot, Tray, TrayHead, TraySheet } from "@conduit/design-system";
+import ChatColumn from "./ChatColumn";
 import type { PausedChat } from "../../lib/chatPause";
 import { pausedWords, TYPE_FIRST } from "../../../electron/services/chats/paused-words";
 
@@ -21,35 +22,38 @@ export default function ChatPausedBanner({ paused, busy, onContinue, vaultOpen =
   const lock = paused.lock;
   const { title, lines } = pausedWords(paused, vaultOpen);
   return (
-    <section data-cv-chat-paused="" aria-label="Paused chat" className="mx-auto mb-3 box-content flex max-w-content shrink-0 flex-col gap-2 px-6">
-      <h3 className="flex h-7 items-center gap-2 text-body font-semibold text-ink">
-        <IconSlot icon={lock ? "lock" : "pauseCircle"} className="shrink-0 text-ink-muted" />
-        {title}
-      </h3>
-      <ul className="flex flex-col gap-1 pl-6 text-body text-ink-secondary">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap items-center gap-2 pl-6">
-        {lock && !vaultOpen ? (
-          <>
-            <Button size="sm" variant="primary" icon="lockOpen" onClick={onUnlock}>
-              Unlock {lock.vault.name}
-            </Button>
-            {onTrust && (
-              <Button size="sm" icon="shieldCheck" onClick={onTrust}>
-                Trust it instead
-              </Button>
-            )}
-          </>
-        ) : (
-          <Button size="sm" variant="primary" icon="playerPlay" onClick={onContinue} disabled={busy}>
-            Continue
-          </Button>
-        )}
-        <span className="text-meta text-ink-muted">{TYPE_FIRST}</span>
-      </div>
-    </section>
+    <ChatColumn className="pt-1 pb-3">
+      <section data-cv-chat-paused="" aria-label="Paused chat">
+        <Tray>
+          <TrayHead title={title} leading={<IconSlot icon={lock ? "lock" : "pauseCircle"} className="text-ink-muted" />} />
+          <TraySheet inset="text" className="flex flex-col gap-3">
+            <ul className="flex flex-col gap-1 text-body text-ink-secondary">
+              {lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap items-center gap-2">
+              {lock && !vaultOpen ? (
+                <>
+                  <Button size="sm" variant="primary" icon="lockOpen" onClick={onUnlock}>
+                    Unlock {lock.vault.name}
+                  </Button>
+                  {onTrust && (
+                    <Button size="sm" icon="shieldCheck" onClick={onTrust}>
+                      Trust it instead
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <Button size="sm" variant="primary" icon="playerPlay" onClick={onContinue} disabled={busy}>
+                  Continue
+                </Button>
+              )}
+              <span className="text-meta text-ink-muted">{TYPE_FIRST}</span>
+            </div>
+          </TraySheet>
+        </Tray>
+      </section>
+    </ChatColumn>
   );
 }

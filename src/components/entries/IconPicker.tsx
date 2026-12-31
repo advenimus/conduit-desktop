@@ -1,43 +1,36 @@
-import { useState, useRef, useEffect, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { ListRow, Popover, SearchInput, SECTION_LABEL_CLASS, cx } from "@conduit/design-system";
 import { ICON_CATEGORIES, resolveIcon } from "./iconRegistry";
-import { usePopoverPosition } from "../../hooks/usePopoverPosition";
-import { IconButton, SearchInput, cx, useLayer } from "../ui";
-import { PICKER_PANEL, PICKER_TITLE, defaultRowClass } from "./pickerChrome";
+import PickerHead from "./PickerHead";
 
-interface IconPickerProps {
+interface IconChoicesProps {
   value: string | null;
   onSelect: (icon: string | null) => void;
   onClose: () => void;
   customColor?: string | null;
+}
+
+interface IconPickerProps extends IconChoicesProps {
+  open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
 }
 
-const PICKER_SIZE = { width: 300, height: 360 };
+export default function IconPicker({ open, anchorRef, ...choices }: IconPickerProps) {
+  return (
+    <Popover data-popover="" anchorRef={anchorRef} open={open} onClose={choices.onClose} closeOnEscape={false} padding={false} className="w-75">
+      <IconChoices {...choices} />
+    </Popover>
+  );
+}
 
-export default function IconPicker({ value, onSelect, onClose, customColor, anchorRef }: IconPickerProps) {
+/** Apart from the popover, so each opening starts with an empty search. */
+function IconChoices({ value, onSelect, onClose, customColor }: IconChoicesProps) {
   const [search, setSearch] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const pos = usePopoverPosition(anchorRef, PICKER_SIZE);
-  // Above the dialog that opened it, so Tab reaches the picker; Escape does nothing here, as before.
-  useLayer({ ref });
 
   useEffect(() => {
     searchRef.current?.focus();
   }, []);
-
-  useEffect(() => {
-    const handleClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (ref.current && !ref.current.contains(target) &&
-          anchorRef.current && !anchorRef.current.contains(target)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, [onClose, anchorRef]);
 
   const query = search.toLowerCase().replace(/^icon/, "");
 
@@ -55,38 +48,24 @@ export default function IconPicker({ value, onSelect, onClose, customColor, anch
     onClose();
   };
 
-  return createPortal(
-    <div
-      ref={ref}
-      data-popover
-      className={cx(PICKER_PANEL, "flex w-75 flex-col")}
-      style={{ top: pos.top, left: pos.left, maxHeight: "360px" }}
-    >
-      <div className="flex items-center justify-between px-3 pb-1 pt-3">
-        <span className={PICKER_TITLE}>Icon</span>
-        <IconButton size="sm" icon="close" label="Close" onClick={onClose} />
-      </div>
+  return (
+    // One height, so the panel stays on its button while a search makes the list shorter.
+    <div className="flex h-90 flex-col p-2">
+      <PickerHead title="Icon" onClose={onClose} />
 
-      <div className="px-3 pb-2">
+      <div className="mb-1 shrink-0">
         <SearchInput ref={searchRef} value={search} onChange={setSearch} placeholder="Search icons" />
       </div>
 
-      <div className="px-3 pb-2">
-        <button
-          type="button"
-          onClick={() => pick(null)}
-          {...(value === null ? { "data-selected": "" } : {})}
-          className={defaultRowClass(value === null)}
-        >
-          Use default
-        </button>
-      </div>
+      <ListRow wideInset selected={value === null} onClick={() => pick(null)} className="shrink-0">
+        Use default
+      </ListRow>
 
-      <div className="flex-1 overflow-y-auto px-3 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {filteredCategories.map((cat) => (
-          <div key={cat.label} className="mb-3">
-            <p className={cx("mb-1", PICKER_TITLE)}>{cat.label}</p>
-            <div className="grid grid-cols-6 gap-1">
+          <div key={cat.label} className="mt-3">
+            <p className={cx("mb-1 px-3", SECTION_LABEL_CLASS)}>{cat.label}</p>
+            <div className="grid grid-cols-6 justify-items-center gap-y-1">
               {cat.icons.map(({ name }) => {
                 const IconComp = resolveIcon(name);
                 const selected = value === name;
@@ -97,8 +76,8 @@ export default function IconPicker({ value, onSelect, onClose, customColor, anch
                     onClick={() => pick(name)}
                     {...(selected ? { "data-selected": "" } : {})}
                     className={cx(
-                      "flex size-9 items-center justify-center rounded-md transition-colors",
-                      selected ? "bg-selected text-ink" : "text-ink-secondary hover:bg-hover",
+                      "flex size-9 items-center justify-center rounded-md border transition-colors",
+                      selected ? "border-edge bg-selected text-ink" : "border-transparent text-ink-secondary hover:bg-hover",
                     )}
                     title={name.replace(/^Icon/, "")}
                   >
@@ -110,10 +89,9 @@ export default function IconPicker({ value, onSelect, onClose, customColor, anch
           </div>
         ))}
         {filteredCategories.length === 0 && (
-          <p className="py-4 text-center text-meta text-ink-muted">No icons match "{search}"</p>
+          <p className="py-4 text-center text-meta text-ink-muted wrap-anywhere">No icons match "{search}"</p>
         )}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }

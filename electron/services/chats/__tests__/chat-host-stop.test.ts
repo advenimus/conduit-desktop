@@ -38,7 +38,7 @@ describe('stopping a reply', () => {
   it('ends the turn as done and says Stopped, whatever the provider reports for an aborted turn', async () => {
     const { h, events } = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'Run the long job');
+    await h.send(chatId, h.typed('Run the long job'));
     await h.interrupt(chatId);
     expect(events().slice(1)).toEqual([{ type: 'turn_ended', outcome: 'done' }, { type: 'notice', text: 'Stopped' }]);
     const transcript = applyChatEvents(newTranscript('claude'), events());
@@ -49,7 +49,7 @@ describe('stopping a reply', () => {
   it('says Stopped when the provider reports the aborted turn as finished', async () => {
     const { h, made, events } = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'Run the long job');
+    await h.send(chatId, h.typed('Run the long job'));
     made[0].onStop = { type: 'turn_ended', outcome: 'done' };
     await h.interrupt(chatId);
     expect(events().slice(1)).toEqual([{ type: 'turn_ended', outcome: 'done' }, { type: 'notice', text: 'Stopped' }]);
@@ -58,9 +58,9 @@ describe('stopping a reply', () => {
   it('leaves the chat ready for the next message, which runs and ends as any other', async () => {
     const { h, made, events } = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'one');
+    await h.send(chatId, h.typed('one'));
     await h.interrupt(chatId);
-    await h.send(chatId, 'two');
+    await h.send(chatId, h.typed('two'));
     made[0].running = false;
     made[0].emit({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply' });
     expect(events().at(-1)).toEqual({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply' });
@@ -70,11 +70,11 @@ describe('stopping a reply', () => {
   it('does nothing to a chat with no reply running, and the next failure is not called a stop', async () => {
     const { h, made, events } = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'one');
+    await h.send(chatId, h.typed('one'));
     made[0].running = false;
     made[0].emit({ type: 'turn_ended', outcome: 'done' });
     await h.interrupt(chatId);
-    await h.send(chatId, 'two');
+    await h.send(chatId, h.typed('two'));
     made[0].running = false;
     made[0].emit({ type: 'turn_ended', outcome: 'error', message: 'Claude could not finish this reply' });
     expect(events().some((e) => e.type === 'notice')).toBe(false);

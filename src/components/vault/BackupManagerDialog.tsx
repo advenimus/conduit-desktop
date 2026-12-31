@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useVaultStore, type CloudBackupEntry } from "../../stores/vaultStore";
 import { useAuthStore } from "../../stores/authStore";
-import { Tag, Button, Dialog, DialogFooter, DialogHeader, EmptyState, ListRow, SECTION_LABEL_CLASS, Spinner, TextInput, cx } from "../ui";
+import { BusyState, Tag, Button, Dialog, DialogFooter, DialogHeader, EmptyState, ListRow, TextInput, TrayCard } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -44,6 +45,16 @@ interface DateGroup {
 
 interface Props {
   onClose: () => void;
+}
+
+/** When a backup was saved and how big it is, in the same two columns in every row. */
+function BackupFacts({ backup }: { backup: CloudBackupEntry }) {
+  return (
+    <>
+      <span className="w-20 shrink-0 text-ink tabular-nums">{formatTime(backup.created_at)}</span>
+      <span className="min-w-0 flex-1 truncate text-meta text-ink-muted tabular-nums">{backup.size > 0 && formatBytes(backup.size)}</span>
+    </>
+  );
 }
 
 export default function BackupManagerDialog({ onClose }: Props) {
@@ -184,15 +195,19 @@ export default function BackupManagerDialog({ onClose }: Props) {
       layout="custom"
       data-cv-backup-manager=""
     >
-      <DialogHeader />
+      <DialogHeader divided />
 
-      <div className="flex h-100 border-y border-divider">
-        <div className="w-48 shrink-0 overflow-y-auto border-r border-divider p-2">
+      {vaultGroups.length === 0 ? (
+        <div className="flex h-100 items-center justify-center border-y border-hairline">
           {loadingBackups ? (
-            <Spinner size={16} text="Loading..." className="p-2 text-meta text-ink-muted" />
-          ) : vaultGroups.length === 0 ? (
-            <EmptyState compact title="No backups yet" />
+            <BusyState text="Loading..." />
           ) : (
+            <EmptyState icon="cloud" title="No backups yet" description="Conduit saves a backup each time your vault syncs." />
+          )}
+        </div>
+      ) : (
+        <div className="flex h-100 border-y border-hairline">
+          <div className="w-48 shrink-0 overflow-y-auto border-r border-hairline px-1 py-2">
             <div className="space-y-0.5">
               {vaultGroups.map((group) => {
                 const isCurrent = group.vaultName === currentVaultName;
@@ -207,98 +222,89 @@ export default function BackupManagerDialog({ onClose }: Props) {
                       cancelRestore();
                     }}
                   >
-                    {group.vaultName}
+                    <span className="block truncate" onPointerEnter={titleWhenCut}>
+                      {group.vaultName}
+                    </span>
                   </ListRow>
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">
-          {!selectedGroup ? (
-            <EmptyState compact title="Choose a vault to see its backups" />
-          ) : (
-            <>
-              <div className="mb-4 flex items-center gap-2">
-                <h3 className="text-body font-semibold text-ink">{selectedGroup.vaultName}</h3>
-                {selectedGroup.vaultName === currentVaultName && <Tag>Open now</Tag>}
-              </div>
+          <div className="min-w-0 flex-1 overflow-y-auto py-4 pr-2 pl-4 [scrollbar-gutter:stable]">
+            {!selectedGroup ? (
+              <EmptyState compact flush title="Choose a vault to see its backups" />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className="min-w-0 truncate text-heading font-semibold text-ink" onPointerEnter={titleWhenCut}>
+                    {selectedGroup.vaultName}
+                  </h3>
+                  {selectedGroup.vaultName === currentVaultName && <Tag className="shrink-0">Open now</Tag>}
+                </div>
 
-              <div className="flex-1 space-y-4">
                 {dateGroups.map((group) => (
-                  <div key={group.label}>
-                    <p className={cx("mb-1", SECTION_LABEL_CLASS)}>{group.label}</p>
-                    <div>
-                      {group.backups.map((backup) => (
-                        <div key={backup.path} className={cx("rounded-md", restorePath === backup.path ? "bg-well p-2" : "px-2 hover:bg-hover")}>
-                          {restorePath === backup.path ? (
-                            <div className="space-y-2">
-                              <div className="flex items-center justify-between">
-                                <span className="tabular-nums text-ink">{formatTime(backup.created_at)}</span>
-                                <span className="text-meta text-ink-muted">{formatBytes(backup.size)}</span>
-                              </div>
-                              <div className="flex items-center gap-2">
-                                <div className="flex-1">
-                                  <TextInput
-                                    type="password"
-                                    value={restorePassword}
-                                    onChange={(e) => setRestorePassword(e.target.value)}
-                                    onKeyDown={(e) => e.key === "Enter" && handleRestore()}
-                                    placeholder="Master password"
-                                    autoFocus
-                                  />
-                                </div>
-                                <Button variant="primary" onClick={handleRestore} disabled={restoring || !restorePassword} loading={restoring}>
-                                  Confirm
-                                </Button>
-                                <Button variant="ghost" onClick={cancelRestore}>
-                                  Cancel
-                                </Button>
-                              </div>
-                              {restoreError && (
-                                <p data-cv-error="" className="text-meta text-danger">
-                                  {restoreError}
-                                </p>
-                              )}
+                  <TrayCard key={group.label} title={group.label}>
+                    {group.backups.map((backup) =>
+                      restorePath === backup.path ? (
+                        <div key={backup.path} className="px-2 pb-2">
+                          <div className="flex h-row-lg items-center gap-3">
+                            <BackupFacts backup={backup} />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="min-w-0 flex-1">
+                              <TextInput
+                                type="password"
+                                value={restorePassword}
+                                onChange={(e) => setRestorePassword(e.target.value)}
+                                onKeyDown={(e) => e.key === "Enter" && handleRestore()}
+                                placeholder="Master password"
+                                autoFocus
+                              />
                             </div>
-                          ) : (
-                            <div className="flex h-row-lg items-center justify-between">
-                              <div className="flex items-center gap-3">
-                                <span className="tabular-nums text-ink">{formatTime(backup.created_at)}</span>
-                                {backup.size > 0 && <span className="text-meta text-ink-muted">{formatBytes(backup.size)}</span>}
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  setRestorePath(backup.path);
-                                  setRestoreVaultName(backup.vaultName);
-                                  setRestorePassword("");
-                                  setRestoreError(null);
-                                }}
-                              >
-                                Restore
-                              </Button>
-                            </div>
+                            <Button variant="primary" onClick={handleRestore} disabled={restoring || !restorePassword} loading={restoring}>
+                              Confirm
+                            </Button>
+                            <Button variant="ghost" onClick={cancelRestore}>
+                              Cancel
+                            </Button>
+                          </div>
+                          {restoreError && (
+                            <p data-cv-error="" className="mt-1 text-meta text-danger">
+                              {restoreError}
+                            </p>
                           )}
                         </div>
-                      ))}
-                    </div>
-                  </div>
+                      ) : (
+                        <div key={backup.path} className="flex h-row-lg items-center gap-3 px-2">
+                          <BackupFacts backup={backup} />
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setRestorePath(backup.path);
+                              setRestoreVaultName(backup.vaultName);
+                              setRestorePassword("");
+                              setRestoreError(null);
+                            }}
+                          >
+                            Restore
+                          </Button>
+                        </div>
+                      ),
+                    )}
+                  </TrayCard>
                 ))}
+
+                {retentionLabel && <p className="text-meta text-ink-muted">{retentionLabel}</p>}
               </div>
-
-              {retentionLabel && (
-                <p className="mt-4 text-meta text-ink-muted">{retentionLabel}</p>
-              )}
-            </>
-          )}
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
+      {/* While a restore asks for the password, Confirm is the one filled button. */}
       <DialogFooter divided>
-        <Button variant="primary" onClick={onClose}>
+        <Button variant={restorePath === null ? "primary" : "secondary"} onClick={onClose}>
           Done
         </Button>
       </DialogFooter>

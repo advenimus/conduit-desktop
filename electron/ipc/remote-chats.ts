@@ -22,13 +22,15 @@ import { questionTitle, questionWhy, type TitledDetail } from '../services/chats
 import type { SavedChat } from '../services/chats/saved-chats.js';
 import type { SavedEventListener } from '../services/chats/saved-event-tap.js';
 import { withImageNames, type NamedChatEvent } from '../services/chats/chat-screenshots.js';
-import { eventsThatFit, phoneSized } from '../services/remote/phone-sized.js';
+import { eventsThatFit, phoneSized, WITHHELD } from '../services/remote/phone-sized.js';
+import { phoneWaiting, type PhoneWaiting } from '../services/remote/phone-queue.js';
 import { savedChatMode } from '../services/chats/chat-approvals.js';
 import { modesUnderLock, modeUnderLock } from '../services/ai/full-auto-lock.js';
 import { maskSecrets } from '../services/secrets/inline-secrets.js';
 import type { Answer, AnswerResult, AnswerSource, Question } from '../services/approval-queue.js';
 import { callTagOf } from '../services/remote/remote-approvals.js';
 import type { HostUnlockState } from '../services/remote/host-state.js';
+import { STOPPED_FIRST } from '../services/chats/chat-outbox.js';
 import { chatTitleNow } from '../services/chats/chat-title-now.js';
 import {
   RemoteChatNotFound,
@@ -53,8 +55,11 @@ import {
   markChat,
   searchChats,
   switchBackChat,
+  removeWaiting,
   rewindChat,
+  sendNowToChat,
   sendToChat,
+  submitOrContinue,
   setChatApprovalMode,
   setChatEffort,
   setChatModel,
@@ -126,8 +131,6 @@ const NO_PICTURE = 'That picture is not in the chat.';
 export function remoteText(scrub: Scrub | null): (text: string) => string {
   return (text) => (scrub ? scrub(maskSecrets(text)) : maskSecrets(text));
 }
-
-const WITHHELD = '[not shown: could not be checked for secrets]';
 
 function mapStrings(value: unknown, change: (text: string) => string): unknown {
   if (typeof value === 'string') return change(value);
@@ -275,9 +278,10 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
   async function startNew({ startId: _id, ...start }: RemoteChatStart, text: string): Promise<{ chatId: string }> {
     if (deps.hostState().needsUnlock) throw new RemoteNeedsUnlock();
+    const words = chat.host.typed(text);
     const { chatId } = startChat(chat, withChatDefaults(chat, { ...start }));
     try {
-      await sendToChat(chat, { chatId, text });
+      await sendToChat(chat, chatId, words);
     } catch (err) {
       chat.host.close(chatId);
       throw err;
@@ -366,14 +370,34 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     },
 
     async send(chatId, text) {
+      const words = chat.host.typed(text);
       await mustSee(chatId);
-      if (chat.host.isOpen(chatId)) await sendToChat(chat, { chatId, text });
-      else await continueChat(chat, { chatId, text });
+      if (chat.host.isOpen(chatId)) await sendToChat(chat, chatId, words);
+      else await continueChat(chat, chatId, words);
+    },
+
+    async submit(chatId, text) {
+      const words = chat.host.typed(text);
+      await mustSee(chatId);
+      const submitted = await submitOrContinue(chat, chatId, words);
+      // A phone knows two outcomes, and keeps the text in its box when refused.
+      if (submitted.outcome === 'stopped') throw new Error(STOPPED_FIRST);
+      return submitted;
+    },
+
+    async queueRemove(chatId, id) {
+      await mustSee(chatId);
+      await removeWaiting(chat, { chatId, id });
+    },
+
+    async queueSendNow(chatId, id) {
+      await mustSee(chatId);
+      return sendNowToChat(chat, { chatId, id });
     },
 
     async stop(chatId) {
       await mustSee(chatId);
-      if (chat.host.isOpen(chatId)) await stopChat(chat, { chatId });
+      if (chat.host.isOpen(chatId) || chat.host.isContinuing(chatId)) await stopChat(chat, { chatId });
     },
 
     start(start, text) {
@@ -416,7 +440,7 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
     async continue(chatId) {
       await mustSee(chatId);
       if (chat.host.isOpen(chatId)) throw new Error('This chat is already running here. Send it a message instead.');
-      await continueChat(chat, { chatId });
+      await continueChat(chat, chatId, null);
     },
 
     async mark(chatId, mark: RemoteChatMark) {
@@ -505,7 +529,8 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
 
     sessionPicture: (chatId, sessionId, maxWidth) => deps.sessionPictures.take(chatId, sessionId, maxWidth),
 
-    async watch(chatId): Promise<RemoteChatWatch> {
+    async watch(chatId, queue = false): Promise<RemoteChatWatch> {
+      const viewer = chat.viewerId();
       const waiting: RemoteChatEvent[] = [];
       let listener: ((index: number, event: RemoteChatEvent) => void) | null = null;
       let next = 0;
@@ -518,18 +543,45 @@ export function createRemoteChats(deps: RemoteChatsDeps): RemoteChats {
       let saved;
       try {
         saved = await shownChat(chatId);
+        if (queue) {
+          await chat.host.queue.load(chatId);
+          if (chat.viewerId() !== viewer) throw new RemoteChatNotFound();
+        }
       } catch (err) {
         stop();
         throw err;
       }
       next = saved.events.length;
+      let ended = false;
+      let stopQueue = (): void => {};
       return {
         events: saved.events.map((event) => phoneSized(event)),
         listen: (fn) => {
           listener = fn;
           for (const event of waiting.splice(0)) fn(next++, event);
         },
-        stop,
+        ...(queue
+          ? {
+              listenQueue: (fn: (list: PhoneWaiting) => void) => {
+                if (ended) return;
+                const tell = () => {
+                  if (chat.viewerId() !== viewer) return;
+                  // Made for the first text, where a failure to make it withholds the words.
+                  let clean: ((text: string) => string) | null = null;
+                  fn(phoneWaiting(chat.host.queue.safeList(chatId), (text) => (clean ??= remoteText(chat.scrub()))(text)));
+                };
+                tell();
+                stopQueue = chat.host.queue.onChange((id) => {
+                  if (id === chatId) tell();
+                });
+              },
+            }
+          : {}),
+        stop: () => {
+          ended = true;
+          stop();
+          stopQueue();
+        },
       };
     },
   };

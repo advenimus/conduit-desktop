@@ -166,7 +166,7 @@ describe("Settings > Backup acts on the vault picked at the top", () => {
   });
 });
 
-describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
+describe("Settings > Backup hooks", () => {
   it("keeps the Local backup <label> with its Switch a direct child of the toggle row, and the harness clicks it", async () => {
     renderTab();
     const label = [...scope().querySelectorAll("label")].find((l) => l.textContent === "Local backup")!;
@@ -197,6 +197,13 @@ describe("Settings > Backup hooks (B22, B23, B24, B39, B40, B41)", () => {
     expect(cv.pickOne(rows[0], S.backupMeta)?.textContent).toMatch(/ - 2 KB$/);
     expect(list).toHaveAttribute("aria-label", "Backup files (2)");
     expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled();
+  });
+
+  it("writes a failed backup in the error color", () => {
+    vault.state = vaultState(true);
+    Object.assign((vault.state as ReturnType<typeof vaultState>).localBackupState, { status: "error", error: "Disk full" });
+    renderTab();
+    expect(screen.getByText("Error: Disk full")).toHaveClass("text-danger");
   });
 
   it("asks before deleting a backup file", async () => {

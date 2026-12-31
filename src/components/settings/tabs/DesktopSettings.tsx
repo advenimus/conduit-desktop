@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "../../../lib/electron";
 import { errorText } from "../../../lib/errorText";
 import { toast } from "../../common/Toast";
-import { SettingsRow, Switch } from "../../ui";
+import { SettingsRow, Switch } from "@conduit/design-system";
 import { SettingsSection } from "../SettingsSection";
 
 /**

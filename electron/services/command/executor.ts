@@ -12,6 +12,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import * as nodePty from 'node-pty';
+import { mustStillBeWanted } from '../request-caller.js';
 import { SessionEnds, type EndsSessions, type SessionEndedListener } from '../session-ends.js';
 
 // Lazy-loaded on Windows only
@@ -303,6 +304,7 @@ export class CommandSession extends EventEmitter {
 
         // Check if cancelled before the async import resolved
         if (this._status !== 'running') return;
+        mustStillBeWanted();
 
         const result = await createProcessAsUser({
           username: credential.username,

@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from "react";
-import { ChevronDownIcon, ChevronRightIcon, UsersIcon } from "../../lib/icons";
-import { Button, IconButton, Tag, cx } from "../ui";
+import { ChevronDownIcon, ChevronRightIcon, UsersIcon } from "@conduit/design-system/icons";
+import { Button, COLOR_TRANSITION, IconButton, Tag, Tray, TraySheet, cx } from "@conduit/design-system";
 import type { PanelVault } from "./panel-vaults";
 import type { VaultLockReason } from "../../stores/open-vault-list";
 import { INDICATOR_TEXT } from "../../lib/startup-vault-copy";
@@ -22,6 +22,8 @@ interface VaultSectionProps {
   autoUnlock?: boolean;
   /** The vault opens when Conduit starts. */
   startup?: boolean;
+  /** An open vault's second line: "19 entries, 2 open". */
+  count?: ReactNode;
   /** A note under the name, such as "Changes not yet synced". */
   note?: ReactNode;
   /** Agents may use this vault without asking the user to unlock it. */
@@ -42,8 +44,11 @@ interface VaultSectionProps {
   children?: ReactNode;
 }
 
-/** Lines the note row up under the name: head padding, button padding, chevron and gap. */
-const NOTES_INDENT = "pl-8";
+/** Lines the note row up under the name: button padding, chevron and gap. */
+const NOTES_INDENT = "pl-7";
+
+/** With the head's 4px above and below, a head of two lines is 52px high and one of a name alone 36px. */
+const LINE = { count: "min-h-11", nameOnly: "min-h-7" } as const;
 
 /** A button around a Tag: no box of its own, a focus ring the size of the tag. */
 const TAG_BUTTON = "inline-flex shrink-0 rounded transition-opacity hover:opacity-80";
@@ -99,11 +104,12 @@ function nameTitle(vault: PanelVault): string {
 }
 
 /**
- * One vault in the Vaults panel. A team vault's name follows a team glyph; the name shares one line with the tags (trust, startup), which sit
- * right to left from the controls so the fixed ones never move when the trust mark changes width. Sentences
- * (sync trouble, soft-lock reason, note) go on a line under the name.
+ * One vault in the Vaults panel: a tray with its name, and its tree on the sheet while it is open. A team vault's name follows a
+ * team glyph; beside the name stand the tags (trust, startup), which sit right to left from the controls so the fixed ones never
+ * move when the trust mark changes width. Sentences (sync trouble, soft-lock reason, note) go on a line of
+ * their own under both, so controls that appear under the pointer never squeeze them.
  */
-export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, startup = false, note, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
+export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnlock, autoUnlock = false, startup = false, count, note, trusted = false, teamTrustAllowed = false, onTrust, onRemoveTrust, onSettings, onMenu, sync, children }: VaultSectionProps) {
   const open = vault.state === "open";
   const expandable = open;
   const lockLabel = open ? "Open" : "Locked";
@@ -118,6 +124,7 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
   const trustMark = <TrustMark kind={kind} compactWord={compactWord} onTrust={onTrust} onRemoveTrust={onRemoveTrust} />;
   const stateText = autoUnlock ? `${lockLabel}. ${INDICATOR_TEXT}` : lockLabel;
   const softLockText = vault.state === "unavailable" && vault.lockedReason ? SOFT_LOCK_TEXT[vault.lockedReason] : null;
+  const line = open && count ? LINE.count : LINE.nameOnly;
   const hasNotes = Boolean(sync?.attention) || softLockText !== null || Boolean(note);
   return (
     <section
@@ -129,24 +136,24 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
       aria-label={vault.name}
       aria-current={vault.front ? "true" : undefined}
     >
-      <div
-        data-cv-vault-head=""
-        onContextMenu={
-          onMenu
-            ? (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onMenu(e.clientX, e.clientY, false);
-              }
-            : undefined
-        }
-        className={cx(
-          "group @container/vault-head flex min-h-7 items-start gap-1 py-1 pr-1 pl-1",
-          !open && "text-ink-muted",
-        )}
-      >
-        <div data-cv-vault-fit="" className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-5 min-w-0 items-start gap-1">
+      <Tray>
+        <div
+          data-cv-vault-head=""
+          onContextMenu={
+            onMenu
+              ? (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onMenu(e.clientX, e.clientY, false);
+                }
+              : undefined
+          }
+          className={cx(
+            "group grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 py-1 pr-2 pl-1",
+            !open && "text-ink-muted",
+          )}
+        >
+          <div data-cv-vault-fit="" className={cx("flex min-w-0 items-center gap-1", line)}>
             <button
               ref={toggleRef}
               type="button"
@@ -155,29 +162,31 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
               aria-expanded={expandable ? !collapsed : undefined}
               onClick={onToggle}
               title={nameTitle(vault)}
-              className="flex min-h-5 min-w-0 flex-1 items-start gap-1.5 rounded px-0.5 text-left transition-colors enabled:hover:bg-hover disabled:cursor-default"
+              className={cx("flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 text-left enabled:hover:bg-hover disabled:cursor-default", COLOR_TRANSITION)}
             >
-              <span className="flex size-5 shrink-0 items-center justify-center text-ink-muted">
+              <span className="flex size-4 shrink-0 items-center justify-center text-ink-muted">
                 {expandable && (collapsed ? <ChevronRightIcon size={12} /> : <ChevronDownIcon size={12} />)}
               </span>
-              {team && (
-                <span data-cv-vault-team="" title={TEAM_TITLE} className="flex h-5 shrink-0 items-center text-ink-muted">
-                  <UsersIcon size={16} aria-hidden />
-                  <span className="sr-only">Team vault</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {team && (
+                    <span data-cv-vault-team="" title={TEAM_TITLE} className="flex shrink-0 items-center text-ink-muted">
+                      <UsersIcon size={16} aria-hidden />
+                      <span className="sr-only">Team vault</span>
+                    </span>
+                  )}
+                  <span data-cv-vault-lock-state="" data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined} className="sr-only">
+                    {stateText}
+                  </span>
+                  <span
+                    ref={titleRef}
+                    data-cv-vault-title=""
+                    className={cx("min-w-0 truncate text-body font-semibold", open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-muted")}
+                  >
+                    {vault.name}
+                  </span>
                 </span>
-              )}
-              <span data-cv-vault-lock-state="" data-cv-auto-unlock-indicator={autoUnlock ? "" : undefined} className="sr-only">
-                {stateText}
-              </span>
-              <span
-                ref={titleRef}
-                data-cv-vault-title=""
-                className={cx(
-                  "min-w-24 truncate text-body leading-5 font-semibold",
-                  open ? (vault.front ? "text-ink" : "text-ink-secondary") : "text-ink-muted",
-                )}
-              >
-                {vault.name}
+                {open && count}
               </span>
             </button>
             <div ref={tagsRef} data-cv-vault-tags="" data-cv-vault-tags-compact={compact ? "" : undefined} className="flex h-5 shrink-0 items-center gap-1">
@@ -190,55 +199,53 @@ export default function VaultSection({ vault, collapsed, onToggle, onLock, onUnl
             </div>
           </div>
           {hasNotes && (
-            <div data-cv-vault-notes="" className={cx("flex flex-wrap items-center gap-1 pb-0.5", NOTES_INDENT)}>
+            <div data-cv-vault-notes="" className={cx("col-span-2 row-start-2 flex flex-wrap items-center gap-1 pr-1 pb-1.5 empty:hidden", NOTES_INDENT, note ? "mt-0.75" : "-mt-1")}>
               {sync?.attention && <span className="text-meta text-warning">{sync.text}</span>}
               {softLockText && <span className="text-meta text-ink-muted">{softLockText}</span>}
               {note}
             </div>
           )}
+          <div data-cv-vault-controls="" className={cx("col-start-2 row-start-1 flex items-center gap-1", line)}>
+            {open && onSettings && (
+              <span data-cv-vault-settings-slot="" className={HEAD_HOVER_ONLY}>
+                <IconButton
+                  data-cv-vault-settings=""
+                  icon="settings"
+                  size="sm"
+                  label={`Members and access: ${vault.name}`}
+                  title={sync ? `Members and access. ${sync.text}` : "Members and access"}
+                  onClick={onSettings}
+                />
+              </span>
+            )}
+            {/* Out of the row at rest, like settings, so the name keeps that room; Tab from the name reaches it. */}
+            {onMenu && (
+              <span data-cv-vault-more-slot="" className={HEAD_HOVER_ONLY}>
+                <IconButton
+                  data-cv-vault-more=""
+                  icon="ellipsis"
+                  size="sm"
+                  label={`More actions: ${vault.name}`}
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    onMenu(rect.right, rect.bottom, true);
+                  }}
+                />
+              </span>
+            )}
+            {vault.state === "locked" ? (
+              <Button size="sm" variant="secondary" data-cv-vault-unlock="" onClick={onUnlock}>
+                Unlock
+              </Button>
+            ) : (
+              <IconButton data-cv-vault-lock="" icon="lock" size="sm" label={`Lock ${vault.name}`} title={autoUnlock ? `Lock. ${INDICATOR_TEXT}` : "Lock"} onClick={onLock} />
+            )}
+          </div>
         </div>
-        <div data-cv-vault-controls="" className="flex min-h-5 shrink-0 items-center gap-1">
-          {open && onSettings && (
-            <span data-cv-vault-settings-slot="" className={HEAD_HOVER_ONLY}>
-              <IconButton
-                data-cv-vault-settings=""
-                icon="settings"
-                size="sm"
-                label={`Members and access: ${vault.name}`}
-                title={sync ? `Members and access. ${sync.text}` : "Members and access"}
-                onClick={onSettings}
-              />
-            </span>
-          )}
-          {/* Out of the row at rest, like settings, so the name keeps that room; Tab from the name reaches it. */}
-          {onMenu && (
-            <span data-cv-vault-more-slot="" className={HEAD_HOVER_ONLY}>
-              <IconButton
-                data-cv-vault-more=""
-                icon="ellipsis"
-                size="sm"
-                label={`More actions: ${vault.name}`}
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  onMenu(rect.right, rect.bottom, true);
-                }}
-              />
-            </span>
-          )}
-          {vault.state === "locked" ? (
-            <Button size="sm" variant="secondary" data-cv-vault-unlock="" onClick={onUnlock}>
-              Unlock
-            </Button>
-          ) : (
-            <IconButton data-cv-vault-lock="" icon="lock" size="sm" label={`Lock ${vault.name}`} title={autoUnlock ? `Lock. ${INDICATOR_TEXT}` : "Lock"} onClick={onLock} />
-          )}
-        </div>
-      </div>
-      {open && !collapsed && (
-        <div data-cv-vault-body="" className="pb-1">
-          {children}
-        </div>
-      )}
+        {open && !collapsed && (
+          <TraySheet data-cv-vault-body="">{children}</TraySheet>
+        )}
+      </Tray>
     </section>
   );
 }

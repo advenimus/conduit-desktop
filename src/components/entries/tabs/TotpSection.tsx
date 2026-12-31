@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, FIELD_LABEL_CLASS, TextInput } from "../../ui";
+import { Button, FIELD_LABEL_CLASS, TextInput } from "@conduit/design-system";
 import { toast } from "../../common/Toast";
 import { invoke } from "../../../lib/electron";
 import { generateTotpCode } from "../../../lib/totp";
@@ -97,73 +97,78 @@ export default function TotpSection(props: TotpSectionProps) {
   };
 
   return (
-    <div role="group" aria-label="One-time password" className="space-y-2">
-      <div className="flex min-h-6 items-center justify-between">
+    <div role="group" aria-label="One-time password">
+      {/* As high as a field's label, so the group starts like the fields around it. */}
+      <div className="mb-1 flex h-4 items-center justify-between">
         <span className={FIELD_LABEL_CLASS}>One-time password</span>
         {draft && hasSecret(draft) && (
-          <Button variant="ghost-danger" size="sm" onClick={handleRemove}>
+          <Button variant="ghost-danger" size="sm" onClick={handleRemove} className="-mr-2">
             Remove
           </Button>
         )}
       </div>
 
-      {draft?.cleared && (
-        <p data-cv-saved-secret="cleared" className="flex items-center gap-1 text-meta text-ink-muted">
-          The saved one-time password will be removed when you save.
-          <Button variant="link" size="sm" onClick={() => props.setTotpSecret?.(undoClear(draft))}>Undo</Button>
-        </p>
-      )}
-      {!draft || !hasSecret(draft) ? (
-        <>
-          <div className="flex gap-2">
-            <Button icon="qrcode" onClick={handleImportQr}>
-              Import QR code
-            </Button>
-            <Button icon="keyboard" onClick={() => setShowManual(!showManual)}>
-              Enter setup key
-            </Button>
-          </div>
-          {showManual && (
-            <div className="space-y-2">
-              <Field label="Setup key (from the QR code page)">
-                <TextInput
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value.toUpperCase().replace(/\s/g, ""))}
-                  className="font-mono"
-                />
-              </Field>
-              <div className="flex gap-2">
-                <Field label="Issuer (optional)" className="flex-1">
-                  <TextInput value={totpIssuer ?? ""} onChange={(e) => props.setTotpIssuer?.(e.target.value)} />
+      <div className="space-y-2">
+        {draft?.cleared && (
+          <p data-cv-saved-secret="cleared" className="flex flex-wrap items-center gap-x-1.5 text-meta text-ink-muted">
+            The saved one-time password will be removed when you save.
+            <Button variant="link" size="sm" onClick={() => props.setTotpSecret?.(undoClear(draft))} className="-my-1">Undo</Button>
+          </p>
+        )}
+        {!draft || !hasSecret(draft) ? (
+          <>
+            <div className="flex gap-2">
+              <Button icon="qrcode" onClick={handleImportQr}>
+                Import QR code
+              </Button>
+              <Button icon="keyboard" onClick={() => setShowManual(!showManual)}>
+                Enter setup key
+              </Button>
+            </div>
+            {showManual && (
+              <div className="space-y-4 pt-2">
+                <Field label="Setup key (from the QR code page)">
+                  <TextInput
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value.toUpperCase().replace(/\s/g, ""))}
+                    mono
+                  />
                 </Field>
-                <Field label="Account (optional)" className="flex-1">
-                  <TextInput value={totpLabel ?? ""} onChange={(e) => props.setTotpLabel?.(e.target.value)} />
-                </Field>
+                <div className="flex gap-3">
+                  <Field label="Issuer (optional)" className="min-w-0 flex-1">
+                    <TextInput value={totpIssuer ?? ""} onChange={(e) => props.setTotpIssuer?.(e.target.value)} />
+                  </Field>
+                  <Field label="Account (optional)" className="min-w-0 flex-1">
+                    <TextInput value={totpLabel ?? ""} onChange={(e) => props.setTotpLabel?.(e.target.value)} />
+                  </Field>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="text-meta text-ink-muted">
+              {totpIssuer && (
+                <div className="text-ink-secondary wrap-anywhere">
+                  <span className="text-ink-muted">Issuer:</span> {totpIssuer}
+                  {totpLabel && <> &middot; <span className="text-ink-muted">Account:</span> {totpLabel}</>}
+                </div>
+              )}
+              <div className="tabular-nums">
+                {totpAlgorithm ?? "SHA1"}, {totpDigits ?? 6} digits, {totpPeriod ?? 30}s
               </div>
             </div>
-          )}
-        </>
-      ) : (
-        <>
-          {totpIssuer && (
-            <div className="text-meta text-ink-secondary">
-              <span className="text-ink-muted">Issuer:</span> {totpIssuer}
-              {totpLabel && <> &middot; <span className="text-ink-muted">Account:</span> {totpLabel}</>}
-            </div>
-          )}
-          <div className="font-mono text-meta text-ink-muted">
-            {totpAlgorithm ?? "SHA1"}, {totpDigits ?? 6} digits, {totpPeriod ?? 30}s
-          </div>
-          {preview && (
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-title tabular-nums text-ink">
-                {preview.slice(0, Math.ceil(preview.length / 2))} {preview.slice(Math.ceil(preview.length / 2))}
-              </span>
-              <span className="text-meta text-ink-muted">{keepsSaved ? "Current code" : "Preview"}</span>
-            </div>
-          )}
-        </>
-      )}
+            {preview && (
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono text-title tabular-nums text-ink">
+                  {preview.slice(0, Math.ceil(preview.length / 2))} {preview.slice(Math.ceil(preview.length / 2))}
+                </span>
+                <span className="text-meta text-ink-muted">{keepsSaved ? "Current code" : "Preview"}</span>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -71,7 +71,7 @@ describe("a Codex chat's memories (provider stand-ins)", () => {
   it('open the first message as Codex gets it, quoted as data and before the other context, while the chat shows only the user\'s words', async () => {
     const { s, host, events } = codexHost(['resume-part1'], () => MEMORIES);
     const chatId = host.start('codex', { context: { kind: 'asset', asset: { id: 'e1', name: 'web-01', type: 'ssh' }, vault: { id: 'lin-1', name: 'Personal' } } });
-    await host.send(chatId, 'SAY first answer');
+    await host.send(chatId, host.typed('SAY first answer'));
     const [first] = turnTexts(s);
     expect(first.startsWith('Context from Conduit: memories the user, their team or their agents saved in Conduit.')).toBe(true);
     expect(first).toContain('In the vault "Personal" (vault id lin-1):\n- "I like \\"short\\" answers" (id m1, about the user)\n</memories>');
@@ -87,20 +87,20 @@ describe("a Codex chat's memories (provider stand-ins)", () => {
 
   it('end with the count the load cap left out, only when some were', async () => {
     const capped = codexHost(['resume-part1'], () => ({ ...MEMORIES, leftOut: 2 }));
-    await capped.host.send(capped.host.start('codex'), 'SAY first answer');
+    await capped.host.send(capped.host.start('codex'), capped.host.typed('SAY first answer'));
     expect(turnTexts(capped.s)[0].endsWith("Memories from 1 locked vault aren't loaded.\n2 more memories were left out; memory_list finds them.\n\nSAY first answer")).toBe(true);
 
     const plain = codexHost(['resume-part1'], () => MEMORIES);
-    await plain.host.send(plain.host.start('codex'), 'SAY first answer');
+    await plain.host.send(plain.host.start('codex'), plain.host.typed('SAY first answer'));
     expect(turnTexts(plain.s)[0]).not.toContain('left out');
   });
 
   it('are not sent with the next message', async () => {
     const { s, host, events } = codexHost(['resume-part1'], () => MEMORIES);
     const chatId = host.start('codex');
-    await host.send(chatId, 'SAY first answer');
+    await host.send(chatId, host.typed('SAY first answer'));
     await replyEnded(() => host.isRunning(chatId));
-    await host.send(chatId, 'SAY second answer');
+    await host.send(chatId, host.typed('SAY second answer'));
     expect(turnTexts(s)[1]).toBe('SAY second answer');
     expect(events().filter((e) => e.type === 'memories_loaded')).toHaveLength(1);
   });

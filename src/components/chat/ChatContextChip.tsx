@@ -1,4 +1,5 @@
-import { IconButton, IconSlot } from "../ui";
+import { IconButton, IconSlot } from "@conduit/design-system";
+import ChatColumn from "./ChatColumn";
 import { contextLabel, type ChatContext } from "../../lib/chatContext";
 
 const TITLES = {
@@ -10,18 +11,18 @@ const TITLES = {
 export default function ChatContextChip({ context, onRemove }: { context: ChatContext; onRemove: () => void }) {
   const label = contextLabel(context);
   return (
-    <div className="shrink-0 px-6 pb-2">
-      <div className="mx-auto flex max-w-content">
+    <ChatColumn className="pb-2">
+      <div className="flex">
         <span
           data-cv-chat-context={context.kind}
           title={TITLES[context.kind]}
-          className="flex h-6 min-w-0 items-center gap-1.5 rounded-md bg-hover pl-2 text-meta text-ink-secondary"
+          className="flex h-6 min-w-0 items-center gap-1.5 rounded-md bg-well pl-2 text-meta text-ink-secondary"
         >
           <IconSlot icon={context.kind === "asset" ? "server" : "notes"} className="shrink-0 text-ink-muted" />
           <span className="truncate">{label}</span>
           <IconButton icon="close" size="sm" label={`Leave out ${label}`} onClick={onRemove} />
         </span>
       </div>
-    </div>
+    </ChatColumn>
   );
 }

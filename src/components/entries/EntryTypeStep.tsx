@@ -5,15 +5,17 @@ import {
   ServerAltIcon,
   GlobeIcon,
   KeyIcon,
-  ShieldLockIcon,
+  FingerprintIcon,
   FileTextIcon,
   PlayerPlayIcon,
   NetworkIcon,
-} from "../../lib/icons";
-import type { IconComponent, SemanticIconName } from "../../lib/icons";
+  type IconComponent,
+  type SemanticIconName,
+} from "@conduit/design-system/icons";
 import type { EntryType } from "../../types/entry";
 import type { CredentialType } from "../../types/credential";
-import { ListRow, SECTION_LABEL_CLASS, cx } from "../ui";
+import { ListRow, SECTION_LABEL_CLASS, cx } from "@conduit/design-system";
+import EntryTypeChip from "./EntryTypeChip";
 
 export interface TypeOption {
   type: EntryType;
@@ -54,7 +56,7 @@ export const ENTRY_TYPE_CATEGORIES: readonly TypeCategory[] = [
     label: "Credentials",
     items: [
       { type: "credential", label: "Password", description: "Username and password", icon: KeyIcon, iconName: "key", credentialType: "generic" },
-      { type: "credential", label: "SSH key", description: "Key pair and fingerprint", icon: ShieldLockIcon, iconName: "shieldLock", credentialType: "ssh_key" },
+      { type: "credential", label: "SSH key", description: "Key pair and fingerprint", icon: FingerprintIcon, iconName: "fingerprint", credentialType: "ssh_key" },
     ],
   },
 ];
@@ -93,28 +95,27 @@ const TITLE_NOUNS: Readonly<Record<EntryType, string>> = {
   command: "command",
 };
 
-/** Step 1 of a new entry: the types as plain rows in two columns, grouped; glyphs stay muted, since entry hues live in the tree and tabs. */
+/** Step 1 of a new entry: the types as rows in two columns, grouped, each with the chip its entries will have. */
 export default function EntryTypeStep({ onSelect }: { onSelect: (option: TypeOption) => void }) {
   const idBase = useId();
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+    <div className="mt-1 min-h-0 flex-1 space-y-4 overflow-y-auto border-t border-hairline px-1 pb-2 pt-3">
       {ENTRY_TYPE_CATEGORIES.map((category) => (
         <div key={category.label}>
           <p className={cx("mb-1 px-3", SECTION_LABEL_CLASS)}>{category.label}</p>
           <div className="grid grid-cols-2 gap-x-2">
             {category.items.map((option) => {
-              const TypeIcon = option.icon;
               const key = `${option.type}-${option.credentialType ?? ""}`;
               return (
                 <ListRow
                   key={key}
                   aria-label={option.label}
                   aria-describedby={`${idBase}-${key}`}
-                  leading={<TypeIcon size={16} className="shrink-0 text-ink-muted" />}
+                  leading={<EntryTypeChip entry={{ entry_type: option.type, credential_type: option.credentialType ?? null, icon: null, color: null }} />}
                   description={<span id={`${idBase}-${key}`}>{option.description}</span>}
                   onClick={() => onSelect(option)}
                 >
-                  <span className="text-ink">{option.label}</span>
+                  {option.label}
                 </ListRow>
               );
             })}

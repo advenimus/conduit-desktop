@@ -7,11 +7,13 @@
 
 import type { Answer, AnswerResult, AnswerSource } from '../approval-queue.js';
 import type { ChatImage, ChatProvider } from '../chats/chat-events.js';
+import type { Submitted } from '../chats/chat-queue.js';
 import type { NamedChatEvent } from '../chats/chat-screenshots.js';
 import type { ChatSettingChange, RemoteChatMark, RemoteChatStart } from './remote-request.js';
 import type { RemoteChatSettings, RemoteChatState, RemoteNewChatModels } from './remote-chat-settings.js';
 import type { ModeOption } from '../chats/approval-mode-words.js';
 import type { HostUnlockState } from './host-state.js';
+import type { PhoneWaiting } from './phone-queue.js';
 
 /** A saved chat event as the phone gets it: a tool result's pictures only named. */
 export type RemoteChatEvent = NamedChatEvent;
@@ -113,6 +115,8 @@ export interface RemoteChatWatch {
   readonly events: readonly RemoteChatEvent[];
   /** From now on, each event as it is saved, with its index; those saved since `events` was read come first. */
   listen(onEvent: (index: number, event: RemoteChatEvent) => void): void;
+  /** Tells the chat's waiting messages now, in this call, and again on every change. Absent unless they were asked for. */
+  listenQueue?(onList: (list: PhoneWaiting) => void): void;
   stop(): void;
 }
 
@@ -140,6 +144,12 @@ export interface RemoteChats {
   /** Up to `limit` events ending before `before` (null: the end). */
   read(chatId: string, before: number | null, limit: number): Promise<RemoteChatPage>;
   send(chatId: string, text: string): Promise<void>;
+  /** Sends the message, or adds it to those waiting while the chat works, as the desktop's window does; held ones go along. */
+  submit(chatId: string, text: string): Promise<Submitted>;
+  /** Takes a waiting message off the chat's list, as the desktop's Remove does. */
+  queueRemove(chatId: string, messageId: string): Promise<void>;
+  /** Stops the reply, if one runs, and sends a waiting message by itself, as the desktop's Send now does. */
+  queueSendNow(chatId: string, messageId: string): Promise<Submitted>;
   /** Stops the reply running in an open chat, as the desktop's Stop does; nothing happens when none is running. */
   stop(chatId: string): Promise<void>;
   start(start: RemoteChatStart, text: string): Promise<{ chatId: string }>;
@@ -147,7 +157,8 @@ export interface RemoteChats {
   settings(chatId: string): Promise<RemoteChatSettings & RemoteChatState>;
   /** Changes one of them on a chat open here, through the desktop's own checks. */
   change(chatId: string, change: ChatSettingChange): Promise<void>;
-  watch(chatId: string): Promise<RemoteChatWatch>;
+  /** `queue`: with the chat's waiting messages. */
+  watch(chatId: string, queue?: boolean): Promise<RemoteChatWatch>;
   /** Carries a saved chat on with no new message, as the desktop's Continue does. */
   continue(chatId: string): Promise<void>;
   /** Names, pins or archives a chat, as the desktop's chat list does. */

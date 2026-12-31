@@ -3,8 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Before any stylesheet: the first "@layer" a page reads sets the order of its layers for good. -->
+    <style>@layer properties, theme, base, components, utilities;</style>
     <title>Credential Picker</title>
     <!-- conduit:appearance-boot -->
+    <!-- No crossorigin: a page opened from a file asks for its fonts without it, and an early copy that does not match is loaded twice. -->
+    <link rel="preload" as="font" type="font/woff2" href="/design-system/fonts/InterVariable.woff2" />
     <style>
       body { margin: 0; overflow: hidden; }
     </style>

@@ -3,7 +3,7 @@ import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
 import { toast } from "../common/Toast";
 import RecoveryPassphraseDialog from "../vault/RecoveryPassphraseDialog";
-import { Button, Callout } from "../ui";
+import { Button, Callout } from "@conduit/design-system";
 
 interface RecoveryStatus {
   hasBackup: boolean;
@@ -55,7 +55,7 @@ export default function RecoveryPassphraseNotice() {
       tone="warning"
       title="Make a new recovery passphrase"
       actions={
-        <Button size="sm" variant="primary" loading={busy} onClick={() => void renew()}>
+        <Button size="sm" loading={busy} onClick={() => void renew()}>
           Make new passphrase
         </Button>
       }

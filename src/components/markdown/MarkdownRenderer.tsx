@@ -7,6 +7,7 @@ import SecretSpan from "./SecretSpan";
 import SecretChip from "./SecretChip";
 import HiddenSecret from "./HiddenSecret";
 import MarkdownImage from "./MarkdownImage";
+import { MarkdownCell, MarkdownHeadCell, MarkdownTable } from "./MarkdownTable";
 import { MARKDOWN_PROSE_CLASSES } from "./markdownProseClasses";
 import type { ComponentPropsWithoutRef } from "react";
 
@@ -41,6 +42,9 @@ const components = {
   span: SecretSpanBridge,
   a: ExternalLink,
   img: MarkdownImage,
+  table: MarkdownTable,
+  th: MarkdownHeadCell,
+  td: MarkdownCell,
 };
 
 interface MarkdownRendererProps {

@@ -26,7 +26,7 @@ describe("MarkdownEditor (restyle)", () => {
     const tabs = screen.getAllByRole("tab");
     expect(tabs.map((t) => t.textContent)).toEqual(["Write", "Preview"]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
-    expect(tabs[0]).toHaveClass("bg-selected-inactive");
+    expect(tabs[0]).toHaveClass("bg-selected");
     expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", tabs[0].id);
   });
 
@@ -73,9 +73,9 @@ describe("MarkdownEditor (restyle)", () => {
 });
 
 describe("markdown prose classes (restyle)", () => {
-  it("puts code blocks on bg-code and links on the link color", () => {
-    expect(MARKDOWN_PROSE_CLASSES).toContain("prose-pre:bg-code");
+  it("puts code blocks in a well and links on the link color, with no older names", () => {
+    expect(MARKDOWN_PROSE_CLASSES).toContain("prose-pre:bg-well");
     expect(MARKDOWN_PROSE_CLASSES).toContain("prose-a:text-link");
-    expect(MARKDOWN_PROSE_CLASSES).not.toMatch(/conduit-|bg-well|border-stroke/);
+    expect(MARKDOWN_PROSE_CLASSES).not.toMatch(/conduit-|bg-code|border-divider|border-stroke/);
   });
 });

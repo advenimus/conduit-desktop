@@ -2,8 +2,9 @@ import type { RdpEntryConfig, RdpResolution, RdpGlobalDefaults } from "../../../
 import { RESOLUTION_OPTIONS, COLOR_DEPTH_OPTIONS, QUALITY_OPTIONS } from "../../../lib/sessionOptions";
 import DefaultableSelect from "../DefaultableSelect";
 import DefaultableCheckbox from "../DefaultableCheckbox";
+import FormRows from "../FormRows";
 import Field from "../Field";
-import { SettingsRow, TextInput } from "../../ui";
+import { SettingsRow, TextInput } from "@conduit/design-system";
 
 interface DisplayTabProps {
   config: Partial<RdpEntryConfig>;
@@ -21,7 +22,7 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
   const customFromDefault = effectiveResolution === "custom" && config.resolution !== "custom";
 
   return (
-    <div>
+    <FormRows>
       <SettingsRow
         title="Resolution"
         htmlFor="entry-rdp-resolution"
@@ -29,7 +30,6 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
         control={
           <DefaultableSelect<RdpResolution>
             id="entry-rdp-resolution"
-            width="md"
             value={config.resolution}
             defaultLabel={RESOLUTION_OPTIONS.find((o) => o.value === globalDefaults.resolution)?.label ?? "Match window"}
             options={RESOLUTION_OPTIONS}
@@ -38,8 +38,8 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
         }
       >
         {config.resolution === "custom" && (
-          <div className="flex gap-2">
-            <Field label="Width" className="flex-1">
+          <div className="flex gap-3">
+            <Field label="Width" className="min-w-0 flex-1">
               <TextInput
                 type="number"
                 value={config.customWidth ?? 1920}
@@ -48,7 +48,7 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
                 max={7680}
               />
             </Field>
-            <Field label="Height" className="flex-1">
+            <Field label="Height" className="min-w-0 flex-1">
               <TextInput
                 type="number"
                 value={config.customHeight ?? 1080}
@@ -67,7 +67,6 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
         control={
           <DefaultableSelect<number>
             id="entry-rdp-color-depth"
-            width="md"
             value={config.colorDepth}
             defaultLabel={COLOR_DEPTH_OPTIONS.find((o) => o.value === globalDefaults.colorDepth)?.label ?? "32-bit"}
             options={COLOR_DEPTH_OPTIONS}
@@ -82,7 +81,6 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
         control={
           <DefaultableSelect<string>
             id="entry-rdp-quality"
-            width="md"
             value={config.quality}
             defaultLabel={QUALITY_OPTIONS.find((o) => o.value === globalDefaults.quality)?.label ?? "Good"}
             options={QUALITY_OPTIONS}
@@ -97,6 +95,6 @@ export default function DisplayTab({ config, onChange, globalDefaults }: Display
         label="High DPI (Retina)"
         onChange={(v) => update({ enableHighDpi: v })}
       />
-    </div>
+    </FormRows>
   );
 }

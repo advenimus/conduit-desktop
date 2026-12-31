@@ -18,32 +18,32 @@ node scripts/verify/run.mjs smoke --only two-devices --keep
 node scripts/verify/run.mjs restyle       # the opt-in restyle suite (never part of all)
 node scripts/verify/run.mjs vnc           # the opt-in VNC suite (a TigerVNC container on OrbStack)
 node scripts/verify/run.mjs real-providers  # opt-in: chats on the real Claude Code and Codex (uses your plan)
-node scripts/verify/run.mjs restyle --only screens --strict
+node scripts/verify/run.mjs restyle --only settings
 node scripts/verify/run.mjs --help        # options and the opt-in suites
 ```
 
 Exit code: 0 when every phase, scenario and cleanup step passed (a pending scenario does not fail the
-run), 1 on any failure, 2 on bad arguments. `--strict` makes a pending scenario, and a check that
-reports `pending` (restyle suite), fail; `--before <dir>` names the restyle reference folder.
+run), 1 on any failure, 2 on bad arguments. `--strict` makes a pending scenario fail;
+`--before <dir>`, `--match` and `--record` are the restyle suite's (see below).
 
 ## Suites
 
 Suites run in file-name order, whatever order the command names them in. Times are the sums of
-scenario times in a full `npm run verify` with nothing else running (210 scenarios, about 38 minutes
+scenario times in a full `npm run verify` with nothing else running (225 scenarios, about 39 minutes
 in all); each suite alone adds about 8 s of setup.
 
 | Suite | Scenarios | About | Skill | Covers |
 |---|---|---|---|---|
 | `approvals` | 15 (15 run) | about 1 min | `verify-agents` | Questions an agent's action raises in the app: an outside program asks to see a secret and Deny and Allow once are answered in the app's dialog; typing a credential into another asset (a local SSH server) asks first and Deny leaves it untyped, while its own asset's terminal asks too, saying the terminal could show it, and Allow once types it; a tab an agent opens gets the asset login only on the saved site, and a page script there asks while the field holds it; on a single-page app Conduit filled, the user's copy button works until an agent reaches the page, then the page may not write to the clipboard and a screenshot or read asks while the password is in the field or shown as text, and once the app signed in with no new page and the value is gone, reads ask nothing and the copy button works again while a page script still asks; on a page that keeps its removed login field in a variable, a screenshot and a read ask nothing after the sign-in, but a page script asks with the page-given-a-secret reason and Deny hands nothing back; an agent that fills a web asset's password into its password field with no question and then edits it with keys that ask nothing (Home, Right, a character), so the exact value is gone and a failed sign-in draws the edited value into a new field, still gets a question for a page script and a read, and Deny hands nothing back; an agent's page script on a site whose own worker serves its app script from cache is refused a worker of its own but can overwrite that cached script; a login page the worker loads with the planted code is neither filled on load nor filled unasked, and once no such page is left the site's workers and cache are removed and a login page after that is filled with no question; an agent opening an SSH asset on a server not trusted yet asks first with the host key fingerprint, Deny sends no password, Trust and connect trusts the key so the next open asks nothing, and a server whose host key changed is refused without a question; an external agent's Act call pops up a Once or Deny question in the app's dialog, the first answer (Deny with a note) wins and reaches the agent, Allow once runs it, and an agent that disconnects while asking has its question taken down; inside a Claude chat and inside a Codex chat on the provider stand-ins, Ask, Ask for changes and Full auto each ask for exactly the right actions, "This asset" covers the next calls of that kind on that asset, and the first answer wins; a question answered from "Needs you" resolves its chat card; with the window closed to the tray, a chat's normal question is answered with Allow once from its desktop notification and an always-ask one's notification offers only "Open to answer", which opens the chat on it |
 | `backup` | 6 | about 150 s | `verify-data` | Local backup, rollback, restore as a new vault, cloud backup plan gate and downgrade, two vaults open (each backs up on its own, a restore goes into the vault the backup came from, locking one leaves the other backing up) |
-| `chats` | 28 | about 3 min | `verify-chats` | Native Claude and Codex chats, always on the provider stand-ins. Runs today: the app's own check for Claude and Codex reaches only the stand-ins and every start is recorded; a Claude chat and a Codex chat reply in the Chat tab; the model button of a new chat lists both providers, a Claude chat changes model mid-chat, a Codex model from its menu starts a new chat on it that carries a summary (each chat pointing at the other), and the Codex chat changes model mid-chat with its next turn, each change noted in the chat; a chat picks its effort before the first message and changes it between replies (Claude Code gets `--effort` and a flag-settings change in one process, a Codex thread opens at the effort and takes a change with the next turn) and a saved chat shows its last effort after a restart; the model and effort set under Settings, Chats and agents, New chats survive a restart and start Claude Code on them; a chat is saved encrypted and is back after a quit and restart; two chats at once from the chat list, one running while the other is open; a Codex chat continues on its thread after a restart; rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker and switches back to it; Settings, Chats and agents says Conduit keeps its copy of screenshots encrypted for 30 days and Claude Code and Codex keep their own, and offers "Delete screenshots now"; with two vaults open a chat limited to one is asked about that vault only and refused the other, and its reach pill in the message box changes its reach; a chat scenario cannot start a device without the stand-ins env; after a restart a chat that was running shows paused and nothing resumes until Continue; locking a vault a chat uses warns, pauses the chat and lets it carry on once the vault is open again; File > Lock all vaults warns once naming the chat, Cancel keeps both vaults open, going ahead pauses the chat and leaves the window in the app with both vaults as locked rows (not the Vault Hub) while the menu items with nothing to act on turn off, and Quit asks first with the tray's words; the chat header and the message box's controls stay inside the pane at 340 to 1000px; a reply with a wide table, long inline code, a long link and a long command wraps inside the chat at 340 to 1000px, the chat never scrolling sideways and only the table and the code block scrolling, each in its own box; a dialog opened from the chat list and its typed text survive the window crossing the fold into the single rail; with a chat open beside a live session, a box that outgrows the shell leaves the page as tall as the window and the wheel, scrollTo, scrollBy, scrollIntoView and focus cannot move it; a shell an outside agent opens gets a tab and a place in the Outside agents group of the Chats list (never in the Vaults pane), and the open tab stays the chat, or the session the user was in; a shell a chat's own agent opens (real MCP calls under the chat's session token, read from the Claude stand-in's exposed MCP config) is a sub-tab of the Chat tab with a row under its chat, no pane tab, side by side with the chat when the tab is 760px or wider and one at a time when narrower, and Pop out makes it a pane tab with its row kept under the chat, and Back to chat on the tab's bar puts it back as a sub-tab; Claude and Codex replies each start with a folded Thinking row that opens to the thinking text the provider shared (Markdown read), live and after a restart; with "Name chats automatically" on, a new Claude and a new Codex chat are named after their first message in the background (the reply does not wait), the list row and the header reveal the name once, a rename made meanwhile wins, and the names stay after a restart; beside a reply 200 tool calls long, the user allows a question in the chat and its agent prints 400 lines into a shell out of sight (one never shown, one that gave up its place on the graphics card, and one that lost the card on screen and prints bold text) while the reply streams and the user types and scrolls, and the window is never at work for more than 100 ms at a time (its own processor time, read from the app's tracing), with the shell never shown drawn only once shown, ending at its last line; that long chat stays put 3px above its end and after a slow scroll of 1px at a time while words arrive, keeps its place hidden and shown again (at its end and scrolled up), reaches the end in a jump made while words arrive and stays there when a session beside it makes it narrower, follows the reply again once the user answers a question they jumped to, and a tool row the user opened stays open when the reply ends. |
+| `chats` | 39 | about 4 min | `verify-chats` | Native Claude and Codex chats, always on the provider stand-ins. Runs today: the app's own check for Claude and Codex reaches only the stand-ins and every start is recorded; a Claude chat and a Codex chat reply in the Chat tab; the model button of a new chat lists both providers, a Claude chat changes model mid-chat, a Codex model from its menu starts a new chat on it that carries a summary (each chat pointing at the other), and the Codex chat changes model mid-chat with its next turn, each change noted in the chat; a chat picks its effort before the first message and changes it between replies (Claude Code gets `--effort` and a flag-settings change in one process, a Codex thread opens at the effort and takes a change with the next turn) and a saved chat shows its last effort after a restart; the model and effort set under Settings, Chats and agents, New chats survive a restart and start Claude Code on them; a chat is saved encrypted and is back after a quit and restart; two chats at once from the chat list, one running while the other is open; a Codex chat continues on its thread after a restart; rewind on an own message forks the conversation, returns the old text to the box, keeps the hidden part behind a marker and switches back to it; Settings, Chats and agents says Conduit keeps its copy of screenshots encrypted for 30 days and Claude Code and Codex keep their own, and offers "Delete screenshots now"; with two vaults open a chat limited to one is asked about that vault only and refused the other, and its reach pill in the message box changes its reach; a chat scenario cannot start a device without the stand-ins env; after a restart a chat that was running shows paused and nothing resumes until Continue; locking a vault a chat uses warns, pauses the chat and lets it carry on once the vault is open again; File > Lock all vaults warns once naming the chat, Cancel keeps both vaults open, going ahead pauses the chat and leaves the window in the app with both vaults as locked rows (not the Vault Hub) while the menu items with nothing to act on turn off, and Quit asks first with the tray's words; the chat header and the message box's controls stay inside the pane at 340 to 1000px; a reply with a wide table, long inline code, a long link and a long command wraps inside the chat at 340 to 1000px, the chat never scrolling sideways and only the table and the code block scrolling, each in its own box; a dialog opened from the chat list and its typed text survive the window crossing the fold into the single rail; with a chat open beside a live session, a box that outgrows the shell leaves the page as tall as the window and the wheel, scrollTo, scrollBy, scrollIntoView and focus cannot move it; a shell an outside agent opens gets a tab and a place in the Outside agents group of the Chats list (never in the Vaults pane), and the open tab stays the chat, or the session the user was in; a shell a chat's own agent opens (real MCP calls under the chat's session token, read from the Claude stand-in's exposed MCP config) is a sub-tab of the Chat tab with a row under its chat, no pane tab, side by side with the chat when the tab is 760px or wider and one at a time when narrower, and Pop out makes it a pane tab with its row kept under the chat, and Back to chat on the tab's bar puts it back as a sub-tab; Claude and Codex replies each start with a folded Thinking row that opens to the thinking text the provider shared (Markdown read), live and after a restart; with "Name chats automatically" on, a new Claude and a new Codex chat are named after their first message in the background (the reply does not wait), the list row and the header reveal the name once, a rename made meanwhile wins, and the names stay after a restart; beside a reply 200 tool calls long, the user allows a question in the chat and its agent prints 400 lines into a shell out of sight (one never shown, one that gave up its place on the graphics card, and one that lost the card on screen and prints bold text) while the reply streams and the user types and scrolls, and the window is never at work for more than 100 ms at a time (its own processor time, read from the app's tracing), with the shell never shown drawn only once shown, ending at its last line; that long chat stays put 3px above its end and after a slow scroll of 1px at a time while words arrive, keeps its place hidden and shown again (at its end and scrolled up), reaches the end in a jump made while words arrive and stays there when a session beside it makes it narrower, follows the reply again once the user answers a question they jumped to, and a tool row the user opened stays open when the reply ends; messages sent with Enter while a Claude or a Codex reply runs wait over the message box and are read together after the agent's step, in the same reply; Stop with a message on its way holds the list, starts nothing, and the next message takes the held ones along; Send now on one stops the reply and sends it alone, the others following (each of these for Claude and for Codex, worked with the real mouse and keyboard); Edit, Up, Remove, the 21st message refused with its text kept, and Cmd or Ctrl+Enter; waiting messages come back held after a quit, stay held through Continue and go with a deleted chat; one handed over as Conduit is killed comes back marked as maybe read and goes only on its own Send now, staying behind when a new message takes the others along; a vault lock holds the list. |
 | `copies` | 5 | 105 to 145 s | `verify-data` | Conflict copies, user copies, side files, mass-change undo, two copies |
 | `external-agents` | 5 | 30 s | `verify-agents` | Programs outside Conduit using its tools: an outside program connects over MCP, uses the vault tools and leaves nothing running; with "Allow external agents" off (the app's default) it is refused with the message, turned on in Settings > Chats and agents it connects and stays on after a restart, turned off again it is refused; one approval mode covers two external agents, starts at Ask for changes, changes to Full auto and Ask in Settings > Chats and agents and stays after a restart; an outside program's call shows in Agent activity (Tools > Agent activity) under its self-declared name, and a refused call is logged too |
 | `lifecycle` | 8 | 175 s | `verify-data` | Recently deleted, rename and rebind, separate vault, damaged copy, idle lock, signing out locks the vault and refuses an outside agent, a session the server ends locks the vault, Sync tab |
 | `mcp` | 14 | about 2 min | `verify-mcp` | MCP tools, no daily quota, MCP writes that sync, conflicts, lock errors, two agents side by side, Take over and Hand back of an agent's shell (the user only watches and scrolls back until Take over, then the agent is refused with SESSION_TAKEN_OVER until Hand back), a session the server drops, notes secrets, knowledge, the agent activity log, two vaults open on one device (each named by its vault; a missing or wrong vault refused; an SSH session opened from each, listed with its vault, typing its own vault's login after Allow once, the question naming that vault, and asking before a login of the other vault) |
 | `memory` | 16 | about 2 min | none | Memory in Conduit's own chats, on the provider stand-ins. A saved memory shows its note, a new chat loads it and Undo removes it; forget and its Undo; a memory after a master password change; "Don't use memory" loads and saves nothing; two personal vaults (a chat limited to one never loads the other's, a locked home shows the locked vaults line); the 4,000 character cap and a tidy with one Undo; the Home card with Undo; Settings, Memory (edit, move, home picker, "Use memory" off, kept after a restart); a memory reaching a second device through sync; team memories (an editor's agent save, a viewer's goes home, the admin's switch off), To review and Keep; a Teams account with no personal vault (the card, Not now, Create); a Codex chat that shares memory with Claude chats; a chat the phone starts; a scheduled run; and the raw personal vault file and the raw team rows after saves, corrections and edits on two computers hold no memory text and no earlier revision |
 | `ownership` | 9 | 164 s | `verify-ownership` | Vault owner and grace, Make my own copy, release, owner tag signed out and offline, device cap, minimum version, cloud backup plan gate (`docs/PLAN_ENFORCEMENT.md` 7.3) |
-| `pairing` | 31 | about 130 s | `verify-pairing` | Phones paired to a host, run as remotes, through the real relay service. Runs today: a stand-in remote and the host device's main process pass frames unchanged with one user's relay token and never to another user; the relay refuses a missing or forged relay token, the account's own JWT, a plan without pairing and a link that is not the user's, and a signed-out session mints no token; it closes a link that sent no fresh token in time, one whose fresh token shows it removed, and a signed-out user's link within one hold; the app pairs the stand-in phone (QR code read off the screen, the same short code on both sides, fresh link keys kept sealed), a second computer of the account starts pairing seconds after the first and each pairs its own phone, an expired code pairs nothing, a handshake or link frame sent again is refused, and a paired phone holds no device slot; the stand-in phone then opens sessions on its link (docs/REMOTE_LINK.md): the host's link comes back by itself after the relay restarts and a frame from an earlier session ends the session; on the provider stand-ins the phone lists and reads a host chat, sends a message and watches the reply come in, starts a chat in a chosen approval mode limited to an open vault (refused for a vault not open, an unknown mode or provider), starts one on a picked model and effort and changes a chat's effort, mode and reach with the desktop's own choices and checks (a Codex chat's model stays, in the desktop's words), is told New chat's and a chat header's words by the host, names, pins, archives, searches and continues a chat through the desktop's own functions, a chat it starts is named after its first message at the host (`chats.changed`, then the name in `chats.list`) unless the phone names it first, and every take-over request is refused; each request is in the host's action log under the phone; with an outside program asking at the host, the phone allows a question bound to its id, exact call and offer (an answer for another id, another call or an unknown offer is refused), the first answer between the phone and the host wins and the other is told "Already answered", and a reveal is allowed only with a signature by the approval key the phone made at pairing over that exact offer (none, one over another offer, or one by another key is refused), goes to the agent, and no message the phone gets holds the value; a phone paired without an approval key is asked to pair again to allow an always-ask question while its Deny and normal answers still work; the phone rewinds a chat through the desktop's own rewind (same confirm step, the chat carries on from a fork), is shown pictures only of the chat's own sessions, and lists, pauses, resumes and runs a scheduled chat now but cannot create, change or delete one; after a restart with its trusted vault left locked the host tells the phone it needs an unlock, names the vault and refuses New chat until the vault is unlocked there, then tells the phone it changed; with the host off the phone hears only that it is away and when the relay last saw it; a Free account cannot pair, in plain words with one See plans link and no price; and when the plan lapses the link stops for the plan on both sides, the pairing is kept, and it works again on renewal; a question waiting at the host makes the server push to the paired phone, and a token Apple refuses is dropped |
+| `pairing` | 33 | about 130 s | `verify-pairing` | Phones paired to a host, run as remotes, through the real relay service. Runs today: a stand-in remote and the host device's main process pass frames unchanged with one user's relay token and never to another user; the relay refuses a missing or forged relay token, the account's own JWT, a plan without pairing and a link that is not the user's, and a signed-out session mints no token; it closes a link that sent no fresh token in time, one whose fresh token shows it removed, and a signed-out user's link within one hold; the app pairs the stand-in phone (QR code read off the screen, the same short code on both sides, fresh link keys kept sealed), a second computer of the account starts pairing seconds after the first and each pairs its own phone, an expired code pairs nothing, a handshake or link frame sent again is refused, and a paired phone holds no device slot; the stand-in phone then opens sessions on its link (docs/REMOTE_LINK.md): the host's link comes back by itself after the relay restarts and a frame from an earlier session ends the session; on the provider stand-ins the phone lists and reads a host chat, sends a message and watches the reply come in, starts a chat in a chosen approval mode limited to an open vault (refused for a vault not open, an unknown mode or provider), starts one on a picked model and effort and changes a chat's effort, mode and reach with the desktop's own choices and checks (a Codex chat's model stays, in the desktop's words), is told New chat's and a chat header's words by the host, names, pins, archives, searches and continues a chat through the desktop's own functions, a chat it starts is named after its first message at the host (`chats.changed`, then the name in `chats.list`) unless the phone names it first, and every take-over request is refused; each request is in the host's action log under the phone; with an outside program asking at the host, the phone allows a question bound to its id, exact call and offer (an answer for another id, another call or an unknown offer is refused), the first answer between the phone and the host wins and the other is told "Already answered", and a reveal is allowed only with a signature by the approval key the phone made at pairing over that exact offer (none, one over another offer, or one by another key is refused), goes to the agent, and no message the phone gets holds the value; a phone paired without an approval key is asked to pair again to allow an always-ask question while its Deny and normal answers still work; the phone rewinds a chat through the desktop's own rewind (same confirm step, the chat carries on from a fork), is shown pictures only of the chat's own sessions, and lists, pauses, resumes and runs a scheduled chat now but cannot create, change or delete one; after a restart with its trusted vault left locked the host tells the phone it needs an unlock, names the vault and refuses New chat until the vault is unlocked there, then tells the phone it changed; with the host off the phone hears only that it is away and when the relay last saw it; a Free account cannot pair, in plain words with one See plans link and no price; and when the plan lapses the link stops for the plan on both sides, the pairing is kept, and it works again on renewal; a question waiting at the host makes the server push to the paired phone, and a token Apple refuses is dropped; the phone and the host's window show one list of waiting messages, each adding to it and removing from it, the phone's Send now stops the reply and sends one alone, and its Stop holds the list on both, while a phone from before the list hears nothing of it, is refused while a reply runs, and its message leaves the held ones held |
 | `password` | 4 | 50 s | `verify-data` | Master-password change on a synced vault |
 | `resilience` | 8 | 213 s | `verify-data` | Offline open and reconnect, cached tier, team key rotation across two member accounts, team vaults (and team edits between two devices of one account arriving live, and edits and deletes made with one device offline), export and import |
 | `scheduled` | 13 (13 run) | about 2 min | `verify-scheduled` | Scheduled chats, always on the provider stand-ins and with the movable clock. Runs today: a stand-in chat device launched a day ahead reads the moved time in its main process, a chat replies and the chat list dates it a day ahead, and after an 8 hour sleep gap (suspend, then resume) the same chat replies again; a scheduled chat scenario cannot start a device without the stand-ins env; a daily scheduled chat made in the app starts one run once the clock passes its time, as a normal chat marked as a scheduled run; a run that needs the user pauses with "needs you" (Needs you, Working now, a notification), still waits a day later while the next run waits for it, and once answered the waiting run starts once; in a Full auto run Looks and changes run and an always-ask action waits a day for the user; with the window closed to the tray a run starts and the tray shows it needs the user; the user creates, changes and pauses a scheduled chat with no question; a sleep or the app being off through three run times gives exactly one run, late, with a "Ran late" note in the run and its chat list row; a run whose trusted vault was skipped at start waits, one desktop notification says it waits for an unlock, and once unlocked it runs once, late; in Full auto a terminal chat lists scheduled chats with no question, but creating, pausing, resuming, changing and deleting one each ask with Allow once or Deny only; on Free a due run does not start (the server refuses it, the Scheduled view says Pro and Team with See plans, Run now is refused) while a Team account's run starts; when a Pro plan ends runs stop and the scheduled chat is kept, and on renewal it runs once, late. Scenarios whose runs start sign in to a Pro test user on the local Appwrite (local mode counts as Free) |
@@ -51,11 +51,11 @@ in all); each suite alone adds about 8 s of setup.
 | `startup` | 13 | 230 s | `verify-data` | Startup vault and automatic unlock (`docs/AUTO_UNLOCK.md` 8.2, 13): relaunch, lock keeps asking, escape hatch, Skip on the opening screen, stale saved password, no automatic take-over, missing file, sign-out and account switch, external agents right after an automatic unlock, team startup vault, several vaults at start (two unlock by themselves, a third asks for its own password) |
 | `sync` | 9 | about 2 min | `verify-sync` | Take-over, merge and conflicts, plan changes, leases, owner claims, legacy writer, one device holding two personal vaults (a lease each, release of one, a Free take-over of one), file safety |
 | `terminals` | 3 | about 50 s | none | Twenty-five local shell tabs: idle layout stays cheap (no WebGL context churn), each tab draws with a live WebGL context when brought to the front, the browser never takes a context away, and an agent's shell keeps its size while its tab is in the back. SSH and RDP entries open from ids (a local recording SSH server and a port that drops RDP): the server gets the vault login or the picked stored login, typing a login reaches the server from the main process, and a watch on every IPC call, answer and message finds no SSH or RDP password. Saved secrets are write-only in the window: the entry page shows the current one-time password and copies the password, code and a secret chip from the main process, password history copies and restores an old password, the editor keeps an untouched secret, replaces a typed one and clears one on Remove (stored values read in the main process), a plain-text secret an older app left in notes shows as a token, and the same watch finds none of ten saved secrets; each watch proves itself with a probe channel whose answer holds a secret |
-| `trust` | 19 | about 3 min | `verify-trust` | Trusted vaults and running from the tray. Runs today: closing the window to the tray keeps the app running and locks an untrusted vault, and the tray menu opens the window again; a restart keeps the data with the vault locked; the main process's clock moves, a sleep gap reports suspend and resume, and a restart keeps the moved time; a web page keeps running, is read and screenshotted with the window closed to the tray, and shows live again when the window reopens; trust is granted from Not trusted with the master password after a plain warning (a wrong one trusts nothing, nothing secret reaches the data folder), the Trusted badge shows and outlives a restart, and one click on it removes trust; with a trusted and an untrusted vault open, closing the window to the tray keeps the trusted vault open for an outside program and locks the untrusted one, and the window reopens with the trusted vault open, its badge shown and no unlock; with the idle lock on, the screen lock and then idle time each lock the untrusted vault and keep the trusted one; after a restart one prompt lists the trusted vaults (and no untrusted one), one Touch ID (answered by the launcher, never the OS) opens the two set up for it, the third opens with its password, closing the window to the tray and opening it again keeps them open and asks nothing again, and at the next start Not now opens nothing and an agent is told the vaults are locked.; a chat in a trusted vault keeps running with the window closed: the tray counts its question and lists it under Needs you, Quit says what it stops, Once from the notification lets the reply finish with the window still closed, and the chat's tray row opens the window on its question. With two signed-in team users on two devices: while the team admin has not allowed agent trust, the member's team vault offers no trust link, a grant is refused, and the server refuses the member's change and a direct row update from anyone; once the admin turns Agent trust on in Settings, Team, the member trusts the team vault from the plain warning with no password, and the switch and the grant reach the team audit log; when the admin turns it off, the member's trust ends, the badge goes and the vault locks when the window closes; trust ends on sign-out, on a master password change (on this computer and learned through sync on another), on a released vault or another account's vault whose grace ended, and after 30 days with no agent use, sleep included (the sign-out, password and rights checks need the local Appwrite); when a team ends, its owner keeps the shared vault they were in, as its admin, and changes it, a colleague loses it, and it is still there when the team has a plan again; an outside agent lists, reads and screenshots a web session opened from a trusted vault's web entry with the window closed to the tray, and it keeps running in the hidden session host |
+| `trust` | 21 | about 4 min | `verify-trust` | Trusted vaults and running from the tray. Runs today: closing the window to the tray keeps the app running and locks an untrusted vault, and the tray menu opens the window again; a restart keeps the data with the vault locked; the main process's clock moves, a sleep gap reports suspend and resume, and a restart keeps the moved time; a web page keeps running, is read and screenshotted with the window closed to the tray, and shows live again when the window reopens; trust is granted from Not trusted with the master password after a plain warning (a wrong one trusts nothing, nothing secret reaches the data folder), the Trusted badge shows and outlives a restart, and one click on it removes trust; with a trusted and an untrusted vault open, closing the window to the tray keeps the trusted vault open for an outside program and locks the untrusted one, and the window reopens with the trusted vault open, its badge shown and no unlock; with the idle lock on, the screen lock and then idle time each lock the untrusted vault and keep the trusted one; after a restart one prompt lists the trusted vaults (and no untrusted one), one Touch ID (answered by the launcher, never the OS) opens the two set up for it, the third opens with its password, closing the window to the tray and opening it again keeps them open and asks nothing again, and at the next start Not now opens nothing and an agent is told the vaults are locked.; a chat in a trusted vault keeps running with the window closed: the tray counts its question and lists it under Needs you, Quit says what it stops, Once from the notification lets the reply finish with the window still closed, and the chat's tray row opens the window on its question. With two signed-in team users on two devices: while the team admin has not allowed agent trust, the member's team vault offers no trust link, a grant is refused, and the server refuses the member's change and a direct row update from anyone; once the admin turns Agent trust on in Settings, Team, the member trusts the team vault from the plain warning with no password, and the switch and the grant reach the team audit log; when the admin turns it off, the member's trust ends, the badge goes and the vault locks when the window closes; trust ends on sign-out, on a master password change (on this computer and learned through sync on another), on a released vault or another account's vault whose grace ended, and after 30 days with no agent use, sleep included (the sign-out, password and rights checks need the local Appwrite); when a team ends, its owner keeps the shared vault they were in, as its admin, and changes it, a colleague loses it, and it is still there when the team has a plan again; an outside agent lists, reads and screenshots a web session opened from a trusted vault's web entry with the window closed to the tray, and it keeps running in the hidden session host; no web page or cross-site frame runs XSLT, whether from a script, a stylesheet instruction or a public alert document; sites with an untrusted certificate, opened from their web entries, show the certificate warning, also after a move to another pane, and load after Proceed anyway, load with no warning when the entry ignores certificate errors, going from a warned site to a second one shows the second one's warning, a page that loads a file from such a site stays on screen with no warning, and each time Electron tells the app the exact address of the site |
 | `auto-unlock-shots` (opt-in) | 2 | about 45 s | none | Screenshots of every automatic unlock control in light and dark, saved to `.verify/auto-unlock-shots/` |
 | `vnc` (opt-in) | 6 | about 2 min, plus building a small image the first time | none | VNC sessions held by the main process against a real Linux VNC server: TigerVNC with its default login types in an Alpine container on OrbStack (never Docker Desktop), bound to 127.0.0.1 with a test-only password, with `xev` logging every key and button the desktop receives; the container and image are removed when the scenario ends. A wrong password is refused in plain words when the session opens, the main process logs in with the server's screen size and gives screenshots, the window has no channel that hands it the login, the server going away ends the session, the user's tab draws the remote screen from frames the main process sends and the user's typed keys and click reach the desktop while every message to the window and every answer to its calls is watched for the password (none holds it; the watch is shown to catch one that does), with every window destroyed an agent types, presses a key, clicks and takes a screenshot that the desktop receives; with the window closed to the tray, a trusted vault and its VNC session stay open and an agent types, clicks and takes a screenshot there; while its tab is hidden behind another the window is sent no pictures, an agent's screenshots follow every change and a session card in view follows the screen, and shown again the tab has the change made meanwhile; with the window in the tray it is sent no pictures either, and opened again its front tab has the change made meanwhile |
 | `real-providers` (opt-in) | 11 | a few minutes, depending on the provider | none | A few chats on the owner's real Claude Code and Codex instead of the stand-ins, for each provider: a reply streams in parts; a tool call (`entry_list`) asks in the chat and Once lets it run, and the reply uses its result; a chat is saved encrypted, is back after a quit and restart, and Continue carries it on with the conversation remembered. Claude only: the app killed while a question waits, then Continue asks again and the agent's call runs once (`claude-crash-continue`); the version rule for the Claude Code that runs (`claude-version`); a question that waits while the Claude process is stopped and resumed (`claude-suspended-question`). For each provider, memory (`claude-memory`, `codex-memory`): "Remember that" saves a memory, a one-time task saves nothing, a new chat loads the memory and uses it, and "Forget that" removes it. Uses the owner's own sign-in and a little of their plan (see Real providers below) |
-| `restyle` (opt-in) | 9 | about 6 min | none | Layout reference of the visual restyle: before and after composites, control inventories, geometry rules, the icon pack sheets (see below) |
+| `restyle` (opt-in) | 20 | about 3 min | none | Every screen in light and dark: pictures, lists of controls and layout rules against a recorded reference (see below) |
 
 A suite with `optIn: true` runs only when it is named; `all` (the default) leaves it out. `--help` lists
 the opt-in suites.
@@ -96,7 +96,8 @@ Artifacts land in `.verify/<runId>/` (gitignored): `results.json`, `logs/` (`run
 `<device>.renderer.log`, `<device>.mcp.log`, `build.log`, `vite.log`, `cleanup.log`)
 and `shots/` (numbered PNGs; `FAIL-*` shots plus log tails are captured for every open device on failure).
 Tokens and keys are redacted in every log. Before a run starts, `.verify/` is pruned to the 20 newest run
-directories, so 21 exist after it.
+directories, so 21 exist after it. A run that is still going is never pruned, and keeps its restyle
+pictures when a newer run drops old ones (`running.pid` in its folder names its process).
 
 ## Isolation
 
@@ -114,6 +115,14 @@ system idle time at 0 from launch (`lib/fixed-idle.mjs`), so the idle auto-lock 
 flag never read how long the real Mac has been left alone. The launcher has no
 `dev-app-update.yml` and no `freerdp-helper/`, so the updater and the FreeRDP auto-build fail fast and
 harmlessly (RDP cannot be tested this way). Test windows do appear on screen.
+
+On macOS each device also has a clipboard of its own, so a suite that presses Copy leaves yours as it was.
+`lib/private-clipboard.mjs` builds `lib/private-pasteboard.m` with `clang` (from Xcode or its command line
+tools) once a run and loads it into the app with `DYLD_INSERT_LIBRARIES`: asking for the general pasteboard
+answers with one named `cv-<id>-<device>`, for page copies, main process copies, Cmd+C and reads alike. A
+scenario reads what a device copied with `mainEval(d, ({ clipboard }) => clipboard.readText())`, as before.
+What the app starts does not load the library, and the pasteboard is released when the run ends. On Linux a
+device still uses the system's clipboard.
 
 Nothing touches the user's dev profile (`~/Library/Application Support/conduit/conduit-dev`,
 `Conduit Dev`), their running dev app, `~/.claude.json`, or production Appwrite.
@@ -388,8 +397,11 @@ Import them directly in a suite (they are not on `ctx`). `suites/trust.mjs` uses
 - Restart: `restartDevice(ctx, d, launchOpts)` quits normally (it throws if the quit was not clean) and
   launches the same name again; a moved clock stays moved. A relaunched local-mode device opens on the
   no-vault window (`waitForScreen(d, 'hub')`), not the sign-in screen.
-- Tray: the launcher records the tray the app makes (`globalThis.__cvTray`: its menu, tooltip and
-  title). `trayState(d)` is `{visible, menu, items, toolTip, title}` (menu labels without separators,
+- The launcher keeps each device's tray in memory, even with visible windows. It supplies the
+  `Tray` import to the app entry point, so cached builds that import it there work unchanged.
+  The app still builds the Electron menu and handles clicks. For a test that needs a real system
+  icon, pass `env: { CV_NATIVE_TRAY: '1' }` to that device alone.
+  `globalThis.__cvTray` records the tray, menu, tooltip and title in both modes. `trayState(d)` is `{visible, menu, items, toolTip, title}` (menu labels without separators,
   and each item's `{type, label, sublabel, enabled, checked}`), `clickTrayItem(d, label)` clicks a menu item,
   `closeToTray(d)` is the close button (`startup-flows` `closeWindow`: the close handler runs, then the
   window hides), `reopenFromTray(d)` clicks the tray menu's "Show Conduit" on macOS (a tray click
@@ -741,16 +753,13 @@ reloads). The importer only creates folders and entries (new ids); it never writ
 
 ## UI hooks and the text the harness reads
 
-The visual restyle (`docs/VISUAL_REDESIGN.md` 8.2 to 8.4 and Appendix B) restyled every screen the
-harness drives. The harness reads the restyled markup through stable hooks, never through styling
-classes, so a later restyle does not break the suites.
+The harness reads the app through stable hooks, never through styling classes, so a change of look
+does not break the suites.
 
 ### Stable `data-cv-*` hooks (`lib/selectors.mjs`)
 
 - `SELECTORS` maps each thing the harness reads to `{hook}`: a `data-cv-*` attribute (or
-  `data-sidebar-panel`), as the Appendix B "Final" column lists them. Wave 1 paired each hook with the
-  class selector of the markup before the restyle and picked one per scope (`pickSelector`); the class
-  halves and that choice are gone, and the helpers kept their names.
+  `data-sidebar-panel`).
 - Page code gets the helpers as its second argument and the hooks as `cv.S`:
   `evaluateIn(d, (root, cv) => cv.pickAll(document.querySelector(root), cv.S.deviceRow).length, root)`.
   `pickAll(scope, p)` and `pickOne(scope, p)` return nothing for a missing scope, `usesHook(scope, p)`
@@ -766,27 +775,27 @@ classes, so a later restyle does not break the suites.
   line and the notice text. Keep the attributes other code relies on (`data-dialog-content`,
   `data-tabbar`, `data-sidebar-panel`, `data-docked`, `data-content-area`, `data-context-menu`,
   `data-popover`, `data-toast`, `data-bare`, `data-session-keyboard`), the placeholders the flows type
-  into (B30), the recent vault `title` paths (B26, B44), the `Close` and idle-lock `aria-label`s (B12,
-  B28), and `label > input` for checkboxes and radios (B29, B46).
+  into, the recent vault `title` paths, the `Close` and idle-lock `aria-label`s, and `label > input`
+  for checkboxes and radios.
 - Hover-revealed actions hide with `opacity: 0` only. Clicks skip elements that are
-  `visibility: hidden` or have no layout box (B45).
+  `visibility: hidden` or have no layout box.
 - A new hook needs a fixture in `scripts/__tests__/verify-selectors.test.ts`; the test fails for a
   hook without one. Each fixture holds decoys: elements that keep the old styling classes next to the
   hooked one, earlier in the document or nearer as an ancestor. The readers must ignore them, and on
   markup without the hooks they find nothing.
-- The review panel's version lines (B47): `reviewVersion` finds the line of a `Use this` button with
+- The review panel's version lines: `reviewVersion` finds the line of a `Use this` button with
   `pickClosest(button, panel, cv.S.reviewVersion)`; the line holds the value, the `In use now` badge and
   the button. `useVersionInReview` and the MCP suite's pick both read the panel as
   `[role=dialog][aria-label="Review changes"]`.
 
-### Dialog detection (8.3)
+### Dialog detection
 
 `openDialogs`, `dialogDetails` and the scoped sync-dialog clicks read `[role=dialog][aria-label]`
 (`SYNC_DIALOG`). The Dialog primitive names ordinary dialogs with `aria-labelledby` and sets
 `aria-label` only through `harnessLabel`, which only the sync-style shells pass. A dialog that sets
 `aria-label` counts as a sync dialog, and `waitForUnlockOutcome` then reports `{outcome: 'dialog'}`.
 
-### Busy texts (B35)
+### Busy texts
 
 The flows wait on these texts, so each stays visible text inside its dialog or button while the work
 runs: `Opening...` (take-over), `Please wait...` (unlock), `Checking...` (Syncing paused), `Loading...`
@@ -794,7 +803,7 @@ runs: `Opening...` (take-over), `Please wait...` (unlock), `Checking...` (Syncin
 preview). Use `Button loading loadingLabel="..."` or `Spinner text="..."`. A bare spinner, `aria-busy`
 alone or a visually hidden label breaks the waits.
 
-### Text on permanent chrome (8.4)
+### Text on permanent chrome
 
 Permanent chrome is what every main screen shows: the side bar header and footer, the pane tab bars
 (hamburger, tabs, `+`). It comes before any dialog in the DOM,
@@ -807,115 +816,120 @@ so the unscoped lookups would find it first.
    `Comparing...`, `Looking for copies...`, `Sync now`, `Nothing to review`, `Unlock vault`,
    `Set a master password`, `Open or create a vault to get started` or `Continue without signing in`: the
    flows look for them in the page text.
-3. The loading screen's whole text is exactly `Loading...` (B27).
+3. The loading screen's whole text is exactly `Loading...`.
 4. No `role="dialog"` or `role="status"` on chrome; `role="status"` belongs to the sync banners, which
    `banners(d)` reads. The offline banner has no role.
 5. Icon-only chrome buttons that gain a name get an `aria-label` and a native `title`, never visible text.
 
 ## The restyle suite (opt-in)
 
-`suites/restyle.mjs` rebuilds the reference screens of `docs/VISUAL_REDESIGN.md` 3.1 in the current app
-and checks that the visual restyle keeps today's layout (8.6). Run it by name:
-`node scripts/verify/run.mjs restyle [--only <scenario>] [--strict] [--before <dir>]`.
+`suites/restyle.mjs` proves what a change of look did: every screen of the app, in light and dark, as a
+picture and as a list of its controls, against a reference recorded before the change. Run it by name,
+whole (about 2 and a half minutes) or one area (10 to 45 seconds):
 
-| Scenario | Backend | Reference shots | Inventory screens |
-|---|---|---|---|
-| `screens` | no | 00, 01, 02, 03, 41, 42 | sign-in, hub (empty, one and two recent vaults), unlock dialog, empty vault welcome and its side bar |
-| `sidebar` | no | 04, 06, 07, 08, 09, 21, 38, 39 | side bar docked, vault menu open, search, favorites only |
-| `sidebar-signed-in` | yes | 44 to 49 | signed-in footer, sign-out confirm, cached mode (whole window), team vault with its menu open, trial card, trial strip |
-| `tabs` | no | 05, 06, 07, 10, 10b, 40, 43 | tab bars, web toolbar, Home dashboard (whole window), document view; the twelve-tab part of G10 |
-| `menus` | no | 11 to 17 | the `+` popup, the tab and tree menus, their submenus, the application menu |
-| `settings` | no | 20-01 to 20-14 | every Settings tab |
-| `dialogs` | no | 22 to 35, 32b | entry, folder, Quick Connect and delete dialogs, the three sync panels |
-| `toasts` | no | 36, 37 | none |
-| `packs` | no | none | none; the six-pack sheets of owner gate 1 |
+```bash
+node scripts/verify/run.mjs restyle                          # every area
+node scripts/verify/run.mjs restyle --only settings          # one area; repeat --only for more
+node scripts/verify/run.mjs restyle --only settings --match  # the pictures must look the same too
+node scripts/verify/run.mjs restyle --only settings --record # save this run as the reference
+```
 
-Each scenario runs twice, dark then light, each time on a fresh device (`rs<x>-d`, `rs<x>-l`) with the
-reference data: vault "Acme Infrastructure" (Production: db-01, DC-01, web-01 to `127.0.0.1:1`;
-Staging: Build Mac, Intranet Status on a local test page; Domain Admin and Runbook), the empty vault
-"Scratch", and the sessions Terminal, Runbook and web-01 with Intranet Status split right
-(`lib/restyle-data.mjs`, `lib/restyle-flows.mjs`). Output goes to `.verify/<runId>/restyle/`:
+| Area | Shows |
+|---|---|
+| `start` | Sign-in, no vault open, create and unlock a vault, an empty vault, starting up, Claude Code not signed in |
+| `first-run` | The first-run tour step by step, What's New |
+| `home` | Home wide, scrolled, narrow and with no side panes, Needs attention, Customize, five open sessions, addresses hidden, two vaults, an empty vault |
+| `vaults` | The Vaults pane: tree, search, favorites, vault menu, 240 and 480 px wide, two vaults, a locked one, addresses hidden, a rename, a drag over a folder |
+| `tabs` | The tab strip with one pane, two, three and too many tabs, a document tab |
+| `entries` | Entry pages by type, password history, the folder page |
+| `sessions` | SSH, who drives it, connecting, an error, remote desktop states, host keys, a web page and a dialog over it, a command |
+| `chats` | A new chat, one that asks, one that is done with a session beside it, menus, rewind, narrow |
+| `chat-states` | Every kind of message and question in a chat, and its edges |
+| `scheduled` | The Chats pane with a history, scheduled chats, their runs and dialogs |
+| `activity`, `knowledge` | Agent activity; knowledge articles of an asset, a folder and the vault, one article, history, editing |
+| `settings` | Every page of Settings |
+| `new-entry` | The type picker, the form of every type, Edit entry with its icon and color pickers |
+| `dialogs` | Quick Connect, folders, tools, import and export, vault dialogs, questions from agents, sync |
+| `menus` | Popup menus with their submenus, the items of the application menu |
+| `toasts`, `picker` | The messages in the corner; the login picker window |
+| `looks` | Every color scheme and icon pack, and that the pack is kept after a restart |
+| `sidebar-signed-in` | Trial, account, a team with a shared vault, vault settings, offline. The only area that needs the local Appwrite |
 
-- `after/<mode>-<nn>-<name>.png`: the after shot under its reference name. On macOS it is a real window
-  capture (`screencapture -l`, so the native frame and native web views are in it) with popup menus,
-  toasts and the picker laid over the main window at their place; elsewhere, or when macOS refuses the
-  capture (no screen recording permission), a page screenshot with the popup menu and toast pages laid
-  over it the same way. The fallback is listed under WARNINGS in `inventory-diff.txt` and never fails
-  a scenario.
-- `compare/<mode>-<nn>-<name>.png`: before left, after right, same height, labeled. The scenario fails
-  when a reference shot it owns gets no composite.
-- `<scenario>/inventory.json` (the captures) and `<scenario>/inventory-diff.txt` (every inventory
-  difference and every geometry rule result).
-- `packs/<mode>-packs.png` and its cells: the six-pack sheets.
+**Chat states.** The `chat-states` area shows what the `chats` area cannot: every kind of
+message in one long chat, every question as a card in the chat and as the dialog an outside agent gets, the
+edges (working, paused, ended, signed out, saved chats that cannot be read, a failed send, Full auto, no
+Claude Code, a terminal chat, a long title, open menus), and a busy chat 400 px wide beside a session and in
+an 860 by 700 window. The chats are made up and put into the app's own stores, and the questions arrive on
+the app's approval events, so no provider runs. It is the longest area (about 45 seconds, over 100 pictures)
+and adds about 20 seconds to a whole run. With `--match`, the two terminal chat pictures now and then differ
+in how heavy the terminal draws its letters; run the area again before looking for a change.
 
-**Reference folder.** `$HOME/.conduit-verify/restyle-before/` (or `--before`, or
-`CONDUIT_RESTYLE_BEFORE`) holds the before shots, `INVENTORY.txt` and `INVENTORY-raw.json`.
-`fixtures/restyle/before-manifest.json` lists every file with its SHA-256; a listed file that is missing
-or changed fails every scenario, so a composite never silently disappears. A shot a scenario declares
-that is in neither mode of the folder is captured anyway (`after/`, "no reference yet") and the scenario
-fails until the shot is added. That is how shots 44 to 49 were recorded: on the base branch with
-`CONDUIT_RESTYLE_REFERENCE_LOOK=1` (scheme Ocean, Tabler icons, `appearance_version` 2 so the migration
-keeps Ocean), then copied into the folder, the manifest rebuilt and their inventories added to the
-fixture.
+```bash
+node scripts/verify/run.mjs restyle --only chat-states
+CV_CHAT_EXTRA=/path/to/more.json node scripts/verify/run.mjs restyle --only chat-states
+```
 
-**Inventories.** `lib/inventory.mjs` records every visible control of a screen's region in document
-order: `h1`-`h3`, buttons, inputs, selects, textareas, labels and anything with a `title` or
-`aria-label`, as `{tag, text, title, aria, pressed, type, placeholder}` (plus `disabled`, `checked`,
-`value` and `options`, which are not compared). A label's text leaves out the controls nested in it.
-Regions (`lib/restyle-screens.mjs`) use what the restyle keeps: `[data-sidebar-panel]`, `[data-tabbar]`,
-`[data-content-area]`, the topmost `[data-dialog-content]`, titles and aria-labels. Popup menus are read
-from the menu window as `{kind, label, children}` (the `role=menu` markup of `electron/ipc/menu.ts`), the
-application menu from `Menu.getApplicationMenu()`. `fixtures/restyle/before-inventory.json` is the
-reference: `INVENTORY-raw.json` normalized, the menus read on the base branch (unchanged since the
-reference commit) and checked item by item against it, and screens 44 to 49. Both sides are normalized:
-vault paths become `<vault-path>`, the vault folder `<vault-dir>`, ports `<port>`, times ago (`4 seconds
-ago`, `21m ago`, `Just now`) `<ago>`, `Up to date` and `N changes not yet synced` `<sync-state>`, test
-user emails `<user-email>`. The comparison allows an `aria-label`, a `title` or a pressed state added
-where the reference has none, compares all-caps reference text without case (CSS `uppercase`), and
-ignores icons and the case of headers in menus. Anything else is a difference.
+`CV_CHAT_EXTRA` adds stops without changing the area: a JSON list of chats,
+`[{ "name": "my-stop", "chatId": "my-stop", "messages": [...] }]`, with the other fields `showChat` in
+`lib/restyle/chat-states-stage.mjs` takes. A script of your own can use `showChat`, `ask` and `answered`
+from that file, and the sample chats and questions from `lib/restyle/chat-states-data.mjs`.
 
-**Allowed deltas.** `fixtures/restyle/allowed-deltas.json` holds intended differences per screen, each
-with its reason. A change removes a run of reference controls and inserts its replacement, or inserts
-before a reference control; with `insertWhen` the inserted controls are expected exactly when that
-selector matches on the screen. It holds what the final UI needs and nothing else, since a delta the
-screen does not show fails too: `settings-appearance` (the Platform Theme block removed, the Icon pack
-section in its place, Modern before Ocean) and `home-dashboard-full-window` (the Favorites row's type
-label in title case once CSS `uppercase` is gone). A failure is never fixed by editing the reference; a
-new delta goes in through the wave's
-owner of `scripts/verify` (R1-HARNESS, R2-FOUNDATION, R3-FOUNDATION, R4-HARNESS), signed off by the
-wave's integrator and recorded in 8.6 of the spec.
+**What an area does.** `lib/restyle/areas/<area>.mjs` drives one device through its stops. The light and
+the dark device run side by side, and two areas run at once, so at most four windows. At each stop
+(`s.shot(name)`) the suite takes `.verify/<runId>/restyle/<area>/<mode>-<name>.png` at twice the window's
+size, reads the controls of one region, and checks the layout rules. `s.menu` does the same for a popup
+menu, `s.windowShot` for the login picker. A stop that breaks (`s.part`) is reported, with a picture in
+`shots/`, and the rest of the area still runs. `report.txt` next to the pictures lists every problem.
 
-**Geometry rules** (`lib/geometry.mjs`, `lib/clone-selectors.mjs`): G1 content smaller than the window
-(native frame), G2 no clone part, G3 no accent line, G4 side bar position, G5 tab bar height and slots,
-G6 the top rows, G7 side bar order (the accent line and the `[data-cv-sidebar-resize]` handle are
-not rows), G9 dialogs over a web session
-hold a freeze and detach the web view, G10 tabs inside their bar (and twelve tabs at least 78px wide in
-a scrolling row). A rule whose hooks are not in the markup reports `pending`, which passes unless
-`--strict`. Every hook has landed, so no rule may be pending: run the suite with `--strict`. The clone's selectors are named only in `lib/clone-selectors.mjs`.
+**Quiet facts.** The Vaults pane can put a fact beside a name: an address or a folder's count at the end of
+a tree row (`[data-meta]` in a `treeitem`), a vault's counts under its name (`[data-cv-vault-count]`). Home's
+"Open now" cards show their session's screen (`[data-cv-session-preview]` in `[data-cv-home-open]`), which is
+drawn text nobody can press. The words of a control are read without these three, so a row or a card is still
+compared by its name. Nothing else is left out, and a button among them is still listed. The `vaults` area
+reads the facts on purpose against the sample vault (`lib/restyle/quiet-facts.mjs`), and the `home` area
+checks that every card draws its screen.
 
-**Packs (owner gate 1).** For each pack card in Settings > Appearance (`[data-cv-appearance="icon-pack"]
-[data-cv-choice]`), dark and light: the card is picked (live preview) and the tab captured, Save, then
-the side bar, the tab bars, the tree entry menu, the four test toasts and the credential picker window
-(opened through its global shortcut); `<html data-cv-icon-pack>` must equal the pack in the main,
-overlay and picker windows and the menu's Edit icon must differ between packs. The picker window's
-icon markup is compared across the packs too: since R3-PICKER moved the picker onto the icon registry
-all six differ, which passes. One markup for all six (the picker's own inline SVGs before R3-PICKER)
-reports `deferred`, which spec 8.6 lists but never fails, not even with `--strict`. One sheet per mode
-goes to `restyle/packs/`, then the device restarts and the saved pack must still apply. An Appearance
-tab without the pack cards reports `pending`, which fails with `--strict`.
+**Added stops.** A stop the reference does not have yet is taken with `s.shot(name, { added: true })`. It
+gets a picture, its list of controls (in `added-controls.json` beside the pictures) and the layout rules,
+is compared with nothing, and the run prints one line naming it. Once a stop is recorded its mark has to go:
+a marked name that the reference has fails.
 
-**Owner gates** (8.5): gate 1 (R1-MENUS) approves the pack sheets; gate 2 (R2-SHELL) the composites of
-shots 04 to 10b, 18, 19, 21 and 44 to 49; gate 3 (R4-CLEANUP) every composite, dark and light.
+**What fails.** A control that is missing, new, renamed or out of order; a layout rule; a picture on one
+side only; with `--match`, a picture in which more than 0.002% of the pixels look
+different (about 90 pixels, less than one small icon).
 
-Restyle devices launch with the emulated system mode set to the scenario's mode (`launchDevice(name,
-{colorScheme})`; left out, Playwright emulates `light`, and `null` turns the emulation off), and the
-suite waits until the page is drawn in that mode. The `screens` scenario uses the theme `system`, a new
-install's default, so its shots prove that the look follows the system mode.
+**Reference.** The pictures are in `~/.conduit-verify/design-before/<area>/` (or `--before <dir>`, or
+`CONDUIT_RESTYLE_BEFORE`), outside the repo; `fixtures/restyle/pictures.json` holds their names and
+SHA-256, so a changed reference is noticed. The control lists are in `fixtures/restyle/controls/<area>.json`,
+one per screen, the same for light and dark. `--record` replaces both for the areas it ran, and only when
+nothing broke. A difference the new design makes on purpose goes in `fixtures/restyle/control-changes.json`
+with its reason; its `screen` is one name, or a list of screens that change the same way. A change to a popup
+menu is recorded the same way, with the menu's items. Never record again to make a lost control disappear.
 
-Restyle devices also launch with `CV_KEEP_POPUPS=1`: popup menus and the picker close when they lose focus,
-and a test device is rarely the active app, so the launcher keeps them open until the suite closes them.
-The launcher also records global shortcuts instead of registering them (`globalThis.__cvShortcut`) and
-tracks the native views attached to a window (`globalThis.__cvAttachedWebViews`, rule G9).
+**Layout rules** (`lib/restyle/rules.mjs`). They compare parts of the window with each other, so a new
+size passes and one part out of line fails: `bars` (the pane headers and top tab strips share a height and
+a top edge), `panes` (the side panes touch the window's edges), `vaults` (header, search and footer in
+order, the footer at the bottom), `tabs` (each tab in its strip, each close button in its tab), `dialog`
+(inside the window), `width` (the page never scrolls sideways), `freeze` (a dialog over a web page takes the
+native page off the window, which would draw over the dialog).
+
+**Why two runs look the same.** Every device starts at 10:24 on March 14, 2028 in New York
+(`lib/restyle/clock.mjs`), its cursor does not blink, the pointer rests in a corner, and Claude Code and Codex
+are stand-ins. A picture waits until the vault is saved, fonts and images are loaded, animations are at their
+end and nothing has changed for a moment. What seconds, ports, ids and temporary folders still change is
+written the same way in the page while the picture is taken (`lib/restyle/canonical.mjs`). Compare pictures
+only from one Mac: fonts are drawn differently elsewhere.
+
+**Speed.** The compiled main process is kept in `.verify/builds/` by a hash of its sources and used again
+(`keepBuild` in the suite), so a change to the renderer alone starts at once. Each run has its own Vite
+cache, so several agents can shoot from one checkout. Only the newest six runs keep their pictures.
+
+Restyle devices also launch with `CV_KEEP_POPUPS=1`: popup menus and the picker close when they lose
+focus, and a test device is rarely the active app, so the launcher keeps them open until the suite closes
+them. The launcher also records global shortcuts instead of registering them (`globalThis.__cvShortcut`).
+The devices launch with the system's light or dark mode emulated as the area's mode (`launchDevice(name,
+{colorScheme})`; left out, Playwright emulates `light`, and `null` turns the emulation off), and `start`
+runs on the theme `system`, a new install's default.
 
 Every device runs in quiet mode: its windows are invisible and click-through, it never takes keyboard
 focus, and on macOS it has no Dock icon, so a run does not interrupt whoever is using the machine. The
@@ -961,9 +975,9 @@ frames of the main window and of its popup menus and toasts, which are windows o
 their place (`lib/tour-capture.mjs`). Every frame is cropped to a 720x360 region (1:1 in the tour's 720px column, or
 480x240 at 1.5:1) placed from a real element's bounds, never a typed pixel box. No pointer is drawn. The render cuts
 time spent waiting on sync or the server and encodes VP9 at 1440x720 and 20 fps. The two chat stills of the tour
-and the What's New picture come from `capture-whatsnew-chat.mjs`, cut the same way at 1:1: the stills to 720x360
-on a tour device, the picture to 436x245 (the What's New dialog's media slot) on a 452px device of the sessions
-alone, keeping 16px of the app around each moment; a crop that cannot keep that inset fails the run
+and the What's New picture come from `capture-whatsnew.mjs`, cut the same way at 1:1: the stills to 720x360
+on a tour device, the picture (a session on Home, the vault's card, the approval card) to 436x245 (the What's New
+dialog's media slot); a crop that cannot keep some of the app around its card fails the run
 (`--tour-only` writes the stills alone). Take the live lock first. `--keep` keeps each
 clip's raw frames and manifest.
 
@@ -993,7 +1007,8 @@ instructions.
   macOS IOPlatformUUID); each still gets its own device id.
 - Native web views do not appear in page screenshots.
 - Serve a page the app's browser opens with `startPageServer(ctx.run, label, handler)` (`lib/page-server.mjs`;
-  `htmlPage(html)` is a handler for one fixed page). The browser opens connections before it has a
+  `htmlPage(html)` is a handler for one fixed page). For an https page nobody trusts, pass
+  `{tls: selfSignedCert(ctx.run)}` (`lib/self-signed-cert.mjs`, which needs `openssl` on the PATH). The browser opens connections before it has a
   request for them, and a plain `server.close()` waits on such a connection forever; `stop()` closes
   them all. A cleanup step a scenario stops early has the same 45 s limit as one run cleanup stops.
 - A device root (`/tmp/cv-<id>/<name>`) lives for the whole run, so a later scenario that launches the

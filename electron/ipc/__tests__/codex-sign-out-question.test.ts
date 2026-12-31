@@ -114,7 +114,7 @@ it('asks the question once more on Continue, and runs the call once when it is a
   });
   lockWhenAccountEnds({ ...account.state, chatHost: before.host } as never);
   before.host.start('codex', { approvalMode: 'ask' });
-  await before.host.send(CHAT_ID, 'Note that web-01 is patched.');
+  await before.host.send(CHAT_ID, before.host.typed('Note that web-01 is patched.'));
   await vi.waitFor(() => expect(before.published.at(-1)).toMatchObject({ type: 'question_taken_down', reason: 'chat_closed' }));
   expect(before.host.isOpen(CHAT_ID)).toBe(false);
   expect(before.queue.listPending()).toEqual([]);

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CHECK_ALL_LIMIT } from "../../../types/dashboard";
 import { toast } from "../../common/Toast";
-import { Button } from "../../ui";
+import { Button } from "@conduit/design-system";
 import type { UseReachability } from "../reachability/useReachability";
 import { checkAllIds, type FolderListItem } from "./folderList";
 
@@ -32,8 +32,13 @@ export default function CheckAllButton({
   };
 
   return (
-    <Button disabled={progress !== null || ids.length === 0} onClick={() => void onClick()}>
-      {progress ? `Checking ${progress.done} of ${progress.total}...` : "Check all"}
+    <Button
+      disabled={ids.length === 0}
+      loading={progress !== null}
+      loadingLabel={progress ? `Checking ${progress.done} of ${progress.total}...` : undefined}
+      onClick={() => void onClick()}
+    >
+      Check all
     </Button>
   );
 }

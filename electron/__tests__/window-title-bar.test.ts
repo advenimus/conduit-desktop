@@ -18,7 +18,7 @@ function fakeWindow() {
 
 describe('titleBarOptions', () => {
   it('hides the macOS title bar and places the window buttons in the app bar', () => {
-    expect(titleBarOptions('darwin')).toEqual({ titleBarStyle: 'hidden', trafficLightPosition: { x: 14, y: 12 } });
+    expect(titleBarOptions('darwin')).toEqual({ titleBarStyle: 'hidden', trafficLightPosition: { x: 18, y: 16 } });
   });
 
   it('keeps the native frame on Windows and Linux', () => {

@@ -1,16 +1,17 @@
-import type { IconComponent } from "../../lib/icons";
 import {
   TerminalIcon,
   DesktopIcon,
   ServerAltIcon,
   GlobeIcon,
   KeyIcon,
+  FingerprintIcon,
   FileTextIcon,
   PlayerPlayIcon,
   FolderIcon,
   FolderOpenIcon,
   NetworkIcon,
-} from "../../lib/icons";
+  type IconComponent,
+} from "@conduit/design-system/icons";
 import type { EntryType } from "../../types/entry";
 import { RD_GATEWAY_CREDENTIAL_TYPE } from "../../lib/rdpGateway";
 import { resolveIcon } from "./iconRegistry";
@@ -26,6 +27,7 @@ export function getEntryIcon(
     if (resolved) return resolved;
   }
   if (entryType === "credential" && credentialType === RD_GATEWAY_CREDENTIAL_TYPE) return NetworkIcon;
+  if (entryType === "credential" && credentialType === "ssh_key") return FingerprintIcon;
 
   switch (entryType) {
     case "ssh":
@@ -63,6 +65,7 @@ export function getEntryColor(
     return { style: { color: customColor } };
   }
   if (entryType === "credential" && credentialType === RD_GATEWAY_CREDENTIAL_TYPE) return { className: "text-entry-rdp" };
+  if (entryType === "credential" && credentialType === "ssh_key") return { className: "text-entry-sshkey" };
 
   switch (entryType) {
     case "ssh":

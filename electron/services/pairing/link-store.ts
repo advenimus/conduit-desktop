@@ -8,7 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readKeyStore, type KeyStoreSource } from '../secure-store/key-store.js';
+import { readKeyStore, sealedWithPublicKey, type KeyStoreSource } from '../secure-store/key-store.js';
 import { DIR_MODE, writeAtomic } from '../secure-store/sealed-lines.js';
 import { openSecret, sealSecret } from '../secure-store/secure-store.js';
 import type { LinkRecord } from './host-pairing.js';
@@ -83,12 +83,21 @@ function fromJson(raw: unknown): LinkRecord | null {
 export function createLinkStore(deps: LinkStoreDeps): LinkStore {
   const fileOf = (account: string) =>
     path.join(deps.dir, `links-${crypto.createHash('sha256').update(account).digest('hex').slice(0, 32)}.sealed`);
-  const canKeep = async () => (await readKeyStore(deps.store, deps.platform)).usable;
+  const verdict = () => readKeyStore(deps.store, deps.platform);
+  const canKeep = async () => (await verdict()).usable;
 
   async function list(account: string): Promise<LinkRecord[]> {
     const file = fileOf(account);
-    if (!fs.existsSync(file) || !(await canKeep())) return [];
-    const text = await openSecret(deps.store, fs.readFileSync(file), (sealed) => writeAtomic(file, sealed));
+    if (!fs.existsSync(file)) return [];
+    const { usable, reason } = await verdict();
+    const raw = fs.readFileSync(file);
+    if (!usable && sealedWithPublicKey(raw, deps.platform)) {
+      fs.rmSync(file, { force: true });
+      console.warn('[pairing] saved phone links the key store did not protect were removed; the phones must be paired again');
+      return [];
+    }
+    if (!usable && reason !== 'no-key') return [];
+    const text = await openSecret(deps.store, raw, (sealed) => writeAtomic(file, sealed));
     const parsed = JSON.parse(text) as { v?: unknown; links?: unknown };
     if (parsed.v !== FILE_VERSION || !Array.isArray(parsed.links)) return [];
     return parsed.links.map(fromJson).filter((l): l is LinkRecord => l !== null);

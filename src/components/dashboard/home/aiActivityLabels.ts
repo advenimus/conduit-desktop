@@ -1,12 +1,12 @@
 import type { AiActivityItem, AiActivityOutcome } from "../../../types/dashboard";
-import type { StatusTone } from "../../ui";
+import type { StatusTone } from "@conduit/design-system";
 
 export { actionLabel } from "../../agent-activity/activityLabels";
 
 export const OUTCOME_LABELS: Readonly<Record<Exclude<AiActivityOutcome, "success">, { text: string; tone: StatusTone }>> = {
   error: { text: "Failed", tone: "danger" },
   rate_limited: { text: "Rate limited", tone: "warning" },
-  access_denied: { text: "Denied", tone: "danger" },
+  access_denied: { text: "Denied", tone: "warning" },
 };
 
 export function outcomeLabel(outcome: AiActivityOutcome): { text: string; tone: StatusTone } | null {

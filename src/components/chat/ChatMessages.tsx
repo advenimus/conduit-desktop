@@ -1,5 +1,5 @@
-import { memo, useRef, type ReactNode, type RefObject } from "react";
-import { Button, InlineNote, cx } from "../ui";
+import { memo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Button, InlineNote, cx } from "@conduit/design-system";
 import TextBlock from "../ai/blocks/TextBlock";
 import { OpenedSessionCard } from "./SessionCard";
 import ChatHiddenPart from "./ChatHiddenPart";
@@ -11,6 +11,7 @@ import { MemoriesLine, MemoryNote, MemoryOfferCard, type MemoryOfferActions } fr
 import MessageMenu, { type MessageMenuItem } from "./MessageMenu";
 import RewindTip from "./RewindTip";
 import { copyToClipboard } from "./copyToClipboard";
+import { useArrivedMessages } from "./useArrivedMessages";
 import ToolRow from "./ToolRow";
 import ChatReceipt from "./ChatReceipt";
 import type { Question } from "../ai/ApprovalQuestionBody";
@@ -36,14 +37,28 @@ export type RowQuestions = ReadonlyMap<string, Question>;
 
 const NO_QUESTIONS: RowQuestions = new Map();
 
-// Every row keeps a 28px gutter at the column's right edge, so text, statuses and actions share one right edge
-// and a reply's "..." sits in the gutter. Rows in a hidden part reach into the part's own gutter and keep theirs.
-const ROW_GUTTER = "*:pr-7";
-const NESTED_ROW_GUTTER = "*:-mr-7 *:pr-7";
+// Two margins that meet become one, the larger. Rules about neighbors ("+") would restyle the whole chat each time older
+// rows come in at its top.
+
+// Little room inside a turn, more between turns, most before a new question. Notes that follow each other stand together.
+const TURNS = cx(
+  "[&>:not(:first-child)]:mt-2",
+  "[&>[data-chat-turn=agent]:not(:first-child)]:mt-5 [&>[data-chat-turn=user]:not(:first-child)]:mt-8 [&>[data-chat-turn]:not(:last-child)]:mb-5",
+  "[&>[data-cv-chat-question]:not(:last-child)]:mb-5",
+);
+// A tool call stands close to the sentence that announced it, calls in a row are one block, and the next sentence starts
+// anew. A session's card belongs to the call that opened it, so it stands closer to that row than to the next one.
+const REPLY = cx(
+  "[&>:not(:first-child)]:mt-3 [&>:not(:last-child)]:mb-1.5",
+  "[&>details]:flow-root [&>details:not(:first-child)]:mt-0 [&>details:not(:last-child)]:mb-0",
+  "[&>[data-chat-pictures]:not(:first-child)]:mt-0.5",
+  "[&>[data-cv-session-card]:not(:first-child)]:mt-1.5 [&>[data-cv-session-card]:not(:last-child)]:mb-4",
+  "[&>.cv-prose]:flow-root [&>.cv-prose:not(:first-child)]:mt-4",
+);
 
 /** One block of a reply. Memoized: an unchanged block stays the same object, so a streamed part draws only the block it changes. */
-const ReplyBlock = memo(function ReplyBlock({ block, live, cards, withNotice, question }: { block: AgentBlock; live: boolean; cards: boolean; withNotice: boolean; question?: Question }) {
-  if (block.kind === "text") return <TextBlock content={block.text} />;
+const ReplyBlock = memo(function ReplyBlock({ block, live, arrives, cards, withNotice, question }: { block: AgentBlock; live: boolean; arrives: boolean; cards: boolean; withNotice: boolean; question?: Question }) {
+  if (block.kind === "text") return <TextBlock content={block.text} arrives={arrives} />;
   if (block.kind === "thinking") return <ThinkingRow block={block} live={live} />;
   return (
     <>
@@ -54,19 +69,40 @@ const ReplyBlock = memo(function ReplyBlock({ block, live, cards, withNotice, qu
   );
 });
 
+/** A question about this call was answered, so what the agent says next rises into place. */
+const wasAnswered = (block: AgentBlock | undefined) => block?.kind === "tool" && Boolean(block.answer);
+
+/** Text without words, and thinking the provider shared no words of, leave nothing in a finished reply. */
+const isDrawn = (block: AgentBlock) => block.kind === "tool" || Boolean(block.text?.trim());
+
 // The message rows are memoized: a streamed part changes only the last message, and the rows before it keep their props.
 /** One reply; its first `skip` blocks are not drawn, and "Copy reply" copies them too. */
 const AgentMessage = memo(function AgentMessage({ blocks, skip, working, cards, noticeTool, waiting }: { blocks: AgentBlock[]; skip: number; working: boolean; cards: boolean; noticeTool: string | null; waiting: RowQuestions }) {
   const reply = working ? "" : blocks.flatMap((b) => (b.kind === "text" && b.text.trim() !== "" ? [b.text] : [])).join("\n\n");
   const items: MessageMenuItem[] =
     reply === "" ? [] : [{ id: "copy-reply", label: "Copy reply", icon: "copy", onSelect: () => void copyToClipboard(reply, "Reply copied", "Could not copy the reply") }];
+  // What the reply already held when it was drawn did not just come in.
+  const [drawnWith] = useState(blocks.length);
+  // Only a finished reply has the menu.
+  const startsWithRow = items.length > 0 && blocks.slice(skip).find(isDrawn)?.kind !== "text";
   return (
-    <MessageMenu label="Reply actions" items={items} align="start" className="flex flex-col gap-0.5">
-      <div data-cv-chat-agent="" className="flex flex-col gap-2 text-body text-ink">
+    <MessageMenu label="Reply actions" items={items} turn="agent" startsWithRow={startsWithRow} className="flex flex-col">
+      <div data-cv-chat-agent="" className={cx(REPLY, "text-body text-ink")}>
         {blocks.slice(skip).map((block, drawn) => {
           const i = skip + drawn;
           const id = block.kind === "tool" ? block.id : null;
-          return <ReplyBlock key={i} block={block} live={block.kind === "thinking" && working && i === blocks.length - 1} cards={cards} withNotice={id !== null && id === noticeTool} question={id === null ? undefined : waiting.get(id)} />;
+          const written = working && i === blocks.length - 1;
+          return (
+            <ReplyBlock
+              key={i}
+              block={block}
+              live={written && block.kind === "thinking"}
+              arrives={written && i >= drawnWith && block.kind === "text" && wasAnswered(blocks[i - 1])}
+              cards={cards}
+              withNotice={id !== null && id === noticeTool}
+              question={id === null ? undefined : waiting.get(id)}
+            />
+          );
         })}
       </div>
     </MessageMenu>
@@ -102,7 +138,7 @@ const Note = memo(function Note({ message, onContinue, continuing = false }: { m
         <WithCode text={message.text} />
       </InlineNote>
       {message.detail && (
-        <div className="pl-5">
+        <div className="pl-6">
           <ErrorDetails detail={message.detail} />
         </div>
       )}
@@ -118,19 +154,19 @@ function rewindItem(actions: ChatRewindActions, messageId: string, text: string)
 /** `menu` is absent for a message still on its way to the chat; Rewind needs the chat's `actions` and the message's id. */
 const UserMessage = memo(function UserMessage({ text, context, messageId, actions, menu = false }: { text: string; context?: string; messageId?: string; actions?: ChatRewindActions; menu?: boolean }) {
   const said = (
-    <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap wrap-anywhere rounded-lg bg-hover px-3 py-2 text-body text-ink">
+    <p data-cv-chat-user="" className="min-w-0 whitespace-pre-wrap wrap-anywhere rounded-lg bg-well px-3 py-2 text-body text-ink">
       {text}
     </p>
   );
   const contextLine = context ? (
-    <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="text-meta text-ink-muted">
+    <span data-cv-chat-user-context="" title="Conduit told the agent this with your message." className="text-right text-meta text-ink-muted">
       {context}
     </span>
   ) : null;
-  const layout = "flex max-w-[80%] flex-col items-end gap-1 self-end";
+  const layout = "ml-auto flex w-fit max-w-4/5 flex-col items-end gap-1";
   if (!menu) {
     return (
-      <div className={layout}>
+      <div data-chat-turn="user" className={layout}>
         {contextLine}
         {said}
       </div>
@@ -141,7 +177,7 @@ const UserMessage = memo(function UserMessage({ text, context, messageId, action
     ...(actions && messageId ? [rewindItem(actions, messageId, text)] : []),
   ];
   return (
-    <MessageMenu label="Message actions" items={items} align="end" className={layout}>
+    <MessageMenu label="Message actions" items={items} turn="user" className={layout}>
       {contextLine}
       {said}
     </MessageMenu>
@@ -152,6 +188,8 @@ interface ListProps {
   messages: readonly ChatMessage[];
   /** The blocks of the first message that are not drawn. */
   skip?: number;
+  /** Messages that came in while the chat was on screen; none in a hidden part. */
+  arrived?: ReadonlySet<ChatMessage>;
   running: boolean;
   actions?: ChatRewindActions;
   /** Session cards show after the calls that opened them; a hidden part lists its sessions at its marker instead. */
@@ -173,7 +211,7 @@ interface ListProps {
 }
 
 /** The messages in order; a hidden part's marker draws its own messages read only. */
-function MessageList({ messages, skip = 0, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue, continuing }: ListProps) {
+function MessageList({ messages, skip = 0, arrived, running, actions, cards, noticeTool, onUndoMemory, onKeepMemory, memoryOffer, waiting = NO_QUESTIONS, onContinue, continuing }: ListProps) {
   const last = messages[messages.length - 1];
   return (
     <>
@@ -183,14 +221,14 @@ function MessageList({ messages, skip = 0, running, actions, cards, noticeTool, 
           const closing = message === last && endsOnError(messages);
           return <Note key={message.id} message={message} onContinue={closing ? onContinue : undefined} continuing={closing && continuing === true} />;
         }
-        if (message.role === "receipt") return <ChatReceipt key={message.id} message={message} />;
+        if (message.role === "receipt") return <ChatReceipt key={message.id} message={message} arrives={arrived?.has(message)} />;
         if (message.role === "memories") return <MemoriesLine key={message.id} message={message} />;
         if (message.role === "memory") return <MemoryNote key={message.id} message={message} onUndo={onUndoMemory} onKeep={onKeepMemory} />;
         if (message.role === "memory_offer") return <MemoryOfferCard key={message.id} message={message} actions={memoryOffer} />;
         if (message.role === "part") {
           return (
             <ChatHiddenPart key={`${message.id}:${message.at}`} part={message} onSwitchBack={actions?.ended ? undefined : actions?.onSwitchBack} busy={actions?.busy ?? true}>
-              <div className={cx("flex flex-col gap-4", NESTED_ROW_GUTTER)}>
+              <div className={TURNS}>
                 <MessageList messages={message.hidden} running={false} cards={false} noticeTool={null} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} />
               </div>
             </ChatHiddenPart>
@@ -235,13 +273,14 @@ export default function ChatMessages({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const { messages, skip, hasEarlier, showEarlier } = useNewestPart({ messages: transcript.messages, waiting, transcript: box, scroller, place: scroll });
+  const arrived = useArrivedMessages(transcript.messages);
   const noticeTool = firstScreenshotTool(messages.flatMap((m, i) => (m.role === "agent" ? m.blocks.slice(i === 0 ? skip : 0) : [])));
   const canRewind = actions !== undefined && !actions.ended && transcript.messages.some((m) => m.role === "user" && m.messageId);
   // A chat rewound or switched back (here or on a paired phone) shows its marker; the tip would only repeat it.
   const rewound = transcript.messages.some((m) => m.role === "part");
 
   return (
-    <div ref={box} data-cv-chat-transcript="" className={cx("mx-auto box-content flex min-w-0 max-w-content flex-col gap-4 px-6 py-6 outline-none wrap-anywhere allow-select", ROW_GUTTER)}>
+    <div ref={box} data-cv-chat-transcript="" className={cx(TURNS, "mx-auto box-content min-w-0 max-w-content p-6 outline-none wrap-anywhere allow-select")}>
       {hasEarlier && (
         // Older messages come below this button, so the browser must not keep the place by it.
         <div data-cv-chat-earlier="" className="flex justify-center [overflow-anchor:none]">
@@ -250,7 +289,7 @@ export default function ChatMessages({
           </Button>
         </div>
       )}
-      <MessageList messages={messages} skip={skip} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} continuing={continuing} />
+      <MessageList messages={messages} skip={skip} arrived={arrived} running={transcript.running} actions={actions} cards noticeTool={noticeTool} onUndoMemory={onUndoMemory} onKeepMemory={onKeepMemory} memoryOffer={memoryOffer} waiting={waiting} onContinue={onContinue} continuing={continuing} />
       {pending !== null && <UserMessage text={pending} />}
       {footer}
       {canRewind && !rewound && <RewindTip />}

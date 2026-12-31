@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import DashboardOverview from "../DashboardOverview";
 import { resetHomeSettings } from "../home/useHomeSettings";
-import { resetHomeFeeds } from "../home/homeFeeds";
+import { resetArrivals } from "../home/arrive";
+import { bumpHistoryVersion, resetHomeFeeds } from "../home/homeFeeds";
 import { HOME_SECTION_IDS } from "../../../types/dashboard";
 import { dashboardApi } from "../../../lib/dashboardApi";
 import { useAuthStore } from "../../../stores/authStore";
 import { useEntryStore } from "../../../stores/entryStore";
+import { useOpenSessionsStore, type OpenSession } from "../../../stores/openSessionsStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { useTierStore } from "../../../stores/tierStore";
 import { useVaultStore } from "../../../stores/vaultStore";
@@ -87,6 +89,10 @@ async function setup(opts: Setup & { active?: boolean } = {}) {
   return view;
 }
 
+const open = (sessionId: string, entryId: string): OpenSession => ({
+  sessionId, name: sessionId, connectionType: "ssh", vault: { kind: "personal", vaultId: "L1" }, entryId, openedBy: { kind: "manual" }, takenOver: false,
+});
+
 const cardTitles = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
 const card = (title: string) => screen.getByRole("heading", { level: 3, name: title }).closest("section") as HTMLElement;
 const counts = () => document.querySelector("[data-cv-home-counts]")?.textContent;
@@ -97,6 +103,9 @@ const LAB: SeededVault = { id: "L2", name: "Lab", entries: [entry({ id: "lab1", 
 beforeEach(() => {
   resetHomeSettings();
   resetHomeFeeds();
+  resetArrivals();
+  useOpenSessionsStore.setState({ sessions: [] });
+  api.passwordAges.mockClear();
   vi.mocked(showNewChat).mockReset();
   api.historyRecent.mockResolvedValue([
     { entryId: "s", protocol: "ssh", lastStartedAt: minutesAgo(5), lastEndedAt: null, lastDurationMs: null, lastOutcome: "closed", count: 3 },
@@ -111,12 +120,15 @@ afterEach(() => {
 });
 
 describe("DashboardOverview (Home)", () => {
-  it("sits on the editor surface in one 720 column", async () => {
+  it("is one page up to 980 wide on the sheet", async () => {
     const { container } = await setup();
-    expect(container.firstElementChild).toHaveClass("bg-editor", "@container");
+    expect(container.firstElementChild).toHaveClass("bg-sheet", "@container");
     expect(container.firstElementChild).toHaveAttribute("data-cv-home");
-    expect(container.querySelector(".max-w-content.mx-auto")).not.toBeNull();
-    expect(container.querySelector(".grid")).toBeNull();
+    const page = container.querySelector(".max-w-page.mx-auto");
+    // The scroll bar's own 8px make the right margin equal to the left one.
+    expect(page).toHaveClass("pl-4", "pr-2", "@xl:pl-8", "@xl:pr-6");
+    expect(container.firstElementChild).toHaveClass("scrollbar-autohide", "[scrollbar-gutter:stable]");
+    expect(page).toHaveClass("[--sb-opacity:0]");
   });
 
   it("says so when every section is hidden", async () => {
@@ -142,7 +154,7 @@ describe("DashboardOverview (Home)", () => {
     expect(screen.queryByText(/Welcome/)).toBeNull();
     expect(counts()).toBe("5 entries and 2 folders");
     expect(document.querySelector("[data-cv-home-counts]")!.parentElement).toHaveClass("text-meta", "text-ink-muted");
-    expect(screen.getByRole("button", { name: "Customize" })).toHaveClass("h-control-sm");
+    expect(screen.getByRole("button", { name: "Customize" })).toHaveClass("h-control", "border-plate-line");
   });
 
   it("titles Home \"Home\" and counts each open vault by name when several are open", async () => {
@@ -156,19 +168,28 @@ describe("DashboardOverview (Home)", () => {
     expect(counts()).toBe("3 entries and 1 folder");
   });
 
-  it("leads with Needs attention, then the lists, each a plain section", async () => {
+  it("leads with Needs attention, then what is open, then the ways back", async () => {
     await setup({ maxConnections: 3 });
-    await screen.findByText("Recently connected");
+    act(() => useOpenSessionsStore.setState({ sessions: [open("live", "k")] }));
     await screen.findByText("Agent activity");
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(cardTitles()).toEqual(["Needs attention", "Recently connected", "Favorites", "Agent activity"]);
-    for (const title of cardTitles()) expect(card(title as string).className).not.toMatch(/border|bg-overlay/);
+    expect(cardTitles()).toEqual(["Needs attention", "Open now", "Favorites", "Recently connected", "Agent activity"]);
+    expect(card("Needs attention")).toHaveAttribute("data-cv-home-section", "Needs attention");
+    expect(screen.getByRole("heading", { name: "Needs attention" }).parentElement).toHaveClass("sr-only");
   });
 
-  it("has no Open now, Vault status or Overview cards and no quick bar", async () => {
+  it("puts Recently connected and Agent activity in one row, and lets the one that is left have it", async () => {
+    await setup();
+    const row = card("Recently connected").parentElement as HTMLElement;
+    expect(card("Agent activity").parentElement).toBe(row);
+    expect(row.children).toHaveLength(2);
+    act(() => useEntryStore.setState({ entries: ENTRIES.filter((e) => e.id !== "s") } as never));
+    expect([...row.children]).toEqual([card("Agent activity")]);
+  });
+
+  it("has no Vault status or Overview cards and no quick bar", async () => {
     await setup({ maxConnections: 3, trialDays: 2 });
     await screen.findByText("Agent activity");
-    for (const gone of ["Open now", "Vault status", "Overview"]) expect(cardTitles()).not.toContain(gone);
+    for (const gone of ["Vault status", "Overview"]) expect(cardTitles()).not.toContain(gone);
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: /Quick Connect/ })).toBeNull();
   });
@@ -192,8 +213,120 @@ describe("DashboardOverview (Home)", () => {
       });
     await setup({ maxConnections: 3, vaults: [{ id: "L1", name: "Work", entries: ENTRIES, hiddenEntries: [edited("a1"), edited("a2")] }] });
     await screen.findByText("Agent activity");
-    expect(cardTitles()).toEqual(["Needs attention", "Needs review", "Recently connected", "Favorites", "Agent activity"]);
+    expect(cardTitles()).toEqual(["Needs attention", "Needs review", "Favorites", "Recently connected", "Agent activity"]);
     expect(within(card("Needs review")).getByText("2 articles to review")).toBeInTheDocument();
+  });
+
+  it("shows an open session once: under Open now, or under Recently connected when that is hidden", async () => {
+    await setup();
+    act(() => useOpenSessionsStore.setState({ sessions: [open("live", "s")] }));
+    expect(cardTitles()).toEqual(["Needs attention", "Open now", "Favorites", "Agent activity"]);
+    fireEvent.click(screen.getByRole("button", { name: "Customize" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Open now" }));
+    expect(cardTitles()).toEqual(["Needs attention", "Favorites", "Recently connected", "Agent activity"]);
+  });
+
+  describe("arriving", () => {
+    it("brings the sections in together once their facts are known, not one after the other as they load", async () => {
+      let answer: (v: { items: []; logFound: boolean }) => void = () => {};
+      api.aiActivity.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      await setup();
+      expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+      expect(cardTitles()).toEqual([]);
+      await act(async () => answer({ items: [], logFound: false }));
+      expect(cardTitles()).toEqual(["Needs attention", "Favorites", "Recently connected"]);
+    });
+
+    it("does not wait longer than a moment for a fact that does not come", async () => {
+      vi.useFakeTimers();
+      api.aiActivity.mockReturnValue(new Promise(() => {}));
+      await setup();
+      await act(async () => vi.advanceTimersByTime(299));
+      expect(cardTitles()).toEqual([]);
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(cardTitles()).toContain("Favorites");
+      vi.useRealTimers();
+    });
+
+    it("keeps every section in place when a list loads again, so nothing plays twice", async () => {
+      await setup();
+      const before = [...document.querySelectorAll(".animate-arrive")];
+      expect(before.length).toBeGreaterThan(2);
+      await act(async () => bumpHistoryVersion());
+      expect([...document.querySelectorAll(".animate-arrive")]).toEqual(before);
+    });
+
+    const arriving = () => document.querySelectorAll("[data-cv-home] .animate-arrive").length;
+
+    /** Home shown, then the person goes to another tab and comes back. */
+    async function leaveAndReturn(view: Awaited<ReturnType<typeof setup>>) {
+      view.rerender(<DashboardOverview active={false} />);
+      await act(async () => undefined);
+      view.rerender(<DashboardOverview active />);
+      await act(async () => undefined);
+    }
+
+    it("plays once: not again on the return from another tab", async () => {
+      const view = await setup();
+      expect(arriving()).toBeGreaterThan(2);
+      await leaveAndReturn(view);
+      expect(cardTitles()).toContain("Favorites");
+      expect(arriving()).toBe(0);
+    });
+
+    it("does not play again when the page is made anew", async () => {
+      const view = await setup();
+      view.unmount();
+      await setup();
+      expect(cardTitles()).toContain("Favorites");
+      expect(arriving()).toBe(0);
+    });
+
+    it("plays the first time Home is shown, when the app started behind another tab", async () => {
+      const view = await setup({ active: false });
+      view.rerender(<DashboardOverview active />);
+      await act(async () => undefined);
+      expect(arriving()).toBeGreaterThan(2);
+    });
+
+    it("plays next time when the person left before anything had come in", async () => {
+      let answer: (v: { items: []; logFound: boolean }) => void = () => {};
+      api.aiActivity.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      const view = await setup();
+      view.rerender(<DashboardOverview active={false} />);
+      await act(async () => answer({ items: [], logFound: false }));
+      view.rerender(<DashboardOverview active />);
+      await act(async () => undefined);
+      expect(arriving()).toBeGreaterThan(2);
+    });
+
+    it("plays again once a vault that was locked is opened again", async () => {
+      const view = await setup();
+      await leaveAndReturn(view);
+      const open = useVaultStore.getState().openVaults;
+      act(() => useVaultStore.setState({ openVaults: open.map((v) => ({ ...v, unlocked: false })) }));
+      act(() => useVaultStore.setState({ openVaults: open }));
+      await act(async () => undefined);
+      expect(arriving()).toBeGreaterThan(2);
+    });
+
+    it("plays once for a second vault that opens, without starting over under the person's eyes", async () => {
+      const view = await setup({ vaults: [WORK] });
+      const first = [...document.querySelectorAll("[data-cv-home] .animate-arrive")];
+      await act(async () => void seedHomeStores({ vaults: [WORK, LAB] }));
+      expect(first.every((section) => section.classList.contains("animate-arrive"))).toBe(true);
+      await leaveAndReturn(view);
+      expect(arriving()).toBe(0);
+    });
+
+    it("reads what needs attention at once when the section is turned back on", async () => {
+      await setup({ hidden: ["attention"] });
+      expect(api.passwordAges).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Customize" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Needs attention" }));
+      await act(async () => undefined);
+      expect(screen.getByText("1 password older than 180 days")).toBeInTheDocument();
+    });
   });
 
   it("hides sections that have nothing to show", async () => {
@@ -204,6 +337,82 @@ describe("DashboardOverview (Home)", () => {
     act(() => useSessionStore.setState({ sessions: [] }));
     await act(async () => undefined);
     expect(cardTitles()).toEqual([]);
+  });
+
+  describe("with nothing to show in any section", () => {
+    const FRESH = [entry({ id: "s", name: "web-01", entry_type: "ssh" })];
+    const nothing = () => document.querySelector("[data-cv-home-nothing]");
+    beforeEach(() => {
+      api.historyRecent.mockResolvedValue([]);
+      api.passwordAges.mockResolvedValue([]);
+      api.aiActivity.mockResolvedValue({ items: [], logFound: false });
+    });
+
+    it("says so quietly under the title and offers the two ways on", async () => {
+      await setup({ entries: FRESH });
+      expect(screen.getByText("Nothing here yet")).toBeInTheDocument();
+      expect(screen.getByText("Entries you open or star show up here.")).toBeInTheDocument();
+      expect(nothing()!.querySelector(".bg-btn-primary")).toBeNull();
+      const heard: string[] = [];
+      const events = { "New entry": "conduit:new-entry", "Quick Connect": "conduit:quick-connect" };
+      for (const [button, event] of Object.entries(events)) {
+        document.addEventListener(event, () => heard.push(event), { once: true });
+        fireEvent.click(screen.getByRole("button", { name: button }));
+      }
+      expect(heard).toEqual(Object.values(events));
+    });
+
+    it("leaves as soon as one section has something, and comes back when that is hidden", async () => {
+      await setup({ entries: FRESH });
+      act(() => useOpenSessionsStore.setState({ sessions: [open("live", "s")] }));
+      expect(nothing()).toBeNull();
+      act(() => useOpenSessionsStore.setState({ sessions: [] }));
+      act(() => useEntryStore.setState({ entries: [{ ...FRESH[0], is_favorite: true }] } as never));
+      expect(nothing()).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Customize" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Favorites" }));
+      expect(nothing()).not.toBeNull();
+    });
+
+    it("waits for the facts, also past the moment the sections wait", async () => {
+      vi.useFakeTimers();
+      let answer: (v: []) => void = () => {};
+      api.historyRecent.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+      await setup({ entries: FRESH });
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(nothing()).toBeNull();
+      await act(async () => answer([]));
+      expect(nothing()).not.toBeNull();
+      vi.useRealTimers();
+    });
+
+    it("is not there when every section is hidden, which has words of its own", async () => {
+      await setup({ entries: FRESH, hidden: [...HOME_SECTION_IDS] });
+      expect(nothing()).toBeNull();
+    });
+  });
+
+  it("loads nothing for the welcome, however long it stands there", async () => {
+    vi.useFakeTimers();
+    for (const call of [api.aiActivity, api.historyRecent, api.passwordAges]) call.mockClear();
+    await setup({ vaults: [{ ...WORK, unlocked: false }] });
+    await act(async () => vi.advanceTimersByTime(95_000));
+    for (const call of [api.aiActivity, api.historyRecent, api.passwordAges]) expect(call).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it("waits again for the first facts of a vault that opens after all were locked, and reads its history again", async () => {
+    await setup();
+    expect(cardTitles()).toContain("Recently connected");
+    const unlocked = (on: boolean) => act(async () => useVaultStore.setState((s) => ({ openVaults: s.openVaults.map((v) => ({ ...v, unlocked: on })) })));
+    await unlocked(false);
+    expect(document.querySelector("[data-cv-home-empty]")).not.toBeNull();
+    let answer: (v: never[]) => void = () => {};
+    api.historyRecent.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await unlocked(true);
+    expect(cardTitles()).toEqual([]);
+    await act(async () => answer([{ entryId: "s", protocol: "ssh", lastStartedAt: minutesAgo(5), lastEndedAt: null, lastDurationMs: null, lastOutcome: "closed", count: 3 }] as never[]));
+    expect(cardTitles()).toContain("Recently connected");
   });
 
   it("draws favorites with the type glyph and no right-hand label, opens on a single click and offers the row actions", async () => {

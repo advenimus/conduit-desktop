@@ -1,6 +1,6 @@
 ---
 name: verify-trust
-description: Run only the live trust suite (closing the window to the tray and opening it again from the tray menu, restarting the app, and moving the app's clock for time-based rules such as 30 days unused and sleep gaps) against the real Conduit app. Use after changing trusted vaults, granting or removing trust, start unlock, the trust-ending triggers, what locks on window close or screen lock, the tray, or running with no window, or when asked to verify trust live. Fully isolated; takes about 3 minutes.
+description: Run only the live trust suite (closing the window to the tray and opening it again from the tray menu, restarting the app, and moving the app's clock for time-based rules such as 30 days unused and sleep gaps) against the real Conduit app. Use after changing trusted vaults, granting or removing trust, start unlock, the trust-ending triggers, what locks on window close or screen lock, the tray, running with no window, or how web pages with an untrusted certificate are answered, or when asked to verify trust live. Fully isolated; takes about 4 minutes.
 ---
 
 # /verify-trust: trust suite
@@ -33,6 +33,8 @@ app again, and moves the main process's clock. The harness reference is `scripts
 | `admin-blocks-trust-ends` | runs | A trusted team vault stays open with the window closed; when the team admin turns Agent trust off, the member's trust ends, the badge goes, and the vault locks the next time the window closes. Needs the local Appwrite. |
 | `web-session-window-closed` | runs | A web page the user opened keeps running, and is read and screenshotted, with the window closed to the tray; reopening shows the same page live. |
 | `agent-web-session-window-closed` | runs | An outside agent lists, reads and screenshots a web session opened from a trusted vault's web entry with the window closed to the tray: the vault stays open, the page waits in the hidden session host at full speed, and reopening shows the same page live. |
+| `web-pages-run-no-xslt` | runs | No web page runs XSLT in the app's own browser, from a script, a stylesheet instruction or a public alert document, alone or in a frame from another site. |
+| `untrusted-certificate-site` | runs | Four sites whose entries ignore certificate errors load with no warning; four others show the certificate warning, never covered by the page (also after a visit to another tab and a move to another pane), and are on screen after Proceed anyway. Going from a warned site to a second one with another certificate shows the second one's warning, and Proceed anyway loads it; a page that loads a file from a site with an untrusted certificate stays on screen with no warning. Each time Electron tells the app the exact address of the site; a wrong one means the certificate was answered too early, which can crash the app. |
 
 A pending scenario never runs, shows `PENDING` with its reason, and never counts as a pass. The change
 that builds the behaviour replaces its `pending` with a `run`. With `--strict` a pending scenario
@@ -49,7 +51,7 @@ the harness writes under `/tmp/cv-<id>/`, so it can never be in a packaged build
 
 ## Prerequisites (the harness checks or fixes these itself)
 
-- macOS or Linux, Node 20+, `mcp/` dependencies installed. The build phase compiles `mcp/` each run.
+- macOS or Linux, Node 20+, `openssl` on the PATH (for the untrusted certificate), `mcp/` dependencies installed. The build phase compiles `mcp/` each run.
 - Most scenarios run in local mode (`needsBackend: false`). The sign-out, password change and lost
   rights scenarios sign in and use the local stack at localhost:8085; `--only` the others to run
   without Docker.
@@ -69,7 +71,7 @@ Exit code 0 means all runnable scenarios passed including cleanup, 1 a failure, 
 
 ## How long
 
-About 3 minutes with setup (build and Vite about 9 s); the trust-ending scenarios that need the local Appwrite take the longest.
+About 4 minutes with setup (build and Vite about 9 s); the trust-ending scenarios that need the local Appwrite take the longest.
 
 ## When something fails
 

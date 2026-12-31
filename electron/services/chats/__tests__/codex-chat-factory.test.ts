@@ -21,7 +21,11 @@ class FakeCodexChat {
   async setModel(model: string) {
     this.models.push(model);
   }
-  async send(text: string) {
+  refusal: Error | null = null;
+  lost = false;
+  async send(text: string, _ownWords?: string, stopped?: AbortSignal) {
+    stopped?.throwIfAborted();
+    if (this.refusal) throw this.refusal;
     this.sent.push(text);
   }
   async interrupt() {
@@ -121,6 +125,77 @@ describe('a Codex chat in the chat host', () => {
     await expect(sending).rejects.toThrow(/closed/);
     expect(opened[0].closed).toBe(1);
     expect(opened[0].sent).toEqual([]);
+  });
+
+  it('does not send a message that was stopped while its thread opened, and keeps the thread for the next', async () => {
+    const { chat, opened, asked, hold } = setup();
+    const release = hold();
+    const stop = new AbortController();
+    const sending = chat.send('one', 'one', stop.signal);
+    stop.abort();
+    release();
+    await expect(sending).rejects.toThrow();
+    await chat.send('two');
+    expect(asked).toHaveLength(1);
+    expect(opened[0].sent).toEqual(['two']);
+  });
+
+  it('stops a message at once while its thread opens, however long that takes, and is free again', async () => {
+    const { chat, opened, asked, hold } = setup();
+    const release = hold();
+    const stop = new AbortController();
+    const sending = chat.send('one', 'one', stop.signal);
+    stop.abort();
+    await expect(sending).rejects.toThrow();
+    expect(chat.running).toBe(false);
+    release();
+    await chat.send('two');
+    expect(asked).toHaveLength(1);
+    expect(opened[0].sent).toEqual(['two']);
+  });
+
+  it('opens its conversation again for the next message once a turn on it did not stop', async () => {
+    const first = new FakeCodexChat();
+    const next = new FakeCodexChat();
+    const events: ChatEvent[] = [];
+    const resumedOn: string[] = [];
+    let onEvent: (e: ChatEvent) => void = () => {};
+    const unused = async (): Promise<never> => {
+      throw new Error('not in this test');
+    };
+    const chat = codexChatFactory({
+      start: async (options) => {
+        onEvent = options.onEvent;
+        return first;
+      },
+      resume: async (options) => {
+        resumedOn.push(options.threadId);
+        options.onEvent({ type: 'conversation', id: 'thread-2', model: null });
+        return { chat: next, turns: [{ id: 'turn-1', text: 'one' }] };
+      },
+      fork: unused,
+      listTurns: unused,
+    })('chat-1', (e) => events.push(e), { model: null });
+    await chat.send('one');
+    onEvent({ type: 'conversation', id: 'thread-1', model: null });
+    first.lost = true;
+    await chat.send('two');
+    expect(resumedOn).toEqual(['thread-1']);
+    expect([first.sent, next.sent]).toEqual([['one'], ['two']]);
+    expect(events.at(-1)).toEqual({ type: 'conversation', id: 'thread-2', model: null });
+  });
+
+  it('is not named after a first message that did not go', async () => {
+    const { chat, opened, asked, hold } = setup();
+    const release = hold();
+    const stop = new AbortController();
+    const sending = chat.send('Patch web-01', 'Patch web-01', stop.signal);
+    stop.abort();
+    release();
+    await expect(sending).rejects.toThrow();
+    await chat.send('Check the backups');
+    expect(opened).toHaveLength(1);
+    expect(asked[0].chat().name).toBe('Check the backups');
   });
 
   it('is running while its Codex chat is', async () => {
@@ -337,6 +412,88 @@ describe('a saved Codex chat continuing', () => {
     expect(resumedOn).toEqual(['thread-b', 'thread-a']);
     await chat.rewind!('m2', 'p2');
     expect(forks).toEqual([{ threadId: 'thread-a', lastTurnId: 'turn-1' }]);
+  });
+
+  /** The saved chat `events` continued on a thread with these turns (oldest first), with where a rewind forks it. */
+  async function continued(events: ChatEvent[], turns: Array<{ id: string; text: string }>) {
+    const forks: string[] = [];
+    const newestFirst = [...turns].reverse();
+    const chat = await codexChatResumer({
+      start: async () => {
+        throw new Error('not in this test');
+      },
+      resume: async () => ({ chat: new FakeCodexChat(), turns: newestFirst }),
+      fork: async ({ lastTurnId }) => {
+        forks.push(lastTurnId);
+        return { chat: new FakeCodexChat(), turns: [] };
+      },
+      listTurns: async () => newestFirst,
+    })('chat-1', () => {}, { conversationId: 'thread-a', model: null, lines: chatLines(events) });
+    return { chat, forks };
+  }
+
+  it('goes back to either side of messages read mid-reply, past only those', async () => {
+    const saved: ChatEvent[] = [
+      { type: 'conversation', id: 'thread-a', model: null },
+      { type: 'user_message', id: 'm1', text: 'one' },
+      { type: 'user_message', id: 'm2', text: 'two' },
+      { type: 'user_message', text: 'wait', midReply: true, waitingIds: ['w-1'] },
+      { type: 'user_message', text: 'and this', midReply: true, waitingIds: ['w-2'] },
+      { type: 'user_message', id: 'm3', text: 'three' },
+    ];
+    const turns = [{ id: 'turn-1', text: 'one' }, { id: 'turn-2', text: 'two' }, { id: 'turn-3', text: 'three' }];
+    const after = await continued(saved, turns);
+    await after.chat.rewind!('m3', 'p1');
+    expect(after.forks).toEqual(['turn-2']);
+    const before = await continued(saved, turns);
+    await before.chat.rewind!('m2', 'p1');
+    expect(before.forks).toEqual(['turn-1']);
+  });
+
+  it.each(['new', 'saved'])('says Codex reads what waits during a reply: a %s chat', async (which) => {
+    const opener = {
+      start: async () => new FakeCodexChat(),
+      resume: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      fork: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      listTurns: async () => [],
+    };
+    const said: boolean[] = [];
+    const ports = { beginHandover: () => null, takesMidReply: (able: boolean) => void said.push(able) };
+    if (which === 'new') codexChatFactory(opener)('chat-1', () => {}, { model: null }, ports);
+    else await codexChatResumer(opener)('chat-1', () => {}, { conversationId: 'thread-a', model: null }, ports);
+    expect(said).toEqual([true]);
+  });
+
+  it('asks Codex whether the thread in front holds what was handed over, and cannot tell without a thread', async () => {
+    const asked: string[][] = [];
+    const opener = {
+      start: async () => new FakeCodexChat(),
+      resume: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      fork: async () => ({ chat: new FakeCodexChat(), turns: [] }),
+      listTurns: async () => [],
+      holdsMessage: async (threadId: string, id: string) => {
+        asked.push([threadId, id]);
+        return id === 'handed-1';
+      },
+    };
+    const lines = chatLines([{ type: 'conversation', id: 'thread-a', model: null }, { type: 'user_message', id: 'm1', text: 'one' }]);
+    const chat = await codexChatResumer(opener)('chat-1', () => {}, { conversationId: 'thread-a', model: null, lines });
+    expect(await chat.holdsMessage!('handed-1')).toBe(true);
+    expect(await chat.holdsMessage!('handed-2')).toBe(false);
+    expect(asked).toEqual([['thread-a', 'handed-1'], ['thread-a', 'handed-2']]);
+    await expect(codexChatFactory(opener)('chat-2', () => {}, { model: null }).holdsMessage!('handed-1')).rejects.toThrow('Codex could not be asked');
+  });
+
+  it('refuses to go back to after a message without an id that was not read mid-reply', async () => {
+    const saved: ChatEvent[] = [
+      { type: 'conversation', id: 'thread-a', model: null },
+      { type: 'user_message', id: 'm1', text: 'one' },
+      { type: 'user_message', text: 'two' },
+      { type: 'user_message', id: 'm3', text: 'three' },
+    ];
+    const { chat, forks } = await continued(saved, [{ id: 'turn-1', text: 'one' }, { id: 'turn-2', text: 'two' }, { id: 'turn-3', text: 'three' }]);
+    await expect(chat.rewind!('m3', 'p1')).rejects.toThrow('Codex could not go back to that message. The chat is as it was.');
+    expect(forks).toEqual([]);
   });
 
   it('does not count a fork when the original no longer holds its latest turn: the fork closes and names no conversation', async () => {

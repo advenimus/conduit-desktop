@@ -1,4 +1,4 @@
-import type { TagTone } from "../../ui";
+import type { TagTone } from "@conduit/design-system";
 import { REACHABILITY_TIMEOUT_MS, type ReachabilityResult, type ReachabilityStatus } from "../../../types/dashboard";
 
 export interface ReachabilityText {

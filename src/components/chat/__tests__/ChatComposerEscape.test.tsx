@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ChatComposer from "../ChatComposer";
-import { useLayer } from "../../ui/layers";
+import { useLayer } from "@conduit/design-system";
 
 function box(): HTMLTextAreaElement {
   return screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;

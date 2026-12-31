@@ -26,6 +26,8 @@ describe("NotesSecurityBanners", () => {
     act(() => useEntryStore.setState({ hiddenEntries: [], loadAll: vi.fn(async () => undefined) }));
     render(<NotesSecurityBanners entry={{ ...base, notes: "a: !!x!! b: !!y!!" } as never} />);
     expect(screen.getByText("2 secrets in these notes are stored unencrypted.")).toBeInTheDocument();
+    // On the page's edges, not the window's.
+    expect(screen.getByRole("status")).toHaveClass("pl-10", "@xl:pl-12");
     fireEvent.click(screen.getByRole("button", { name: "Encrypt now" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("secret_encrypt_entry", { id: "a1", vaultId: "lin-A" }));
   });

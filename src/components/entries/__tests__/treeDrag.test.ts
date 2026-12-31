@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { dragData, parseDragData } from "../treeDrag";
+import { dragData, dragVaultType, isFromAnotherVault, parseDragData } from "../treeDrag";
+
+describe("the vault a drag comes from, readable before the drop", () => {
+  const drag = (vaultId: string | null) => ["application/conduit-node", dragVaultType(vaultId)];
+
+  it("is another one unless it is the tree's own, whatever case the browser keeps", () => {
+    expect(dragVaultType("Lin-B")).toBe(dragVaultType("lin-b"));
+    expect(isFromAnotherVault(drag("Lin-B"), "Lin-B")).toBe(false);
+    expect(isFromAnotherVault(drag(null), null)).toBe(false);
+    expect(isFromAnotherVault(drag("lin-A"), "Lin-B")).toBe(true);
+    expect(isFromAnotherVault(drag(null), "Lin-B")).toBe(true);
+  });
+
+  it("is not known for anything else that is dragged", () => {
+    expect(isFromAnotherVault(["Files"], "Lin-B")).toBe(false);
+  });
+});
 
 describe("tree drag data", () => {
   it("carries the dragged items with the vault they are in", () => {

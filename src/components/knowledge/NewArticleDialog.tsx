@@ -4,7 +4,7 @@ import type { KbKind, KbScope } from "../../lib/kb";
 import { useEntryStore } from "../../stores/entryStore";
 import type { EntryMeta } from "../../types/entry";
 import { toast } from "../common/Toast";
-import { Button, Dialog, FormField, Select, TextInput } from "../ui";
+import { Button, Dialog, FormField, Select, TextInput } from "@conduit/design-system";
 import { KIND_META, NEW_ARTICLE_KINDS, openArticle, TEMPLATES } from "./kbUi";
 import { vaultInvoke } from "../../lib/vaultInvoke";
 
@@ -67,7 +67,7 @@ export default function NewArticleDialog({ scope, entryId, folderId, initialKind
         </>
       }
     >
-      <div className="space-y-3">
+      <div className="space-y-4">
         <FormField label="Kind">
           <Select value={kind} onChange={(e) => setKind(e.target.value as KbKind)}>
             {NEW_ARTICLE_KINDS.map((k) => (

@@ -1,8 +1,10 @@
 import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { designSystemAlias } from "./scripts/design-system-alias";
 
 export default defineConfig({
   plugins: [react()],
+  resolve: { alias: designSystemAlias },
   test: {
     environment: "jsdom",
     globals: true,

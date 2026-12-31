@@ -94,6 +94,29 @@ describe('what stays on a session\'s line', () => {
     expect(readingsOf(onEnter(lines))).toContainEqual(expect.stringContaining('x; reboot'));
   });
 
+  describe('of a text whose caller left while it was typed', () => {
+    const rdp = (text: string) => ({ type: 'RdpType', payload: { connection_id: 's', text } });
+    const enter = { type: 'RdpSendKey', payload: { connection_id: 's', key: 'Enter' } };
+    const cutAfter = async (text: string, typed: number) => {
+      const lines = new TypedLines();
+      await lines.send(rdp(text), state, async () => ({ type: 'Error', payload: { code: 'CHAT_ENDED', typed } }));
+      return runOf(enter, lines.before(enter, state))!;
+    };
+
+    it('is the part that went out', async () => {
+      expect((await cutAfter('del C:\\Data; dir', 11)).text.trim()).toBe('del C:\\Data');
+    });
+
+    it('is unknown once a part of a filled in secret went out', async () => {
+      const text = `login {{secret:${REF_ID}}} now`;
+      const known = await cutAfter(text, 6);
+      expect([known.text.trim(), isHidden(known)]).toEqual(['login', false]);
+      const unknown = await cutAfter(text, 9);
+      expect(unknown.text).not.toBe(known.text);
+      expect(unknown.text).not.toContain('now');
+    });
+  });
+
   it('stays unchecked when what is left after it was cut short is sent', () => {
     expect(runOf(keys('\x7f\r'), { text: 'echo a', typed: true, over: 7 })?.over).toBeGreaterThan(0);
   });

@@ -4,7 +4,7 @@ import { gatewayIdOf } from "../../../lib/rdpGateway";
 import { useEntryStore } from "../../../stores/entryStore";
 import Field from "../Field";
 import { gatewayOptions } from "../gatewayForm";
-import { Button, Callout, Select, HINT_CLASS } from "../../ui";
+import { Button, Callout, Select, HINT_CLASS } from "@conduit/design-system";
 
 const NONE = "";
 
@@ -32,7 +32,12 @@ export default function GatewayTab({ config, onChange, onNewGateway }: GatewayTa
         A Remote Desktop Gateway lets you reach computers on a private network over HTTPS.
       </p>
 
-      <Field label="Gateway" group htmlFor={selectId}>
+      <Field
+        label="Gateway"
+        group
+        htmlFor={selectId}
+        description={!missing && options.length === 0 ? "No gateways in this vault yet. Click New gateway to add one." : undefined}
+      >
         <div className="flex items-center gap-2">
           <Select id={selectId} className="min-w-0 flex-1" value={gatewayId ?? NONE} onChange={(e) => select(e.target.value)}>
             <option value={NONE}>No gateway</option>
@@ -47,7 +52,7 @@ export default function GatewayTab({ config, onChange, onNewGateway }: GatewayTa
               </option>
             ))}
           </Select>
-          <Button size="sm" icon="plus" onClick={onNewGateway}>
+          <Button icon="plus" onClick={onNewGateway}>
             New gateway...
           </Button>
         </div>
@@ -57,10 +62,6 @@ export default function GatewayTab({ config, onChange, onNewGateway }: GatewayTa
         <Callout tone="warning" size="sm">
           The gateway this entry used was deleted. Pick another gateway, or choose No gateway.
         </Callout>
-      )}
-
-      {!missing && options.length === 0 && (
-        <p className={HINT_CLASS}>No gateways in this vault yet. Click New gateway to add one.</p>
       )}
     </div>
   );

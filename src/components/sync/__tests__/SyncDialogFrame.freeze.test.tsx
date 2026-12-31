@@ -5,7 +5,7 @@ import ConflictReviewPanel from "../ConflictReviewPanel";
 import { useSyncStore } from "../../../stores/syncStore";
 import { useNativeViewVisibility } from "../../../hooks/useNativeViewVisibility";
 import { freezeHolders, isFrozen } from "../../../lib/native-freeze";
-import { AlertTriangleIcon } from "../../../lib/icons";
+import { AlertTriangleIcon } from "@conduit/design-system/icons";
 
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 const SCREENSHOT = `data:image/png;base64,${"A".repeat(200)}`;

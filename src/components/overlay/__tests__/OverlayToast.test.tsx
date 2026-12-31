@@ -26,9 +26,9 @@ describe("OverlayToast", () => {
     expect(card).not.toBeNull();
     expect(card.className).toContain("rounded-lg");
     expect(card.className).toContain("bg-overlay");
-    expect(card.className).toContain("border-overlay-border");
+    expect(card.className).toContain("border-overlay-line");
     expect(card.className).toContain("shadow-overlay");
-    expect(card.className).toContain("ring-black/10");
+    expect(card.className).not.toMatch(/\bring-/);
     expect(card.className).not.toMatch(/border-l-/);
     const icon = card.querySelector("svg") as SVGElement;
     expect(icon.getAttribute("class")).toContain(color);
@@ -89,7 +89,17 @@ describe("OverlayToast", () => {
     expect(screen.getByText("2.4 MB / 12.5 MB, 5.2 MB/s")).toBeInTheDocument();
     const fill = card.querySelector("[style]") as HTMLElement;
     expect(fill.style.width).toBe("42%");
-    expect(fill.className).toContain("bg-(--c-progress)");
+    expect(fill.className).toContain("bg-progress");
+  });
+
+  it("leaves out the speed, not the left label's end, when both do not fit over the bar", () => {
+    const progress = { percent: 42, leftLabel: "File 120/250: Downloading", rightLabel: "999 MB / 1023 MB", speed: "999 KB/s" };
+    mount({ id: "t1", type: "info", title: "Downloading", progress });
+    expect(screen.getByText("999 MB / 1023 MB")).toBeInTheDocument();
+    expect(screen.queryByText(/KB\/s/)).toBeNull();
+    cleanup();
+    mount({ id: "t2", type: "info", title: "Downloading", progress: { ...progress, leftLabel: "File 10/12: Downloading", rightLabel: "121 MB / 250 MB", speed: "12 MB/s" } });
+    expect(screen.getByText("121 MB / 250 MB, 12 MB/s")).toBeInTheDocument();
   });
 
   it("clamps the progress and hides the label row without labels, even with a speed", () => {

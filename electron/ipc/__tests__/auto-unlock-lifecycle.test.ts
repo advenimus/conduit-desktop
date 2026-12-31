@@ -41,6 +41,7 @@ function fakeStore(): AutoUnlockStore & { entries: Map<string, { password: strin
       return n;
     },
     removeAllExcept: () => 0,
+    removeExposed: () => 0,
   };
   return s;
 }

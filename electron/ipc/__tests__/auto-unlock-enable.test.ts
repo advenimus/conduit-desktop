@@ -44,6 +44,7 @@ function deps(): EnableDeps {
       removeEntry: () => false,
       removeAll: () => 0,
       removeAllExcept: () => 0,
+      removeExposed: () => 0,
     },
     isPersonalUnlocked: () => w.unlocked,
     vaultPath: () => '/v/Work.conduit',
@@ -103,6 +104,8 @@ describe('auto_unlock_enable proofs (spec 5.4)', () => {
     w.status = { usable: false, reason: 'weak', backend: 'basic_text', storeName: 'system keyring' };
     await expect(enableAutoUnlock(deps(), { kind: 'recent-unlock' })).rejects.toThrow('system keyring');
     expect(w.recent).toBe('L1');
+    w.status = { usable: false, reason: 'no-key', backend: 'gnome_libsecret', storeName: 'system keyring' };
+    await expect(enableAutoUnlock(deps(), { kind: 'recent-unlock' })).rejects.toThrow('got no key from the system keyring at this start. Quit Conduit, open it again');
     w.status = { usable: true, reason: 'ok', backend: 'keychain', storeName: 'system keychain' };
     w.sealResult = { ok: true };
     await enableAutoUnlock(deps(), { kind: 'recent-unlock' });

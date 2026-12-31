@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
-// Spec 5.5: icons render at these sizes only. Custom entry icons (iconRegistry.ts and what
+// Icons render at these sizes only. Custom entry icons (iconRegistry.ts and what
 // getEntryIcon returns) and EngineLogo keep their own sizes.
 const ALLOWED_SIZES: ReadonlySet<number> = new Set([12, 16, 20, 24, 32, 48]);
 const EXEMPT_TAGS: ReadonlySet<string> = new Set(["EngineLogo"]);
@@ -12,6 +12,7 @@ const ENTRY_ICON_FACTORIES: ReadonlySet<string> = new Set(["getEntryIcon"]);
 const EXEMPT_FILES: ReadonlySet<string> = new Set(["entries/iconRegistry.ts"]);
 
 const COMPONENTS = path.resolve(__dirname, "..");
+const DESIGN_SYSTEM = path.resolve(__dirname, "../../../design-system");
 
 interface Finding {
   file: string;
@@ -79,7 +80,7 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe("icon sizes (spec 5.5)", () => {
+describe("icon sizes", () => {
   it("reports sizes outside 12, 16, 20, 24, 32 and 48, and leaves entry icons and EngineLogo alone", () => {
     const source = `
       const A = () => {
@@ -99,11 +100,14 @@ describe("icon sizes (spec 5.5)", () => {
     expect(iconSizeFindings(source, "x/Sample.tsx").map((f) => `${f.tag}:${f.size}`)).toEqual(["KeyIcon:14", "IconSlot:13"]);
   });
 
-  it("finds no other literal size under src/components", () => {
-    const findings = sourceFiles(COMPONENTS)
-      .map((full) => path.relative(COMPONENTS, full).split(path.sep).join("/"))
+  it.each([
+    ["src/components", COMPONENTS],
+    ["design-system", DESIGN_SYSTEM],
+  ])("finds no other literal size under %s", (_name, dir) => {
+    const findings = sourceFiles(dir)
+      .map((full) => path.relative(dir, full).split(path.sep).join("/"))
       .filter((rel) => !EXEMPT_FILES.has(rel))
-      .flatMap((rel) => iconSizeFindings(fs.readFileSync(path.join(COMPONENTS, rel), "utf8"), rel));
+      .flatMap((rel) => iconSizeFindings(fs.readFileSync(path.join(dir, rel), "utf8"), rel));
     expect(findings.map((f) => `${f.file}:${f.line} <${f.tag} size={${f.size}}>`)).toEqual([]);
   });
 });

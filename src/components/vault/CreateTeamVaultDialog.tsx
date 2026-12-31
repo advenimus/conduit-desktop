@@ -5,7 +5,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { useEntryStore } from "../../stores/entryStore";
 import { useAuthStore } from "../../stores/authStore";
 import RecoveryPassphraseDialog from "./RecoveryPassphraseDialog";
-import { Button, Callout, Dialog, FormField, Spinner, TextInput } from "../ui";
+import { BusyState, Button, Callout, Dialog, FormField, Spinner, TextInput } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
 
 interface CreateTeamVaultDialogProps {
@@ -129,7 +129,7 @@ export default function CreateTeamVaultDialog({
     <Dialog
       open
       title="Create team vault"
-      description="Only team members you add can open it"
+      description="Only team members you add can open it."
       width={440}
       hideClose
       closeOnEscape={false}
@@ -157,43 +157,40 @@ export default function CreateTeamVaultDialog({
 
       {step === "form" && (
         <>
-          <FormField label="Name">
-            <TextInput
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Production credentials"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && name.trim()) handleCreate();
-              }}
-            />
-          </FormField>
+          <div className="space-y-4">
+            <FormField label="Name">
+              <TextInput
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Production credentials"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && name.trim()) handleCreate();
+                }}
+              />
+            </FormField>
 
-          <FormField
-            label={
-              <>
-                Description
-                <span className="ml-1 font-normal text-ink-muted">(optional)</span>
-              </>
-            }
-          >
-            <TextInput
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Brief description of what this vault contains"
-            />
-          </FormField>
+            <FormField
+              label={
+                <>
+                  Description
+                  <span className="ml-1 font-normal text-ink-muted">(optional)</span>
+                </>
+              }
+            >
+              <TextInput
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Brief description of what this vault contains"
+              />
+            </FormField>
+          </div>
 
           {error && <Callout tone="danger">{error}</Callout>}
         </>
       )}
 
-      {step === "creating" && (
-        <div className="flex flex-col items-center gap-3 py-8">
-          <Spinner size={24} className="text-ink-muted" />
-          <p className="text-ink">Creating team vault...</p>
-        </div>
-      )}
+      {step === "creating" && <BusyState text="Creating team vault..." />}
     </Dialog>
   );
 }

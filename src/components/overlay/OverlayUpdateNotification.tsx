@@ -1,5 +1,6 @@
-import { ToastCard, type ToastCardAction, type ToastCardType } from "../ui";
+import { cx, ToastCard, type ToastCardAction, type ToastCardType } from "@conduit/design-system";
 import type { UpdateState } from "../../types/toast";
+import { TOAST_SLIDE } from "./useStackSlide";
 
 type UpdateAction = "install" | "dismiss" | "website";
 
@@ -55,7 +56,7 @@ export default function OverlayUpdateNotification({ update, onAction }: Props) {
       actions={actionsFor(update.state, onAction)}
       progress={update.state === "downloading" ? { percent, leftLabel: `${percent}% downloaded` } : undefined}
       onClose={() => onAction("dismiss")}
-      className="animate-toast-in"
+      className={cx(TOAST_SLIDE, "animate-toast-in")}
     />
   );
 }

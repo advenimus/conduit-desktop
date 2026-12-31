@@ -3,7 +3,9 @@ import { invoke } from "../../lib/electron";
 import { ENGINE_TYPES, type EngineType } from "../../lib/ai-harnesses";
 import { headline, signInLine, versionLine, type ProviderStatus } from "../../lib/provider-status";
 import EngineLogo from "../ai/EngineLogo";
-import { Button, StatusText, type StatusTextProps } from "../ui";
+import FoldArrow from "../chat/FoldArrow";
+import { FOLDED_HEAD } from "../chat/foldedRow";
+import { Button, Spinner, StatusText, cx, type StatusTextProps } from "@conduit/design-system";
 import { SettingsSection } from "./SettingsSection";
 
 type Statuses = Record<EngineType, ProviderStatus>;
@@ -20,11 +22,11 @@ function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderS
   const state = headline(status);
   const hasDetails = status.judgement !== "missing" && (status.path !== null || status.version !== null);
   return (
-    <div role="group" aria-label={status.name} data-cv-provider={status.program} className="flex items-start gap-3 border-b border-divider py-3 last:border-0">
+    <div role="group" aria-label={status.name} data-cv-provider={status.program} className="flex items-start gap-3 border-b border-hairline py-3 last:border-0">
       <EngineLogo type={engine} size={16} className="mt-0.5 shrink-0 text-ink" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">{status.name}</span>
+          <span className="min-w-0 flex-1 truncate text-body font-medium text-ink">{status.name}</span>
           <StatusText data-cv-provider-state={state.tone} {...stateLook(state.tone)}>
             {state.text}
           </StatusText>
@@ -32,9 +34,12 @@ function ProviderRow({ engine, status }: { engine: EngineType; status: ProviderS
         {signIn && <p className="text-meta text-ink-muted">{signIn}</p>}
         {status.help && <p className="mt-1 text-meta text-ink-secondary">{status.help}</p>}
         {hasDetails && (
-          <details className="mt-1 text-meta text-ink-muted">
-            <summary className="w-fit cursor-pointer list-none rounded hover:text-ink-secondary">Details</summary>
-            <div className="mt-1 rounded-md bg-well p-2">
+          <details className="group mt-1 text-meta text-ink-muted">
+            <summary className={cx(FOLDED_HEAD, "w-fit items-center py-0.5 hover:text-ink-secondary")}>
+              <FoldArrow />
+              Details
+            </summary>
+            <div className="mt-1 rounded-md bg-well p-3">
               <p>{versionLine(status)}</p>
               {status.path && <p className="truncate font-mono" title={status.path}>{status.path}</p>}
               {status.ownKeyHelp && <p className="mt-1">{status.ownKeyHelp}</p>}
@@ -85,7 +90,12 @@ export default function ProviderStatusList() {
         </Button>
       }
     >
-      {failed && <p className="text-meta text-danger">Conduit could not check the providers.</p>}
+      {failed && <p className="py-3 text-meta text-danger">Conduit could not check the providers.</p>}
+      {!statuses && !failed && (
+        <div className="flex justify-center py-3">
+          <Spinner />
+        </div>
+      )}
       {statuses && ENGINE_TYPES.map((engine) => statuses[engine] && <ProviderRow key={engine} engine={engine} status={statuses[engine]} />)}
     </SettingsSection>
   );

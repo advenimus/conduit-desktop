@@ -109,7 +109,7 @@ export function listConnections(
     connections.push({
       id: ws.id,
       entry_id: entryOf(c),
-      name: ws.title || ws.url,
+      name: ws.title || hostOf(ws.url) || ws.url,
       connection_type: 'web',
       host: hostOf(ws.url),
       port: portOf(ws.url),

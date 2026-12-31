@@ -1,6 +1,6 @@
 /** The chat pane stays mounted while the open chat changes: nothing shown for one chat's messages may show under another's. */
 import { act, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "../../../lib/chatEvents";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -11,7 +11,7 @@ vi.mock("../../../lib/electron", () => ({
 }));
 const screens = vi.hoisted(() => new Map<string, string[]>());
 vi.mock("../../sessions/TerminalView", () => ({
-  terminalScreenLines: (sessionId: string) => screens.get(sessionId) ?? null,
+  terminalPicture: (sessionId: string) => screens.get(sessionId)?.map((text) => [{ text }]) ?? null,
 }));
 vi.mock("../../../lib/sessionPreview", () => ({
   watchPreview: (refresh: () => void) => {
@@ -44,6 +44,10 @@ const saved = (chatId: string, events: ChatEvent[]) => ({ chatId, provider: "cla
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   globalThis.IntersectionObserver = undefined as never;
+  // A picture is drawn once its box has a size.
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(370);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(108);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 100, height: 12 } as DOMRect);
   screens.clear();
   screens.set("s-a", ["fake-screen-of-chat-a"]);
   screens.set("s-b", ["fake-screen-of-chat-b"]);
@@ -62,6 +66,8 @@ beforeEach(() => {
     ],
   });
 });
+
+afterEach(() => void vi.restoreAllMocks());
 
 describe("switching the open chat", () => {
   it("shows each chat's session card with its own screen, also when going back to a chat already open", async () => {

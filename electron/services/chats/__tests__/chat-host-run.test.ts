@@ -35,14 +35,14 @@ describe('a run of a scheduled chat', () => {
     const { h, published } = host();
     const chatId = h.start('claude', { run: RUN, context: { kind: 'scheduled', name: 'Backup check' } });
     expect(published).toEqual([]);
-    await h.send(chatId, 'Check the backups.');
+    await h.send(chatId, h.typed('Check the backups.'));
     expect(published[0]).toEqual({ chatId, event: { type: 'scheduled_run', schedule_id: RUN.scheduleId, due: RUN.due } });
   });
 
   it('tells the agent it runs on a timer, and shows the user the instructions labelled as a scheduled run', async () => {
     const { h, published, made } = host();
     const chatId = h.start('claude', { run: RUN, context: { kind: 'scheduled', name: 'Backup check' } });
-    await h.send(chatId, 'Check the backups.');
+    await h.send(chatId, h.typed('Check the backups.'));
     expect(made[0].sent[0]).toContain('scheduled chat "Backup check"');
     expect(made[0].sent[0]).toContain('Check the backups.');
     const shown = published.find((p) => p.event.type === 'user_message')?.event;
@@ -52,9 +52,9 @@ describe('a run of a scheduled chat', () => {
   it('records that a run started late, and an on-time run records nothing more', async () => {
     const { h, published } = host();
     const late = h.start('claude', { run: { ...RUN, late: true } });
-    await h.send(late, 'Check the backups.');
+    await h.send(late, h.typed('Check the backups.'));
     const onTime = h.start('claude', { run: { ...RUN, late: false } });
-    await h.send(onTime, 'Check the backups.');
+    await h.send(onTime, h.typed('Check the backups.'));
     expect(published.filter((p) => p.event.type === 'scheduled_run').map((p) => p.event)).toEqual([
       { type: 'scheduled_run', schedule_id: RUN.scheduleId, due: RUN.due, late: true },
       { type: 'scheduled_run', schedule_id: RUN.scheduleId, due: RUN.due },
@@ -64,7 +64,7 @@ describe('a run of a scheduled chat', () => {
   it('a late run shows a note that it ran late, above its first message', async () => {
     const { h, published } = host();
     const chatId = h.start('claude', { run: { ...RUN, late: true }, context: { kind: 'scheduled', name: 'Backup check' } });
-    await h.send(chatId, 'Check the backups.');
+    await h.send(chatId, h.typed('Check the backups.'));
     const { messages } = applyChatEvents(newTranscript('claude'), published.map((p) => p.event));
     expect(messages.map((m) => m.role)).toEqual(['note', 'user']);
     expect(messages[0]).toMatchObject({ role: 'note', tone: 'info' });
@@ -74,7 +74,7 @@ describe('a run of a scheduled chat', () => {
   it('changes nothing an on-time chat shows', async () => {
     const { h, published } = host();
     const chatId = h.start('claude', { run: RUN, context: { kind: 'scheduled', name: 'Backup check' } });
-    await h.send(chatId, 'Check the backups.');
+    await h.send(chatId, h.typed('Check the backups.'));
     const run = applyChatEvents(newTranscript('claude'), published.map((p) => p.event));
     const plain = applyChatEvents(newTranscript('claude'), published.filter((p) => p.event.type !== 'scheduled_run').map((p) => p.event));
     expect(run).toEqual(plain);
@@ -90,7 +90,7 @@ describe('waiting for a chat to say its first thing', () => {
     await Promise.resolve();
     expect(settled).toBe(false);
     expect(published).toEqual([]);
-    await h.send(chatId, 'Check the backups.');
+    await h.send(chatId, h.typed('Check the backups.'));
     await waited;
     expect(published.length).toBeGreaterThan(0);
     await expect(h.firstEvent(chatId)).resolves.toBeUndefined();

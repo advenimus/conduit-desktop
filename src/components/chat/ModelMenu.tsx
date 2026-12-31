@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { Tag, IconSlot, Menu, MenuHeader, MenuSeparator, cx, useLayer } from "../ui";
-import { overlapsSessionArea } from "../ui/Popover";
+import { FloatingBox, Tag, IconSlot, Menu, MenuHeader, MenuItem, MenuSeparator, useLayer, overlapsSessionArea } from "@conduit/design-system";
 import EngineLogo from "../ai/EngineLogo";
 import { PROVIDER_ENGINES } from "../../lib/ai-harnesses";
 import { flyoutPlace } from "./flyoutPlace";
@@ -25,40 +24,24 @@ type FlyoutId = "effort" | "more" | ChatProvider;
 
 const HOVER_MS = 150;
 
-const ITEM = cx(
-  "mx-1 flex w-[calc(100%-8px)] items-center gap-2 rounded-md px-2 text-left disabled:opacity-40",
-  "focus:bg-(--c-menu-hover-bg)",
-);
-
-function Check({ on }: { on: boolean }) {
-  return <span className="flex w-4 shrink-0 justify-center text-ink">{on && <IconSlot icon="check" />}</span>;
-}
+const noClose = () => undefined;
 
 function ModelItem({ group, row, compact = false, onPick, onHover }: { group: ModelGroup; row: ModelRow; compact?: boolean; onPick: () => void; onHover?: () => void }) {
   const checked = group.checked !== undefined && group.checked === row.value;
   return (
-    <button
-      type="button"
+    <MenuItem
       role="menuitemradio"
-      aria-checked={checked}
-      tabIndex={-1}
+      checked={checked}
       disabled={row.disabled}
       title={row.description}
+      description={compact ? undefined : row.description}
       data-cv-chat-model-option={row.value ?? ""}
       data-provider={group.provider}
-      onClick={onPick}
-      onMouseEnter={(e) => {
-        if (!e.currentTarget.disabled) e.currentTarget.focus();
-        onHover?.();
-      }}
-      className={cx(ITEM, compact ? "h-7" : "py-1")}
+      onMouseMove={onHover}
+      onSelect={onPick}
     >
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-body text-ink">{row.label}</span>
-        {!compact && row.description && <span className="block text-meta text-ink-muted">{row.description}</span>}
-      </span>
-      <Check on={checked} />
-    </button>
+      {row.label}
+    </MenuItem>
   );
 }
 
@@ -80,13 +63,11 @@ function FlyoutTrigger({ id, open, value, onOpen, onHover, children }: {
   children: ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      role="menuitem"
+    <MenuItem
       aria-haspopup="menu"
       aria-expanded={open}
-      tabIndex={-1}
       data-cv-chat-flyout={id}
+      onSelect={noClose}
       // detail 0: Enter or Space, which move into the side menu; a click leaves the pointer where it is.
       onClick={(e: MouseEvent) => onOpen(id, e.detail === 0)}
       onKeyDown={(e) => {
@@ -94,16 +75,16 @@ function FlyoutTrigger({ id, open, value, onOpen, onHover, children }: {
         e.preventDefault();
         onOpen(id, true);
       }}
-      onMouseEnter={(e) => {
-        e.currentTarget.focus();
-        onHover(id);
-      }}
-      className={cx(ITEM, "h-7 text-body text-ink", open && "bg-(--c-menu-hover-bg)")}
+      onMouseMove={() => onHover(id)}
+      end={
+        <span className="flex items-center gap-2">
+          {value && <span className="max-w-28 truncate">{value}</span>}
+          <IconSlot icon="chevronRight" size={12} className="shrink-0" />
+        </span>
+      }
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{children}</span>
-      {value && <span className="max-w-28 shrink-0 truncate text-ink-muted">{value}</span>}
-      <IconSlot icon="chevronRight" size={12} className="shrink-0 text-ink-muted" />
-    </button>
+      <span className="flex min-w-0 items-center gap-2">{children}</span>
+    </MenuItem>
   );
 }
 
@@ -154,17 +135,16 @@ function Flyout({ id, label, rootRef, focusInside, onClose, onPointerIn, childre
   }, [placed]);
 
   return (
-    <div
+    <FloatingBox
       ref={panel}
       data-cv-chat-flyout-panel={id}
       onMouseEnter={onPointerIn}
       style={{ position: "absolute", left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: placed ? undefined : "hidden" }}
-      className="rounded-lg border border-overlay-border bg-overlay text-ink shadow-overlay"
     >
       <Menu
         aria-label={label}
         autoFocus={false}
-        className="max-h-[min(20rem,calc(100vh-16px))] w-60 overflow-y-auto"
+        className="max-h-[min(20rem,calc(100vh-1rem))] w-60 overflow-y-auto"
         onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
           if (e.key !== "ArrowLeft") return;
           e.preventDefault();
@@ -173,7 +153,7 @@ function Flyout({ id, label, rootRef, focusInside, onClose, onPointerIn, childre
       >
         {children}
       </Menu>
-    </div>
+    </FloatingBox>
   );
 }
 
@@ -182,22 +162,16 @@ function EffortItems({ effort, provider, onPick }: { effort: EffortPart | null; 
   return (
     <>
       {effortOptions(provider, effort.levels).map((entry) => (
-        <button
+        <MenuItem
           key={entry.value ?? "default"}
-          type="button"
           role="menuitemradio"
-          aria-checked={entry.value === effort.value}
-          tabIndex={-1}
+          checked={entry.value === effort.value}
           disabled={effort.disabled}
           data-cv-chat-effort-option={entry.value ?? ""}
-          onClick={() => onPick(entry.value)}
-          onMouseEnter={(e) => {
-            if (!e.currentTarget.disabled) e.currentTarget.focus();
-          }}
-          className={cx(ITEM, "h-7")}
+          onSelect={() => onPick(entry.value)}
         >
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="truncate text-body text-ink">{entry.label}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate">{entry.label}</span>
             {entry.tag === MAX_EFFORT_TAG ? (
               <Tag tone="warning" icon="alertTriangle" data-cv-chat-effort-tag="max">
                 {entry.tag}
@@ -206,8 +180,7 @@ function EffortItems({ effort, provider, onPick }: { effort: EffortPart | null; 
               entry.tag && <Tag data-cv-chat-effort-tag="recommended">{entry.tag}</Tag>
             )}
           </span>
-          <Check on={entry.value === effort.value} />
-        </button>
+        </MenuItem>
       ))}
     </>
   );
@@ -267,14 +240,14 @@ export default function ModelMenu({ groups, effort, onPickModel, onPickEffort }:
         autoFocus={false}
         aria-label="Model and effort"
         data-cv-chat-model-menu=""
-        className="max-h-[min(26rem,calc(100vh-16px))] w-72 overflow-y-auto"
+        className="max-h-[min(26rem,calc(100vh-1rem))] w-72 overflow-y-auto"
         onKeyDown={(e) => {
           if (flyout && ["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) setFlyout(null);
         }}
       >
         <div role="group" aria-label={PROVIDER_NAMES[own.provider]}>
-          <MenuHeader className="gap-1.5">
-            <EngineLogo type={PROVIDER_ENGINES[own.provider]} size={12} />
+          <MenuHeader className="gap-2">
+            <EngineLogo type={PROVIDER_ENGINES[own.provider]} size={16} />
             {PROVIDER_NAMES[own.provider]}
           </MenuHeader>
           {current.map((row) => (
@@ -295,7 +268,7 @@ export default function ModelMenu({ groups, effort, onPickModel, onPickEffort }:
         {others.map((group) => (
           <FlyoutTrigger key={group.provider} {...trigger(group.provider)}>
             <span aria-hidden className="flex shrink-0">
-              <EngineLogo type={PROVIDER_ENGINES[group.provider]} size={12} />
+              <EngineLogo type={PROVIDER_ENGINES[group.provider]} size={16} />
             </span>
             {PROVIDER_NAMES[group.provider]}
           </FlyoutTrigger>

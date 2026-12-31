@@ -3,7 +3,7 @@ import { invoke } from "../../lib/electron";
 import { toast } from "../common/Toast";
 import { MCP_TOOL_COMMANDS } from "./mcpCommands";
 import type { McpServerLaunch } from "../../lib/ai-harnesses";
-import { Button, CodeBlock, Dialog, FIELD_LABEL_CLASS, IconButton, Spinner, cx } from "../ui";
+import { Button, CodeBlock, Dialog, FIELD_LABEL_CLASS, IconButton, Spinner, cx } from "@conduit/design-system";
 import { EXTERNAL_AGENTS_PLACE } from "../../../electron/services/settings-pages";
 
 interface McpSetupDialogProps {
@@ -40,7 +40,7 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
       open
       onClose={onClose}
       title="Register MCP tools"
-      width={448}
+      width={672}
       layer="sync"
       closeOnScrim
       footer={
@@ -49,17 +49,17 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
         </Button>
       }
     >
-      <div className="flex flex-col gap-3 py-2">
-        <p className="text-body text-ink-secondary">
+      <div className="space-y-4">
+        <p className="text-pretty">
           Copy the command for your agent. Run it in your project folder using PowerShell on Windows or a terminal on macOS or Linux.
           Claude Code registers the server for this project. Codex registers it for your user account.
           It can use the tools only while Allow external agents is on in {EXTERNAL_AGENTS_PLACE}.
         </p>
 
         {!launch || !socketPath ? (
-          <Spinner size={16} text="Loading MCP path..." className="text-meta text-ink-muted" />
+          <Spinner small text="Loading MCP path..." className="text-ink-muted" />
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="space-y-4">
             {MCP_TOOL_COMMANDS.map((tool, idx) => {
               const cmd = tool.command(launch, socketPath);
               const copied = copiedIdx === idx;
@@ -73,8 +73,7 @@ export default function McpSetupDialog({ onClose }: McpSetupDialogProps) {
                         size="sm"
                         icon={copied ? "check" : "copy"}
                         label="Copy command"
-                        tone={copied ? "inherit" : "default"}
-                        className={copied ? "text-success" : undefined}
+                        tone={copied ? "success" : "default"}
                         onClick={() => handleCopy(idx, cmd)}
                       />
                     }

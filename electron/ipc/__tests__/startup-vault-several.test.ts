@@ -58,6 +58,7 @@ vi.mock('../../services/vault/auto-unlock-electron.js', () => ({
       world.entries.clear();
       return n;
     },
+    removeExposed: () => 0,
     removeAllExcept: (keep: string | readonly string[] | null) => {
       const kept = keep === null ? [] : typeof keep === 'string' ? [keep] : keep;
       let n = 0;

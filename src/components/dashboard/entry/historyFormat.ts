@@ -1,4 +1,4 @@
-import type { SemanticIconName } from "../../../lib/icons";
+import type { SemanticIconName } from "@conduit/design-system/icons";
 import type { ConnectionHistoryEvent, HistoryOutcome } from "../../../types/dashboard";
 
 export interface OutcomeLook {

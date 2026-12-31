@@ -15,6 +15,16 @@ export interface FakeQuery {
   promptIds(): Promise<string[]>;
   closed: number;
   interrupted: number;
+  /** What Claude Code answers to a Stop, given what the chat asked for. */
+  onInterrupt: (options?: { cancelQueued?: boolean }) => Promise<unknown>;
+  /** What Claude Code answers when asked to take a message back. */
+  onCancel: (id: string) => Promise<unknown>;
+  /** Claude Code takes the next messages in only once this settles. */
+  takesIn: Promise<void> | null;
+  /** Claude Code answers the next model switches only once this settles. */
+  takesModel: Promise<void> | null;
+  /** Whether the stream ends as the chat closes the query. */
+  endsOnClose: boolean;
   /** The models the chat asked Claude to switch to. */
   modelsSet: Array<string | undefined>;
   /** How many of the next model switches Claude Code refuses. */
@@ -32,6 +42,11 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
     calls,
     closed: 0,
     interrupted: 0,
+    onInterrupt: async () => undefined,
+    onCancel: async () => false,
+    takesIn: null,
+    takesModel: null,
+    endsOnClose: true,
     modelsSet: [],
     refuseModels: 0,
     flagSettings: [],
@@ -51,6 +66,7 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
       streams.push(stream);
       void (async () => {
         for await (const m of args.prompt) {
+          await fake.takesIn;
           stream.seen.push((m as { message: { content: string } }).message.content);
           ids.push((m as { uuid?: string }).uuid ?? '');
         }
@@ -65,11 +81,16 @@ export function fakeQuery(account: unknown = {}, models: unknown[] = []): FakeQu
         next,
         [Symbol.asyncIterator]() { return this; },
         return: async () => ({ value: undefined, done: true }),
-        close: () => { fake.closed += 1; push({ value: undefined, done: true }); },
+        close: () => { fake.closed += 1; if (fake.endsOnClose) push({ value: undefined, done: true }); },
         accountInfo: async () => account,
-        interrupt: async () => { fake.interrupted += 1; },
+        interrupt: async (options?: { cancelQueued?: boolean }) => {
+          fake.interrupted += 1;
+          return fake.onInterrupt(options);
+        },
+        cancelAsyncMessage: async (id: string) => fake.onCancel(id),
         supportedModels: async () => models,
         setModel: async (model?: string) => {
+          await fake.takesModel;
           if (fake.refuseModels > 0) {
             fake.refuseModels -= 1;
             throw new Error('Claude Code could not switch the model.');

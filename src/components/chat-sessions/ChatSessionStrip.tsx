@@ -4,7 +4,7 @@ import { endSession, popOutSession } from "../../lib/showSession";
 import { toast } from "../common/Toast";
 import SessionKindIcon from "../sessions/SessionKindIcon";
 import SessionStatusDot from "../sessions/SessionStatusDot";
-import { IconButton, SubTab, SubTabList } from "../ui";
+import { IconButton, SubTab, SubTabList } from "@conduit/design-system";
 
 interface ChatSessionStripProps {
   sessions: readonly Session[];
@@ -36,7 +36,7 @@ async function openMenu(e: React.MouseEvent, session: Session): Promise<void> {
 export default function ChatSessionStrip({ sessions, shown, onShow, withChat }: ChatSessionStripProps) {
   const shownSession = sessions.find((s) => s.id === shown);
   return (
-    <div className="flex shrink-0 items-end gap-0.5 border-b border-divider bg-editor px-2 pt-1.5" data-cv-chat-session-tabs="">
+    <div className="flex h-9.25 shrink-0 items-end gap-0.5 border-b border-hairline bg-sheet px-2" data-cv-chat-session-tabs="">
       <SubTabList label="Sessions of this chat" className="flex-1">
         {withChat && <SubTab selected={shown === null} onSelect={() => onShow(null)} icon="message" label="Chat" data-cv-chat-subtab="chat" />}
         {sessions.map((session) => {
@@ -65,7 +65,7 @@ export default function ChatSessionStrip({ sessions, shown, onShow, withChat }: 
           icon="externalLink"
           label="Pop out to its own tab"
           data-cv-chat-pop-out={shownSession.id}
-          className="mb-1 shrink-0"
+          className="mb-1.25 shrink-0"
           onClick={() => popOutSession(shownSession.id)}
         />
       )}

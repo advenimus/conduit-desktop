@@ -336,3 +336,36 @@ describe('how a question ended, on its tool call row or as a receipt', () => {
     expect(tool([...asked.slice(0, 2), { type: 'tool_result', id: 'toolu_1', output: 'x', isError: true }])).toMatchObject({ status: 'error' });
   });
 });
+
+describe("a message the agent read during its reply", () => {
+  const PHONE = { via: 'phone', phone: 'iPhone', verified: true } as const;
+  const read: ChatEvent = { type: 'user_message', text: 'Skip web-02', midReply: true, waitingIds: ['w-1'] };
+  const calling: ChatEvent[] = [
+    { type: 'user_message', text: 'Check the backups', id: 'm-1' },
+    { type: 'tool_call', id: 'toolu_1', name: 'mcp__conduit__terminal_execute', input: {} },
+  ];
+  const asked: ChatEvent = { type: 'question', id: 'toolu_1', tool: 'terminal_execute', input: {}, kind: 'normal', vault: { id: 'v', name: 'Work' }, detail: { type: 'tool_call', tool: 'terminal_execute', tool_class: 'act', target: 'web-01', summary: 'df -h' } };
+  const row = (events: ChatEvent[]) => applyChatEvents(newTranscript('claude'), events).messages[1];
+
+  it('shows as the user\'s, with no id to rewind to, and the reply goes on after it', () => {
+    const t = applyChatEvents(newTranscript('claude'), [...calling, { type: 'tool_result', id: 'toolu_1', output: 'ok', isError: false }, read, { type: 'text_delta', text: 'Skipping it.' }]);
+    expect(t.running).toBe(true);
+    expect(t.messages.slice(2)).toEqual([
+      { role: 'user', id: 'm2', text: 'Skip web-02' },
+      { role: 'agent', id: 'm3', blocks: [{ kind: 'text', text: 'Skipping it.' }] },
+    ]);
+  });
+
+  it('starts no reply', () => {
+    const t = applyChatEvents(newTranscript('claude'), [...calling, { type: 'turn_ended', outcome: 'done' }, read]);
+    expect(t.running).toBe(false);
+  });
+
+  it('leaves a call before it to be found by its result and by its question', () => {
+    expect(row([...calling, read, { type: 'tool_result', id: 'toolu_1', output: 'ok', isError: false }])).toMatchObject({ blocks: [{ status: 'done', output: 'ok' }] });
+    expect(row([...calling, read, asked, { type: 'question_answered', id: 'toolu_1', choice: 'deny', note: null, by: PHONE }])).toMatchObject({
+      blocks: [{ asked: { target: 'web-01', summary: 'df -h' }, refused: true, answer: { choice: 'deny', by: PHONE } }],
+    });
+    expect(row([...calling, asked, read, { type: 'question_taken_down', id: 'toolu_1', reason: 'agent_stopped' }])).toMatchObject({ blocks: [{ refused: true, answer: { choice: 'stopped' } }] });
+  });
+});

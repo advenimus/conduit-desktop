@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { useVaultStore } from "../../stores/vaultStore";
 import ProVaultLockDialog from "./ProVaultLockDialog";
-import { Button, Callout, Dialog, Spinner } from "../ui";
+import VaultIdentity from "./VaultIdentity";
+import { useFocusAfterUnlock } from "./useFocusAfterUnlock";
+import { BusyState, Button, Callout, Dialog } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
 
 interface TeamVaultUnlockProps {
@@ -27,6 +29,12 @@ export default function TeamVaultUnlock({
   const [error, setError] = useState<string | null>(null);
   const [lockInfo, setLockInfo] = useState<{ lockedByEmail: string; lockedAt: string } | null>(null);
 
+  const vaultOpened = useFocusAfterUnlock();
+  const succeed = () => {
+    vaultOpened();
+    onSuccess();
+  };
+
   const handleOpenError = (err: unknown) => {
     const errStr = errorText(err, "");
     // Check for structured vault lock error
@@ -49,7 +57,7 @@ export default function TeamVaultUnlock({
       try {
         await openTeamVault(teamVaultId);
         if (!cancelled) {
-          onSuccess();
+          succeed();
         }
       } catch (err) {
         if (!cancelled) {
@@ -70,7 +78,7 @@ export default function TeamVaultUnlock({
     setError(null);
     setLockInfo(null);
     openTeamVault(teamVaultId)
-      .then(() => onSuccess())
+      .then(succeed)
       .catch(handleOpenError);
   };
 
@@ -99,15 +107,14 @@ export default function TeamVaultUnlock({
     ) : undefined;
 
   return (
-    <Dialog open title="Open team vault" description={vaultName} width={400} hideClose closeOnEscape={false} onClose={onCancel} footer={footer}>
-      {status === "connecting" && (
-        <div className="flex flex-col items-center gap-3 py-6">
-          <Spinner size={24} className="text-ink-muted" />
-          <p className="text-ink">Connecting to team vault...</p>
-        </div>
-      )}
+    <Dialog open title="Open team vault" width={400} hideClose closeOnEscape={false} onClose={onCancel} footer={footer}>
+      <div className="space-y-4">
+        <VaultIdentity team name={vaultName} />
 
-      {status === "error" && <Callout tone="danger">{error}</Callout>}
+        {status === "connecting" && <BusyState text="Connecting to team vault..." />}
+
+        {status === "error" && <Callout tone="danger">{error}</Callout>}
+      </div>
     </Dialog>
   );
 }

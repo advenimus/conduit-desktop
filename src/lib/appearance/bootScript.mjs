@@ -1,5 +1,5 @@
 // Builds the pre-paint appearance script that the conduitAppearanceBoot() Vite plugin inlines into every
-// HTML shell (spec 6.2). Plain ESM for Node, so vite.config.ts can import it; never imported by renderer code.
+// HTML shell. Plain ESM for Node, so vite.config.ts can import it; never imported by renderer code.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

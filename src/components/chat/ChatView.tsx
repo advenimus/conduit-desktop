@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Question } from "../ai/ApprovalQuestionBody";
-import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, StatusText } from "../ui";
-import ChatQuestionCard from "./ChatQuestionCard";
+import { Button, EmptyState, IconButton, InlineNote, RevealText, Spinner, StatusText, cx } from "@conduit/design-system";
+import ChatQuestionCards from "./ChatQuestionCard";
 import { useChatQuestions } from "./useChatQuestions";
+import { useFocusAfterAnswer } from "./useFocusAfterAnswer";
 import { useStickToBottom } from "../../hooks/useStickToBottom";
 import { NEW_CHAT_DRAFT, chatDrafts, chatPaneOnScreen, listenForChatEvents, useChatStore } from "../../stores/chatStore";
 import { useMemorySwitchStore } from "../../stores/memorySwitchStore";
 import { useAuthStore } from "../../stores/authStore";
 import type { ChatProvider, ChatTranscript } from "../../lib/chatEvents";
+import ChatColumn, { ChatFade, SCROLL_ROOM } from "./ChatColumn";
 import ChatComposer from "./ChatComposer";
 import ChatMessages, { endsOnError, type ChatRewindActions } from "./ChatMessages";
 import type { MemoryOfferActions } from "./ChatMemoryNotes";
@@ -23,6 +25,8 @@ import ChatJumpButton from "./ChatJumpButton";
 import { questionRow } from "../../../electron/services/chats/question-rows";
 import ChatModeControl, { FullAutoNote } from "./ChatModeControl";
 import ChatPausedBanner from "./ChatPausedBanner";
+import ChatWaitingList from "./ChatWaitingList";
+import { useWaitingMessages } from "./useWaitingMessages";
 import ChatReachChips from "./ChatReachChips";
 import { ChatMemoryChoice, MemoryOffTag } from "./ChatMemoryChoice";
 import ChatStartView from "./ChatStartView";
@@ -46,6 +50,7 @@ function unlockPausedVault(vault: PausedVault): Promise<void> {
 
 import { PROVIDER_NAMES } from "./ModelMenu";
 import ChatHeaderMenu from "./ChatHeaderMenu";
+import { CHAT_HEAD, CHAT_TITLE } from "./chatHead";
 import type { ChatListEntry } from "../../lib/chatGroups";
 
 function sameRows(a: ReadonlyMap<string, Question>, b: ReadonlyMap<string, Question>): boolean {
@@ -91,27 +96,25 @@ function Header({ transcript, open, title, titleMade, chatId, busy, needsYou, pa
   const useMemory = useMemorySwitchStore((s) => s.on);
   const chosen = open && transcript.memoryOff;
   return (
-    <div data-cv-chat-header="" className="flex min-h-tabstrip shrink-0 flex-wrap items-center gap-x-2 border-b border-divider px-4">
-      <div className="flex min-h-tabstrip min-w-0 flex-1 items-center gap-2">
-        <h1 className="flex min-w-0 text-heading font-semibold text-ink">
+    <div data-cv-chat-header="" className={CHAT_HEAD}>
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <h1 className="flex min-w-0">
           {open ? (
-            <button
-              type="button"
-              data-cv-chat-title=""
-              title="Rename this chat"
-              onClick={onRename}
-              className="-mx-1 min-w-0 truncate rounded-md px-1 text-left transition-[background-color] duration-100 hover:bg-hover"
-            >
-              <RevealText key={chatId ?? "new"} text={title} reveal={titleMade} />
-            </button>
+            <Button variant="ghost" size="sm" data-cv-chat-title="" title="Rename this chat" onClick={onRename} className="-ml-2.25 -mr-2 min-w-0">
+              <span className={cx("truncate", CHAT_TITLE)}>
+                <RevealText key={chatId ?? "new"} text={title} reveal={titleMade} />
+              </span>
+            </Button>
           ) : (
-            <RevealText key={chatId ?? "new"} className="block truncate" text={title} reveal={titleMade} />
+            <span className={cx("truncate", CHAT_TITLE)}>
+              <RevealText key={chatId ?? "new"} text={title} reveal={titleMade} />
+            </span>
           )}
         </h1>
         <Status transcript={transcript} open={open} busy={busy} needsYou={needsYou} paused={paused} />
         {(chosen || !useMemory) && <MemoryOffTag chosen={chosen} />}
       </div>
-      <div className="ml-auto flex h-tabstrip shrink-0 items-center gap-0.5">
+      <div className="-mr-1.5 flex shrink-0 items-center gap-0.5">
         <IconButton icon="compose" label="New chat" onClick={onNewChat} disabled={!open} disabledReason="This chat is already new" />
         <ChatHeaderMenu entry={entry} onRename={onRename} />
       </div>
@@ -165,6 +168,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
 
   const pane = useRef<HTMLDivElement>(null);
   useEffect(() => listenForChatEvents(), []);
+  const waiting = useWaitingMessages(chatId);
   // The pane's own box and not `visible`, which is false in a split beside a focused session. A hidden tab has no box.
   useEffect(() => {
     if (!pane.current) return;
@@ -180,6 +184,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [refreshMemorySwitch]);
   const questions = useChatQuestions(chatId);
+  useFocusAfterAnswer(pane, questions);
   const scroller = useRef<HTMLDivElement>(null);
   const scroll = useStickToBottom(scroller, chatId ?? "new");
   useEffect(() => {
@@ -219,7 +224,12 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
     if (chatId === null || next === title) return;
     useChatListStore.getState().mark(chatId, { name: next }).catch((err) => toast.error("Could not rename the chat", errorText(err, "Conduit could not do it.")));
   };
-  const busy = pending !== null || transcript.running;
+  // Between two replies nothing runs for a moment, but a waiting message is on its way.
+  const busy = pending !== null || transcript.running || waiting.sending;
+  const closed = transcript.ended || paused !== null;
+  // A Send now opens a closed chat again, which Stop can still call off.
+  const working = chatId !== null && (closed ? waiting.sending : busy);
+  const opening = continuing || (closed && waiting.sending);
   const headerEntry: ChatListEntry | null =
     chatId !== null && transcript.messages.length > 0
       ? {
@@ -257,7 +267,6 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
     if (!sameRows(rows, shownRows.current)) shownRows.current = rows;
     return { onRows: shownRows.current, unrowed: rest };
   }, [questions, shownTranscript.messages]);
-  const cards = unrowed.length > 0 ? unrowed.map((q) => <ChatQuestionCard key={q.request_id} question={q} />) : null;
   // Only a chat that runs here can go back or switch versions; one that ended keeps Rewind in the menu, off, with the reason.
   // The message rows are memoized, so what they are handed stays the same object while it means the same.
   const ended = transcript.ended;
@@ -307,7 +316,7 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
   );
 
   return (
-    <div ref={pane} data-cv-chat="" hidden={shownTerminal !== null} className="flex h-full w-full min-w-0 flex-col bg-editor">
+    <div ref={pane} data-cv-chat="" hidden={shownTerminal !== null} className="@container/chat flex h-full w-full min-w-55 flex-col bg-sheet">
       <Header
         transcript={transcript}
         open={chatId !== null}
@@ -321,13 +330,11 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
         onNewChat={() => void newChat()}
         onRename={() => setRenamingChat(chatId)}
       />
-      <div className="shrink-0 px-6">
-        <div className="mx-auto max-w-content">
-          <SavedChatsNotice />
-        </div>
-      </div>
+      <ChatColumn>
+        <SavedChatsNotice />
+      </ChatColumn>
       <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scroller} className={cx("min-h-0 flex-1 overflow-y-auto", SCROLL_ROOM)}>
         {empty && pending === null ? (
           isNew ? (
             <ChatStartView
@@ -342,33 +349,34 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
               onStartTerminal={startInTerminal}
             />
           ) : (
-            <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="h-full justify-center px-6" />
+            <EmptyState title={`Chat with ${name}`} description={`${name} runs on your own install and can use only Conduit's tools.`} className="mx-6 h-full justify-center" />
           )
         ) : (
-          <ChatMessages key={shownChat} transcript={shownTranscript} scroller={scroller} scroll={scroll} pending={pending} footer={cards} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={continuing} />
+          <ChatMessages key={shownChat} transcript={shownTranscript} scroller={scroller} scroll={scroll} pending={pending} footer={<ChatQuestionCards waiting={questions} cards={unrowed} />} waiting={onRows} actions={actions} onUndoMemory={undoMemory} onKeepMemory={keepMemory} memoryOffer={memoryOffer} onContinue={canContinue ? () => void carryOn() : undefined} continuing={opening} />
         )}
       </div>
+      <ChatFade />
       {!empty && <ChatJumpButton scroller={scroller} scroll={scroll} questions={questions} chatKey={chatId ?? "new"} />}
       </div>
       {context && empty && <ChatContextChip context={context} onRemove={dropContext} />}
       {sendError !== null && chatId === null && !versionRefused && (
-        <div data-cv-chat-offer-terminal="" className="flex shrink-0 justify-center px-6 pb-2">
+        <ChatColumn data-cv-chat-offer-terminal="" className="pb-2">
           <Button size="sm" icon="terminal" onClick={startInTerminal}>
             Start a terminal chat instead
           </Button>
-        </div>
+        </ChatColumn>
       )}
       {canContinue && !endsOnError(shownTranscript.messages) && (
-        <div data-cv-chat-continue="" className="flex shrink-0 justify-center px-6 pb-2">
-          <Button size="sm" icon="playerPlay" onClick={() => void carryOn()} loading={continuing}>
+        <ChatColumn data-cv-chat-continue="" className="pb-2">
+          <Button size="sm" icon="playerPlay" onClick={() => void carryOn()} loading={opening}>
             Continue
           </Button>
-        </div>
+        </ChatColumn>
       )}
       {paused && (
         <ChatPausedBanner
           paused={paused}
-          busy={continuing}
+          busy={opening}
           onContinue={() => void carryOn()}
           vaultOpen={lockedVaultOpen}
           onUnlock={unlockLockedVault}
@@ -379,17 +387,33 @@ export default function ChatView({ visible = true }: { visible?: boolean }) {
         draftKey={chatId ?? NEW_CHAT_DRAFT}
         drafts={drafts}
         placeholder={paused ? "Message the agent. It stays paused until you continue." : `Message ${name}`}
-        busy={busy || continuing}
+        busy={opening || (chatId === null && pending !== null)}
         ended={transcript.ended && paused === null}
         endedText={canContinue ? "Continue the chat to reply" : undefined}
         error={sendError}
         blockedReason={blocked?.title ?? null}
         onSend={(text) => (paused ? carryOn(text) : send(text))}
-        onStop={chatId !== null && transcript.running && !transcript.ended ? () => void stop() : undefined}
+        onStop={working ? () => void stop() : undefined}
+        onSendNow={working ? waiting.sendTextNow : undefined}
+        onEditNewest={waiting.editNewest}
+        over={(focusBox) => (
+          <ChatWaitingList
+            key={shownChat}
+            list={waiting.list}
+            name={name}
+            working={working}
+            replying={transcript.running && !closed}
+            noEdit={transcript.ended && paused === null ? "Continue the chat to edit this" : undefined}
+            onSendNow={waiting.sendNow}
+            onEdit={waiting.edit}
+            onRemove={waiting.remove}
+            focusBox={focusBox}
+          />
+        )}
         refill={refill}
         status={
           busy && !paused && questions.length === 0 ? (
-            <InlineNote data-cv-chat-working="" icon={WorkingSpinner} className="mb-1">
+            <InlineNote data-cv-chat-working="" icon={WorkingSpinner} size="sm" className="mb-1.5">
               {name} is working
             </InlineNote>
           ) : chatId === null && transcript.approvalMode === "full_auto" ? (

@@ -10,7 +10,7 @@ Conduit is a cross-platform (macOS + Windows + Linux) remote connection manager 
 
 | Component | Technology |
 |-----------|------------|
-| Framework | Electron 44 |
+| Framework | Electron 45 |
 | Backend | Node.js + TypeScript (main process) |
 | Frontend | React 18 + TypeScript + Vite |
 | RDP | FreeRDP 3.x (C helper binary) |
@@ -49,6 +49,11 @@ conduit-desktop/
 │   │   ├── audit.ts           # Audit logging
 │   │   └── ipc-client.ts      # IPC client to the main app
 │   └── package.json
+├── design-system/             # Shared parts, icons, colors and the catalogue (README.md there); imports nothing from the app
+│   ├── tokens/                # CSS tokens, color schemes, Tailwind theme, base rules
+│   ├── icons/                 # Six icon packs behind one set of names
+│   ├── components/            # One folder per part
+│   └── catalogue/             # Page that shows every part (npm run design)
 ├── src/                       # React frontend
 │   ├── components/            # layout, connections, sessions, vault, auth, ai, settings
 │   ├── stores/                # Zustand state stores
@@ -74,6 +79,11 @@ npm run dev:electron
 # Development with production data (uses production Appwrite + conduit/ data dir)
 npm run dev:electron:prod
 
+# Design system catalogue: every shared part, on http://localhost:1430
+npm run design
+npm run design:new <Name>   # a new part with its page, notes and test
+npm run design:check        # screens use the shared parts, names and sizes; also builds the folder on its own (needs Chrome). --quick: rules only
+
 # Build
 npm run build   # tsc + vite build + electron tsc + mcp tsc + agent helper (mcp/helper/, scripts/agent-helper/)
 
@@ -95,6 +105,7 @@ cd relay && npx vitest run   # relay service tests (also run by the root vitest)
 
 # TypeScript check
 npx tsc --noEmit
+npx tsc -p design-system  # the design system on its own, without the app
 npm run typecheck:mcp     # mcp/ with its tests (mcp/tsconfig.test.json)
 npm run typecheck:relay   # relay/ and its tests (own tsconfig)
 npm run typecheck:server  # appwrite/ and its tests (own tsconfig)
@@ -166,6 +177,7 @@ Desktop side: `electron/services/auth/auth-service.ts` adopts the session the we
 - Feature changes include a matching entry in `docs/FEATURES.md`
 - Every release tag needs a notes file at `docs/releases/vX.Y.Z.md` merged first (format in `docs/releases/README.md`); the release workflow publishes it as the GitHub release body
 - Live `/verify` suites: run only the suite that covers your change (`/verify-sync`, `/verify-mcp`, `/verify-agents`, `/verify-chats`, `/verify-scheduled`, `/verify-trust`, `/verify-pairing`, `/verify-ownership`, `/verify-data`). The full `npm run verify` runs only when the user asks for it or for a release candidate
+- UI changes follow the `/design-system` skill (`.claude/skills/design-system/`): take a shared part, extend one, or add a new one to the catalogue first
 - UI changes use the toast notification system documented in `.claude/commands/notification.md` — never `window.alert()` or custom modals for status messages
 
 ## Contributing

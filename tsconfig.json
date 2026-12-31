@@ -16,9 +16,11 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@conduit/design-system": ["./design-system/index.ts"],
+      "@conduit/design-system/icons": ["./design-system/icons/index.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "design-system"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

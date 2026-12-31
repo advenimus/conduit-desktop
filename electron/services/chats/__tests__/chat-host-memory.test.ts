@@ -49,7 +49,7 @@ describe("a chat's memories", () => {
   it('reach the provider at the top of the first message, then the other context, then the user\'s words', async () => {
     const { h, made } = host(() => ONE);
     const chatId = h.start('claude', { context: { kind: 'scheduled', name: 'Nightly check' } });
-    await h.send(chatId, 'check the backups');
+    await h.send(chatId, h.typed('check the backups'));
 
     const [first] = made[0].sent;
     const memoryAt = first.indexOf('Context from Conduit: memories');
@@ -61,25 +61,25 @@ describe("a chat's memories", () => {
 
   it('quote memory text and vault names as data', async () => {
     const { h, made } = host(() => ONE);
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     expect(made[0].sent[0]).toContain('In the vault "Personal \\"home\\"" (vault id lin-1):\n- "I like short answers" (id m1, about the user)');
   });
 
   it('show the user "1 memory loaded" above their first message, which keeps their own words', async () => {
     const { h, events } = host(() => ONE);
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     const shown = events().filter((e) => e.type === 'memories_loaded' || e.type === 'user_message');
     expect(shown).toEqual([{ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0 }, { type: 'user_message', id: 'msg-1', text: 'hi' }]);
   });
 
   it('tell the agent and the user how many the cap left out, and nothing when none were', async () => {
     const { h, made, events } = host(() => ({ ...ONE, leftOut: 4 }));
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     expect(made[0].sent[0]).toContain('\n4 more memories were left out; memory_list finds them.\n\nhi');
     expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0, leftOut: 4 });
 
     const none = host(() => ONE);
-    await none.h.send(none.h.start('claude'), 'hi');
+    await none.h.send(none.h.start('claude'), none.h.typed('hi'));
     expect(none.made[0].sent[0]).not.toMatch(/left out/);
   });
 
@@ -87,10 +87,10 @@ describe("a chat's memories", () => {
     const loads: string[] = [];
     const { h, made } = host((chatId) => (loads.push(chatId), ONE));
     const chatId = h.start('claude');
-    await h.send(chatId, 'one');
-    await h.send(chatId, 'two');
+    await h.send(chatId, h.typed('one'));
+    await h.send(chatId, h.typed('two'));
     await h.resume(chatId, 'claude', { conversationId: 'c-1', model: null }, [{ type: 'user_message', text: 'one' }, { type: 'turn_ended', outcome: 'done' }]);
-    await h.send(chatId, 'three');
+    await h.send(chatId, h.typed('three'));
     expect(loads).toEqual([chatId]);
     expect([made[0].sent[1], made[1].sent[0]]).toEqual(['two', 'three']);
   });
@@ -98,9 +98,9 @@ describe("a chat's memories", () => {
   it('load again with the next message after a rewind to before the first message', async () => {
     const { h, made } = host(() => ONE);
     const chatId = h.start('claude');
-    await h.send(chatId, 'one');
+    await h.send(chatId, h.typed('one'));
     await h.rewind(chatId, 'msg-1', { closeSessions: false });
-    await h.send(chatId, 'again');
+    await h.send(chatId, h.typed('again'));
     expect(made[0].sent[1].startsWith('Context from Conduit: memories')).toBe(true);
   });
 
@@ -108,21 +108,21 @@ describe("a chat's memories", () => {
     const { h, made, events } = host(() => {
       throw new Error('disk on fire');
     });
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     expect(made[0].sent[0]).toMatch(/^Context from Conduit: memories[\s\S]*couldn't be read[\s\S]*\n\nhi$/);
     expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 0, locked: 0, unreadable: 0, failed: true });
   });
 
   it('tell the user a vault could not be read, apart from locked ones', async () => {
     const { h, made, events } = host(() => ({ ...ONE, unreadVaults: 1 }));
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     expect(made[0].sent[0]).toContain("Memories from 1 vault couldn't be read, so they aren't loaded.");
     expect(events().find((e) => e.type === 'memories_loaded')).toEqual({ type: 'memories_loaded', count: 1, locked: 0, unreadable: 0, unreadVaults: 1 });
   });
 
   it('add nothing when there are none', async () => {
     const { h, made, events } = host(() => ({ vaults: [], count: 0, leftOut: 0, locked: 0, unreadable: 0 }));
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     expect(made[0].sent[0]).toBe('hi');
     expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
   });
@@ -132,7 +132,7 @@ describe('with "Use memory" off in Settings', () => {
   it('a chat loads no memories at all: nothing is read, only the memory off line is added to the first message, no memories line is shown', async () => {
     const loads: string[] = [];
     const { h, made, events } = host((chatId) => (loads.push(chatId), ONE), () => false);
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     expect(loads).toEqual([]);
     expect(made[0].sent[0]).toBe('Context from Conduit: memory is off in this chat.\n\nhi');
     expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
@@ -141,9 +141,9 @@ describe('with "Use memory" off in Settings', () => {
   it('the switch is read when the first message goes out, so the next new chat loads memories again', async () => {
     let on = false;
     const { h, made } = host(() => ONE, () => on);
-    await h.send(h.start('claude'), 'off');
+    await h.send(h.start('claude'), h.typed('off'));
     on = true;
-    await h.send(h.start('claude'), 'on');
+    await h.send(h.start('claude'), h.typed('on'));
     expect([made[0].sent[0], made[1].sent[0].startsWith('Context from Conduit: memories')]).toEqual(['Context from Conduit: memory is off in this chat.\n\noff', true]);
   });
 });

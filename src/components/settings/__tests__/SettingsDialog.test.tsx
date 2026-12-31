@@ -146,6 +146,18 @@ describe("SettingsDialog display scale", () => {
     expect(savedSettings()).toHaveLength(1);
   });
 
+  it("does not ask about unsaved changes when an applied display scale is all that changed", async () => {
+    const onClose = vi.fn();
+    render(<SettingsDialog onClose={onClose} initialTab="sessions/rdp" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    fireEvent.click(screen.getByText("apply scale"));
+    await waitFor(() => expect(savedSettings()).toHaveLength(1));
+    await act(async () => undefined);
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(screen.queryByText("Discard your changes?")).toBeNull();
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("still saves the previewed pack with the dialog's Save, after an applied display scale", async () => {
     render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
@@ -223,7 +235,7 @@ describe("SettingsDialog footer on a page with nothing to save", () => {
   });
 });
 
-describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)", () => {
+describe("SettingsDialog on the Dialog primitive", () => {
   function themeEvents(): { detail: unknown[]; stop: () => void } {
     const detail: unknown[] = [];
     const listener = (e: Event) => detail.push((e as CustomEvent).detail);
@@ -241,12 +253,12 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     return { onClose, send };
   }
 
-  it("keeps today's width, marks the panel and names it with the Settings h2 (B1)", async () => {
+  it("sets its width, marks the panel and names it with the Settings h2", async () => {
     render(<SettingsDialog onClose={vi.fn()} />);
     const panel = screen.getByRole("dialog");
     expect(panel).toHaveAttribute("data-cv-settings");
     expect(panel).toHaveAttribute("data-dialog-content");
-    expect(panel.style.maxWidth).toBe("768px");
+    expect(panel.style.maxWidth).toBe("800px");
     expect(panel).not.toHaveAttribute("aria-label");
     const title = panel.querySelector("h2");
     expect(title?.textContent).toBe("Settings");
@@ -254,7 +266,7 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
   });
 
-  it("ends with the footer, Cancel then Save (B3)", async () => {
+  it("ends with the footer, Cancel then Save", async () => {
     render(<SettingsDialog onClose={vi.fn()} />);
     const panel = screen.getByRole("dialog");
     const footer = panel.lastElementChild as HTMLElement;
@@ -324,10 +336,20 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
   });
 
+  it("opens every page at its top, however far the one before was scrolled", async () => {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
+    const page = () => screen.getByRole("dialog").querySelector("[data-cv-settings-body]")!.lastElementChild!;
+    page().scrollTop = 300;
+    expect(page().scrollTop).toBe(300);
+    fireEvent.click(screen.getByText("nav rdp"));
+    expect(page().scrollTop).toBe(0);
+  });
+
   it("sizes the body to the window between 500px and 720px", async () => {
     render(<SettingsDialog onClose={vi.fn()} />);
     const body = screen.getByRole("dialog").querySelector("[data-cv-settings-body]") as HTMLElement;
-    expect(body.className).toContain("h-[clamp(500px,70vh,720px)]");
+    expect(body.className).toContain("h-[clamp(31.25rem,70vh,45rem)]");
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("settings_get"));
   });
 
@@ -359,3 +381,37 @@ describe("SettingsDialog on the Dialog primitive (spec 3.12, 3.12.1, Appendix B)
     expect(onClose).not.toHaveBeenCalled();
   });
 });
+
+/** jsdom draws no transitions, so this is about the switch on the page that turns them off; the live check sees them. */
+describe("a settings page before the person touches it", () => {
+  const page = () => document.querySelector<HTMLElement>("[data-cv-settings-page]")!;
+  const holdsStill = () => page().hasAttribute("data-untouched");
+
+  async function open() {
+    render(<SettingsDialog onClose={vi.fn()} initialTab="appearance" />);
+    await screen.findByText("preview hugeicons");
+  }
+
+  it("holds what is on it still, so values that arrive do not slide or fade into place", async () => {
+    await open();
+    expect(holdsStill()).toBe(true);
+    expect(page()).toHaveClass("data-untouched:**:transition-none");
+  });
+
+  it.each([
+    ["a press of the pointer", () => fireEvent.pointerDown(screen.getByText("preview hugeicons"))],
+    ["a key", () => fireEvent.keyDown(screen.getByText("preview hugeicons"), { key: " " })],
+  ])("moves again from %s on, before the change that press makes", async (_name, touch) => {
+    await open();
+    touch();
+    expect(holdsStill()).toBe(false);
+  });
+
+  it("holds the next page still again, as that one loads anew", async () => {
+    await open();
+    fireEvent.pointerDown(screen.getByText("preview hugeicons"));
+    fireEvent.click(screen.getByText("nav rdp"));
+    expect(holdsStill()).toBe(true);
+  });
+});
+

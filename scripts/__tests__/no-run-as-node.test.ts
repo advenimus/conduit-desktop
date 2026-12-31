@@ -21,7 +21,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 const rel = (file: string) => path.relative(root, file).split(path.sep).join('/');
-const scanned = ['electron', 'src', path.join('mcp', 'src'), 'scripts'].flatMap((dir) => sourceFiles(path.join(root, dir)));
+const scanned = ['electron', 'src', 'design-system', path.join('mcp', 'src'), 'scripts'].flatMap((dir) => sourceFiles(path.join(root, dir)));
 const mainProcess = scanned.filter((file) => rel(file).startsWith('electron/'));
 
 // Files that name the variable without setting it, and why.

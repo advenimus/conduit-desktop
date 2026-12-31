@@ -1,6 +1,6 @@
 import type { OpenErrorPayload, TakeoverHolder } from "../../types/sync";
 import SyncDialogFrame, { DialogButton } from "./SyncDialogFrame";
-import { Card } from "../ui";
+import { Card } from "@conduit/design-system";
 import SeePlansLink from "../upgrade/SeePlansLink";
 import { DEFAULT_DEVICE_CAP, deviceHolderLine, deviceNameOr, holderActivity, holderBusyText, providerName } from "./sync-copy";
 
@@ -16,10 +16,10 @@ interface TakeoverDialogProps {
 function HolderLine({ holder }: { holder: TakeoverHolder }) {
   const busy = holderBusyText(deviceNameOr(holder.deviceName), holder.busySessions, holder.busyJobs);
   return (
-    <Card className="space-y-1">
-      <p className="text-ink">This vault is open on {holderActivity(holder)}.</p>
-      {busy && <p className="text-meta text-ink-muted">{busy}</p>}
-    </Card>
+    <div className="space-y-0.5 px-3 py-2.5">
+      <p className="text-ink wrap-break-word">This vault is open on {holderActivity(holder)}.</p>
+      {busy && <p className="text-meta text-pretty text-ink-muted wrap-break-word">{busy}</p>}
+    </div>
   );
 }
 
@@ -50,11 +50,15 @@ function DeviceCapDialog({ payload, busy, onUseHere, onCancel }: TakeoverDialogP
       }
     >
       <p className="text-ink">You're using Conduit on {n} devices. Close one to use it here.</p>
-      {payload.holders.map((h) => (
-        <Card key={h.deviceId}>
-          <p className="text-ink">{deviceHolderLine(h)}</p>
+      {payload.holders.length > 0 && (
+        <Card inset="none">
+          <div className="divide-y divide-hairline">
+            {payload.holders.map((h) => (
+              <p key={h.deviceId} className="px-3 py-2.5 text-ink wrap-break-word">{deviceHolderLine(h)}</p>
+            ))}
+          </div>
         </Card>
-      ))}
+      )}
       <p>Conduit will lock your vaults on {victim}, the one you used least recently.</p>
     </SyncDialogFrame>
   );
@@ -86,7 +90,11 @@ export default function TakeoverDialog(props: TakeoverDialogProps) {
       {payload.holders.length === 0 ? (
         <p>This vault is open on another device.</p>
       ) : (
-        payload.holders.map((h) => <HolderLine key={h.deviceId} holder={h} />)
+        <Card inset="none">
+          <div className="divide-y divide-hairline">
+            {payload.holders.map((h) => <HolderLine key={h.deviceId} holder={h} />)}
+          </div>
+        </Card>
       )}
       {payload.locationDiffers && first && (
         <p>

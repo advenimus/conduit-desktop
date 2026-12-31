@@ -51,9 +51,25 @@ describe("FeedbackDialog", () => {
     useAuthStore.setState({ isAuthenticated: false, authMode: "local" });
     await mount("feedback");
     expect(topPanel().querySelector("h2")).toHaveTextContent("Submit feedback");
-    expect(screen.getByText("Sign in from the account menu to submit feedback.")).toBeInTheDocument();
+    expect(screen.getByText("Sign in to submit feedback.")).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toBeDisabled();
     expect(screen.queryByText("Attach screenshots")).toBeNull();
+  });
+
+  it("goes to the sign-in screen from the note, and closes", async () => {
+    useAuthStore.setState({ isAuthenticated: false, authMode: "local" });
+    const onClose = await mount("bug");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().authMode).toBeNull();
+  });
+
+  it("says that the app is offline to a person who is signed in, and does not ask to sign in", async () => {
+    useAuthStore.setState({ isAuthenticated: false, authMode: "cached" });
+    await mount("feedback");
+    expect(screen.getByText("You are working offline. Reconnect to submit feedback.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign in" })).toBeNull();
+    expect(screen.getByLabelText("Title")).toBeDisabled();
   });
 
   it("submits with Cmd+Enter", async () => {

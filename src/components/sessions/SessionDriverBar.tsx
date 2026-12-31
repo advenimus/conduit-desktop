@@ -1,8 +1,18 @@
-import { Button, IconSlot } from "../ui";
+import { Button, IconSlot, SessionBar } from "@conduit/design-system";
 import { drivingOf, handBackSession, takeOverSession, useOpenSession } from "../../lib/sessionDriving";
+import CutText from "./CutText";
 import ManualSessionBar from "./ManualSessionBar";
 import { useSessionStore } from "../../stores/sessionStore";
 import { moveSessionBackToChat } from "../../lib/showSession";
+
+// One line of words. In a narrow pane the hint is cut, and drops to a second line nobody sees before only its dot is left.
+// Then a chat's long name is cut and the machine's name stays. Where both would be cut only who drives is left, then without the drawing.
+const DRAWING = "shrink-0 text-ink-muted @max-[13rem]:hidden";
+const WORDS = "@container flex h-4 min-w-0 flex-1 flex-wrap overflow-hidden";
+const WHO = "flex max-w-full text-ink";
+const DRIVER = "min-w-[calc-size(max-content,min(size,30cqw))] shrink-9999";
+const DRIVES = "whitespace-pre @max-[8rem]:hidden";
+const HINT = "grow basis-20 whitespace-pre text-ink-muted";
 
 /**
  * The one bar over a session's full tab. An agent's session: who is driving it, with Take over or
@@ -19,24 +29,34 @@ export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
   const user = driving.kind === "taken_over";
 
   return (
-    <div
-      data-cv-session-driver={user ? "user" : "agent"}
-      className="flex h-8 shrink-0 items-center gap-2 border-b border-divider bg-editor px-3 text-meta"
-    >
-      <IconSlot icon={user ? "keyboard" : "eye"} className="shrink-0 text-ink-muted" />
+    <SessionBar data-cv-session-driver={user ? "user" : "agent"}>
+      <IconSlot icon={user ? "keyboard" : "eye"} className={DRAWING} />
       {user ? (
-        <span className="min-w-0 flex-1 truncate">
-          <span className="text-ink">You have control of {session.name}</span>
-          <span className="text-ink-muted"> · the agent waits until you hand it back</span>
+        <span className={WORDS}>
+          <CutText className="max-w-full text-ink">You have control of {session.name}</CutText>
+          <CutText className={HINT}> · the agent waits until you hand it back</CutText>
         </span>
       ) : (
-        <span className="min-w-0 flex-1 truncate">
-          <span className="text-ink">{driving.agent} is driving {session.name}</span>
-          <span className="text-ink-muted"> · you can watch</span>
+        <span className={WORDS}>
+          <span className={WHO}>
+            <CutText className={DRIVER}>{driving.agent}</CutText>
+            <CutText className={DRIVES}> is driving {session.name}</CutText>
+          </span>
+          <CutText className={HINT}> · you can watch</CutText>
         </span>
       )}
       {poppedOutOf && (
-        <Button size="sm" variant="ghost" icon="message" data-cv-back-to-chat={sessionId} onClick={() => moveSessionBackToChat(sessionId, poppedOutOf)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="message"
+          aria-label="Back to chat"
+          title="Back to chat"
+          data-cv-back-to-chat={sessionId}
+          iconWhenNarrow
+          className="shrink-0"
+          onClick={() => moveSessionBackToChat(sessionId, poppedOutOf)}
+        >
           Back to chat
         </Button>
       )}
@@ -45,6 +65,6 @@ export default function SessionDriverBar({ sessionId }: { sessionId: string }) {
       ) : (
         <Button size="sm" variant="primary" icon="keyboard" onClick={() => void takeOverSession(sessionId, session.name)}>Take over</Button>
       )}
-    </div>
+    </SessionBar>
   );
 }

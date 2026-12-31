@@ -1,0 +1,118 @@
+/* Rules for the whole page, for the desktop app and the catalogue only: they repaint any page that loads them.
+   Element rules sit in @layer base so Tailwind utilities can still refine them. */
+
+@layer base {
+  :root.dark { color-scheme: dark; }
+  :root.light { color-scheme: light; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--c-font-ui);
+    font-size: var(--c-text-body);
+    line-height: var(--c-text-body-lh);
+    color: var(--c-ink);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* The shell is exactly the window. A box that outgrows it is cut off, and the window itself never scrolls
+     or rubber-bands: clip, unlike hidden, also refuses the scroll that focus() and scrollIntoView() make. */
+  html:has([data-cv-app-shell]),
+  html:has([data-cv-app-shell]) body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  [data-cv-app-shell] {
+    overflow: clip;
+  }
+
+  [data-os="macos"] body {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  input,
+  textarea,
+  [contenteditable],
+  .allow-select {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--c-accent) 35%, transparent);
+  }
+
+  /* Drawn inside the element: an outside ring would be clipped by the tab strips, the sidebar header and scrolling lists. */
+  :where(button, [role="button"], [role="tab"], [role="treeitem"],
+    [role="switch"], [role="radio"], a, summary, [tabindex],
+    input:not([data-bare]), select, textarea):focus-visible {
+    outline: 2px solid var(--c-focus);
+    outline-offset: -2px;
+  }
+  /* Outside for whatever may be filled with the key color, which is the ring's own and would hide it. Its 3px are
+     what a group of these keeps free around them, so no scrolling parent cuts it off. */
+  :where([data-cv-text-button], input[type="checkbox"], input[type="radio"], [data-cv-choice], [role="switch"], .bg-btn-primary):focus-visible {
+    outline-offset: 1px;
+  }
+  /* Menu items and list options show focus as the neutral hover fill the pointer gives them, never a ring
+     (they are buttons with tabindex, so the first rule would ring them). Item utilities such as the danger fill still win. */
+  :where([role^="menuitem"], [role="option"]):focus-visible {
+    outline: none;
+    background-color: var(--c-menu-hover-bg);
+  }
+  /* Windows' contrast themes take the fill away. */
+  @media (forced-colors: active) {
+    :where([role^="menuitem"], [role="option"]):focus-visible {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+
+  /* A part that keeps the scrollbar's place free takes the same width out of its padding. */
+  :root {
+    --scrollbar-width: 8px;
+  }
+  ::-webkit-scrollbar {
+    width: var(--scrollbar-width);
+    height: var(--scrollbar-width);
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  /* The clear border keeps a thin thumb off the edge. The rules below set background-color alone: the shorthand would undo the clip. */
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: var(--c-radius-full);
+    background-clip: padding-box;
+    background-color: var(--c-scrollbar-thumb);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--c-scrollbar-thumb-hover);
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--c-scrollbar-thumb-active);
+  }
+  /* A long menu scrolls itself, so its thumb stays clear of the round corners. */
+  [role="menu"]::-webkit-scrollbar-track {
+    margin-block: 4px;
+  }
+
+  /* JS fades the thumb in and out through an inline --sb-opacity (0 to 1). */
+  .scrollbar-autohide {
+    overflow: auto;
+  }
+  .scrollbar-autohide::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--c-scrollbar-thumb) calc(var(--sb-opacity, 0) * 100%), transparent);
+  }
+
+  /* A terminal draws its own scrollbar, a square block as wide as its track, and sets the color with the background
+     shorthand. The clear border makes it a thin round bar that still takes the pointer across the whole track. */
+  .xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+    border: solid transparent;
+    border-width: 2px 3px 2px 5px;
+    border-radius: 8px 6px 6px 8px / 5px;
+    background-clip: padding-box !important;
+  }
+}

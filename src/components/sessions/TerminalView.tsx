@@ -5,7 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { invoke } from "../../lib/electron";
 import { onSessionEvent } from "../../lib/sessionEvents";
-import { getTerminalTheme } from "../../lib/terminalTheme";
+import { terminalColorOptions } from "../../lib/terminalTheme";
 import { AGENT_NEWLINE_SEQUENCE, isAgentNewlineKey } from "../../lib/agentTerminalKeys";
 import { useSettingsStore } from "../../stores/settingsStore";
 import { buildTerminalFontStack } from "../../lib/terminalFont";
@@ -15,6 +15,9 @@ import { useWatchOnly } from "../../lib/sessionDriving";
 import type { TerminalDisplay } from "../../lib/terminalDisplay";
 import { createXtermDisplay } from "../../lib/xtermDisplay";
 import { useTerminalDisplayRefresh } from "../../hooks/useTerminalDisplayRefresh";
+import { useTerminalTheme } from "./useTerminalTheme";
+import { commandTerminal } from "./CommandView";
+import { terminalPictureNow, type PictureLine } from "./terminalPicture";
 import "@xterm/xterm/css/xterm.css";
 
 const IS_MAC = navigator.platform.toUpperCase().includes("MAC");
@@ -40,7 +43,7 @@ export function disposeTerminalEntry(sessionId: string): void {
   }
 }
 
-/** The bottom `rows` lines of what the terminal shows now, for a session card's picture; null with no terminal. */
+/** The bottom `rows` lines of a session's terminal as plain text, for the live tests; null with no terminal. */
 export function terminalScreenLines(sessionId: string, rows: number): string[] | null {
   const entry = terminalRegistry.get(sessionId);
   if (!entry) return null;
@@ -52,6 +55,12 @@ export function terminalScreenLines(sessionId: string, rows: number): string[] |
   }
   while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
   return lines.slice(-rows);
+}
+
+/** What a session's terminal or a command's shows, in its colors and each line cut to `columns`, for a small picture; null with no terminal. */
+export function terminalPicture(sessionId: string, rows: number, columns: number): PictureLine[] | null {
+  const terminal = terminalRegistry.get(sessionId)?.terminal ?? commandTerminal(sessionId);
+  return terminal ? terminalPictureNow(terminal, rows, columns) : null;
 }
 
 interface TerminalViewProps {
@@ -110,7 +119,7 @@ export default function TerminalView({
       fontSize: termDefaults.fontSize,
       fontFamily: buildTerminalFontStack(termDefaults.fontFamily),
       rescaleOverlappingGlyphs: true,
-      theme: getTerminalTheme(),
+      ...terminalColorOptions(),
       scrollback: termDefaults.scrollback,
       convertEol: true,
       ...(isAgentTerminal && {
@@ -160,16 +169,7 @@ export default function TerminalView({
 
   const refit = useCallback(() => displayRef.current?.fit(), []);
   useTerminalFontFamily(terminal, refit);
-
-  // Live-update terminal theme when app theme changes
-  useEffect(() => {
-    if (!terminal) return;
-    const handler = () => {
-      terminal.options.theme = getTerminalTheme();
-    };
-    document.addEventListener("conduit:resolved-theme-change", handler);
-    return () => document.removeEventListener("conduit:resolved-theme-change", handler);
-  }, [terminal]);
+  useTerminalTheme(terminal);
 
   // For agent terminals: the persisted font size from settings, then live updates from the slider
   useEffect(() => {
@@ -297,15 +297,13 @@ export default function TerminalView({
       onTitleChangeRef.current?.(title);
     });
 
+    // Not fitted here: a pane that was just split has no width yet, and a terminal squeezed into two columns loses its last line.
     const reportSize = async () => {
-      if (displayRef.current) {
-        displayRef.current.fit();
-        const { cols, rows } = terminal;
-        try {
-          await invoke("terminal_resize", { sessionId, cols, rows });
-        } catch (err) {
-          console.error("Failed to report initial size:", err);
-        }
+      const { cols, rows } = terminal;
+      try {
+        await invoke("terminal_resize", { sessionId, cols, rows });
+      } catch (err) {
+        console.error("Failed to report initial size:", err);
       }
     };
     reportSize();
@@ -320,7 +318,8 @@ export default function TerminalView({
 
   return (
     // The inset sits on the wrapper: FitAddon sizes the grid from the host's box, so the host itself has no padding.
-    <div data-session-keyboard data-cv-terminal-inset="" className="h-full w-full overflow-hidden bg-editor px-3 py-2">
+    // The right side has none: the terminal keeps its own room there for its scrollbar, which stands at the pane's edge.
+    <div data-session-keyboard data-cv-terminal-inset="" className="h-full w-full overflow-hidden bg-sheet py-2 pl-3">
       <div ref={terminalRef} className="h-full w-full" />
     </div>
   );

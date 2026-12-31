@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { APPEARANCE_APPLIED_EVENT, useAppearance, type AppearanceAppliedDetail } from "../useAppearance";
 import { writeStoredAppearance } from "../dom";
-import { useIconPackStore } from "../../icons";
+import { useIconPackStore } from "@conduit/design-system/icons";
 
 const root = document.documentElement;
 let mediaListeners: Array<() => void> = [];
@@ -94,7 +94,7 @@ describe("useAppearance", () => {
     document.removeEventListener(APPEARANCE_APPLIED_EVENT, listener);
 
     const last = seen[seen.length - 1];
-    expect(last.detail).toEqual({ scheme: "forest", mode: "dark", iconPack: "lucide" });
+    expect(last.detail).toEqual({ scheme: "forest", mode: "dark", iconPack: "phosphor" });
     expect(last).toMatchObject({ scheme: "forest", dark: true });
     for (const entry of seen) expect(entry.scheme).toBe(entry.detail.scheme);
   });
@@ -170,12 +170,32 @@ describe("useAppearance", () => {
     expect(root.getAttribute("data-scheme")).toBe("modern");
   });
 
-  it("the storage mirror writes version 2 but never lowers a newer version", () => {
+  it("the storage mirror writes the current version but never lowers a newer one", () => {
     const state = { theme: "dark", scheme: "ember", iconPack: "lucide" } as const;
     writeStoredAppearance(state);
-    expect(localStorage.getItem("conduit-appearance-version")).toBe("2");
-    localStorage.setItem("conduit-appearance-version", "3");
-    writeStoredAppearance(state);
     expect(localStorage.getItem("conduit-appearance-version")).toBe("3");
+    localStorage.setItem("conduit-appearance-version", "4");
+    writeStoredAppearance(state);
+    expect(localStorage.getItem("conduit-appearance-version")).toBe("4");
+  });
+
+  it("a person who goes back to Lucide after the update stays on it at the next start", () => {
+    localStorage.setItem("conduit-appearance-version", "2");
+    localStorage.setItem("conduit-icon-pack", "lucide");
+    const { result, unmount } = renderHook(() => useAppearance());
+    expect(result.current.iconPack).toBe("phosphor");
+    themeChange({ iconPack: "lucide" });
+    unmount();
+    expect(renderHook(() => useAppearance()).result.current.iconPack).toBe("lucide");
+  });
+
+  it("starts loading the terminal font before any terminal opens", () => {
+    const original = Object.getOwnPropertyDescriptor(document, "fonts");
+    const load = vi.fn(async () => [{}]);
+    Object.defineProperty(document, "fonts", { value: { load }, configurable: true });
+    renderHook(() => useAppearance());
+    if (original) Object.defineProperty(document, "fonts", original);
+    else delete (document as { fonts?: unknown }).fonts;
+    expect(load).toHaveBeenCalledWith(expect.stringContaining('"JetBrains Mono"'));
   });
 });

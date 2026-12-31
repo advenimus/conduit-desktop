@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { askUserToTrust, trustQuestionSummary } from '../server-trust-question.js';
+import { runWhileWanted } from '../../services/request-caller.js';
 import { SUMMARY_MAX, summaryCut } from '../request-detail.js';
 import type { ServerIdentity } from '../../services/host-trust/host-trust.js';
 
@@ -38,6 +39,21 @@ describe('the question about a new server', () => {
     const question = askUserToTrust({ queue: { ask: ask as never }, questionVault: () => ({ id: 'v1', name: 'Work' }) as never, agentName: 'agent', tool: 'connection_open', target: 'desk-7' });
     expect(await question(RDP, new AbortController().signal)).toMatchObject({ allowed: false });
     expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'always_ask', chat_scope: false, detail: expect.objectContaining({ tool_class: 'always-ask', target: 'desk-7' }) }), expect.anything());
+  });
+
+  it('connects no more on a yes that comes after the agent left', async () => {
+    let left = false;
+    const connected: boolean[] = [];
+    const answer = await runWhileWanted(() => (left ? 'left' : null), async () => {
+      const ask = async () => {
+        left = true;
+        return { choice: 'once' as const };
+      };
+      const question = askUserToTrust({ queue: { ask: ask as never }, questionVault: () => ({ id: 'v1', name: 'Work' }) as never, agentName: 'agent', tool: 'connection_open', target: 'desk-7' });
+      connected.push((await question(RDP, new AbortController().signal)).allowed);
+      return 'opened';
+    });
+    expect([answer, connected]).toEqual(['left', [false]]);
   });
 
   it('says nothing of a certificate that names no server', () => {

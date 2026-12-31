@@ -8,7 +8,7 @@ import {
   readNewEntryRequest,
   runCreateAction,
 } from "../createMenu";
-import { SEMANTIC_ICON_NAMES } from "../../../lib/icons";
+import { SEMANTIC_ICON_NAMES } from "@conduit/design-system/icons";
 import type { PopupMenuItem } from "../../../utils/contextMenu";
 
 const TYPED_IDS = [

@@ -25,8 +25,8 @@ const args = (request: object): Record<string, unknown> => ({ ...request });
  * message. Calls about one vault's data name the vault given, else the vault on screen.
  */
 export const dashboardApi = {
-  historyStart: (request: HistoryStartRequest) =>
-    vaultInvoke<HistoryStartResponse>(DASHBOARD_CHANNELS.historyStart, args(request)),
+  historyStart: (request: HistoryStartRequest, vaultId?: string) =>
+    vaultInvoke<HistoryStartResponse>(DASHBOARD_CHANNELS.historyStart, args(request), vaultId),
   historyEnd: (request: HistoryEndRequest) =>
     invoke<void>(DASHBOARD_CHANNELS.historyEnd, args(request)),
   historyRecent: (request: HistoryRecentRequest = {}, vaultId?: string) =>

@@ -1,4 +1,4 @@
-import { FormField, Select } from "../ui";
+import { FormField, Select } from "@conduit/design-system";
 import type { ImportTarget } from "./importTarget";
 
 /** Asks which open vault to import into; shows nothing when only one vault is open. */

@@ -26,4 +26,27 @@ describe("the questions of the chat shown", () => {
     await act(async () => finishListing([waiting("q-a", "chat-a"), waiting("q-b", "chat-b")]));
     expect(result.current.map((q) => q.request_id)).toEqual(["q-a"]);
   });
+
+  it("never hands the chat just switched to the questions of the one before it, not even for one draw", async () => {
+    const drawn: string[] = [];
+    const { rerender } = renderHook(
+      ({ id }) => {
+        const questions = useChatQuestions(id);
+        drawn.push(`${id}: ${questions.map((q) => q.request_id).join()}`);
+        return questions;
+      },
+      { initialProps: { id: "chat-a" } },
+    );
+    await act(async () => finishListing([waiting("q-a", "chat-a")]));
+    rerender({ id: "chat-b" });
+    expect(drawn).not.toContain("chat-b: q-a");
+  });
+
+  it("hands out the same list while nothing changes", async () => {
+    const { result, rerender } = renderHook(() => useChatQuestions("chat-a"));
+    await act(async () => finishListing([waiting("q-a", "chat-a")]));
+    const first = result.current;
+    rerender();
+    expect(result.current).toBe(first);
+  });
 });

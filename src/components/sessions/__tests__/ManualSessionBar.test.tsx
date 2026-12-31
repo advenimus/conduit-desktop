@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 const startChatAboutAsset = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("../../../lib/startChatAboutAsset", async (real) => ({ ...(await real<object>()), startChatAboutAsset }));
@@ -45,12 +45,24 @@ describe("the bar over a manual session", () => {
     expect(bar).toHaveClass("@container");
     expect(container.querySelector("[data-cv-session-name]")).toHaveClass("shrink-0", "max-w-3/5", "truncate");
     const meta = container.querySelector("[data-cv-session-meta]")!;
-    expect(meta).toHaveClass("min-w-0", "truncate");
+    expect(meta).toHaveClass("truncate");
     expect(meta).not.toHaveClass("shrink-0");
     expect(container.querySelector("[data-cv-session-opener]")).toHaveClass("hidden", "@lg:inline");
     const start = screen.getByRole("button", { name: "Start a chat about nas-01" });
     expect(start).toHaveAttribute("title", "Start a chat about nas-01");
     expect(start.querySelector("span.hidden")).toHaveClass("@xl:inline");
+  });
+
+  it("cuts a very long name in the button's words instead of running past the bar, after the meta gave way", () => {
+    const name = "reporting-db-01.branch-office.acme.example";
+    useOpenSessionsStore.setState({ sessions: [{ ...NAS, name }] });
+    const { container } = render(<ManualSessionBar sessionId="s-nas" />);
+    const start = screen.getByRole("button", { name: `Start a chat about ${name}` });
+    expect(start).toHaveClass("min-w-0");
+    expect(start).not.toHaveClass("shrink-0");
+    expect(start).toHaveAttribute("title", `Start a chat about ${name}`);
+    expect(within(start).getByText(`Start a chat about ${name}`)).toHaveClass("truncate", "min-w-0");
+    expect(container.querySelector("[data-cv-session-meta]")).toHaveClass("shrink-9999");
   });
 
   it("is not over a session an agent opened, or one of no asset", () => {

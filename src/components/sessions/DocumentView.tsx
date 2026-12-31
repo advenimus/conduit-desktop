@@ -10,13 +10,16 @@ import MarkdownRenderer from "../markdown/MarkdownRenderer";
 import type { ToolbarAction } from "../markdown/markdownToolbar";
 import FormattingBar from "../markdown/FormattingBar";
 import ConfirmDialog from "../common/ConfirmDialog";
-import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "../../lib/icons";
-import { Button, EmptyState, IconSlot, SECTION_LABEL_CLASS } from "../ui";
+import { CloseIcon, FileTextIcon, FloppyIcon, PencilIcon } from "@conduit/design-system/icons";
+import { Button, cx, EmptyState, IconSlot, SECTION_LABEL_CLASS, Textarea } from "@conduit/design-system";
+import EntryTypeChip from "../entries/EntryTypeChip";
 import ArticleHeader from "../knowledge/ArticleHeader";
 import { articleOf, KIND_META, keepsSingleLineBreaks, withoutRepeatedTitle } from "../knowledge/kbUi";
 import { kbCall } from "../knowledge/kbActions";
 import { formatSecretRef, hasUnseenAgentEdit } from "../../lib/kb";
 import { dropUnsaved, holdUnsaved } from "../../stores/unsavedArticlesStore";
+import { PAGE_X } from "../dashboard/pageLayout";
+import { titleWhenCut } from "../../lib/cutTitle";
 
 interface DocumentViewProps {
   entryId: string;
@@ -139,8 +142,8 @@ export default function DocumentView({ entryId, vaultId = null, isActive, onDirt
 
   if (!entry) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-editor">
-        <p className="text-ink-muted">Document not found</p>
+      <div className="flex flex-1 items-center justify-center bg-sheet">
+        <EmptyState title="Document not found" />
       </div>
     );
   }
@@ -158,7 +161,7 @@ export default function DocumentView({ entryId, vaultId = null, isActive, onDirt
       }
     };
     return (
-      <div className="flex flex-1 items-center justify-center bg-editor" data-cv-doc-elsewhere={vaultId ?? ""}>
+      <div className="flex flex-1 items-center justify-center bg-sheet px-4" data-cv-doc-elsewhere={vaultId ?? ""}>
         <EmptyState
           icon={headerIcon}
           title={`${entry.name} is in ${vaultName ?? "another vault"}`}
@@ -173,15 +176,17 @@ export default function DocumentView({ entryId, vaultId = null, isActive, onDirt
     );
   }
 
+  const mark = article ? <IconSlot icon={headerIcon} className="shrink-0 text-ink-muted" /> : <EntryTypeChip entry={entry} />;
+
   // View mode
   if (!isEditing) {
     return (
-      <div className="flex-1 flex flex-col bg-editor h-full">
-        {/* Header bar */}
-        <div className="flex items-center gap-3 px-4 py-2 border-b border-divider bg-editor">
-          <IconSlot icon={headerIcon} className="shrink-0 text-entry-document" />
-          <span className="text-body font-semibold text-ink truncate flex-1">{entry.name}</span>
-          <span className="text-meta text-ink-muted">{wordCount} words</span>
+      <div className="@container flex h-full flex-1 flex-col bg-sheet">
+        {/* Header bar; an article's own line joins it below, and the two share one rule. The title stands where it does while editing. */}
+        <div className={cx("flex shrink-0 items-center gap-2", PAGE_X, article ? "h-11 pt-1" : "h-12.25 border-b border-hairline")}>
+          {mark}
+          <span className="min-w-0 flex-1 truncate text-heading font-semibold text-ink" onPointerEnter={titleWhenCut}>{entry.name}</span>
+          <span className="mr-1 shrink-0 text-meta text-ink-muted tabular-nums">{wordCount} words</span>
           {/* The review banner's Review is the one primary while it shows. */}
           <Button size="sm" variant={article && hasUnseenAgentEdit(article.kb) ? "secondary" : "primary"} icon={PencilIcon} onClick={handleEdit}>
             Edit
@@ -191,18 +196,22 @@ export default function DocumentView({ entryId, vaultId = null, isActive, onDirt
         {article && <ArticleHeader entry={entry} kb={article.kb} vaultId={vaultId} />}
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 allow-select">
+        <div className={cx("flex-1 overflow-y-auto py-5 allow-select", PAGE_X)}>
           {savedContent.trim() ? (
-            <div className="max-w-3xl mx-auto">
+            <div className="max-w-content">
               <MarkdownRenderer content={withoutRepeatedTitle(savedContent, [entry.name])} lineBreaks={keepsLineBreaks} />
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center h-full text-ink-muted">
-              <FileTextIcon size={20} className="mb-2" />
-              <p className="text-body">This document is empty</p>
-              <Button variant="link" className="mt-3" onClick={handleEdit}>
-                Start writing
-              </Button>
+            <div className="flex h-full flex-col items-center justify-center">
+              <EmptyState
+                icon={FileTextIcon}
+                title="This document is empty"
+                action={
+                  <Button variant="link" onClick={handleEdit}>
+                    Start writing
+                  </Button>
+                }
+              />
             </div>
           )}
         </div>
@@ -210,19 +219,19 @@ export default function DocumentView({ entryId, vaultId = null, isActive, onDirt
     );
   }
 
-  // Edit mode — split pane
+  // Edit mode: the text and its preview, one above the other in a narrow pane
   return (
     <>
-      <div className="flex-1 flex flex-col bg-editor h-full">
+      <div className="@container flex h-full flex-1 flex-col bg-sheet">
         {/* Header bar */}
-        <div className="flex items-center gap-3 px-4 py-2 border-b border-divider bg-editor">
-          <IconSlot icon={headerIcon} className="shrink-0 text-entry-document" />
-          <span className="text-body font-semibold text-ink truncate">{entry.name}</span>
+        <div className={cx("flex h-12.25 shrink-0 items-center gap-2 border-b border-hairline", PAGE_X)}>
+          {mark}
+          <span className="min-w-0 truncate text-heading font-semibold text-ink" onPointerEnter={titleWhenCut}>{entry.name}</span>
           {isDirty && (
-            <span className="text-meta text-warning">Unsaved changes</span>
+            <span className="ml-1 shrink-0 text-meta text-warning">Unsaved changes</span>
           )}
           <div className="flex-1" />
-          <span className="text-meta text-ink-muted">{wordCount} words</span>
+          <span className={cx("mr-1 shrink-0 text-meta text-ink-muted tabular-nums", isDirty && "hidden @md:inline")}>{wordCount} words</span>
           <Button size="sm" variant="ghost" icon={CloseIcon} onClick={handleCancel}>
             Cancel
           </Button>
@@ -231,24 +240,26 @@ export default function DocumentView({ entryId, vaultId = null, isActive, onDirt
           </Button>
         </div>
 
-        {/* The editor takes three fifths; both sit inside the padded body, so the focus ring stays on screen. */}
-        <div className="flex min-h-0 flex-1 gap-4 p-4">
-          <div className="flex min-w-0 flex-[3] flex-col gap-2">
-            <FormattingBar onAction={handleToolbar} ownerId={entry.id} onInsertRef={insertRefAtCursor} />
-            <textarea
+        {/* The editor takes three fifths. The text's box draws its edge and its focus. */}
+        <div className={cx("flex min-h-0 flex-1 flex-col gap-4 py-4 @xl:flex-row", PAGE_X)}>
+          <div className="flex min-h-0 min-w-0 flex-[3] flex-col overflow-hidden rounded-lg border border-sheet-line bg-sheet shadow-raised has-[textarea:focus]:border-focus forced-colors:has-[textarea:focus]:outline-2">
+            <FormattingBar onAction={handleToolbar} ownerId={entry.id} onInsertRef={insertRefAtCursor} className="flex h-part-title shrink-0 items-center border-b border-hairline px-2" />
+            <Textarea
               ref={textareaRef}
+              bare
+              mono
               value={draftContent}
               onChange={(e) => setDraftContent(e.target.value)}
               placeholder="Write markdown..."
               aria-label="Article text"
               autoFocus
-              className="min-h-0 w-full flex-1 resize-none rounded-md bg-well px-3 py-2 font-mono text-body text-ink"
+              className="min-h-0 flex-1"
             />
           </div>
 
-          <div className="flex min-w-0 flex-[2] flex-col overflow-hidden rounded-md border border-divider" data-cv-doc-preview="">
-            <div className={`shrink-0 px-3 pt-2 pb-1 ${SECTION_LABEL_CLASS}`}>Preview</div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 allow-select">
+          <div className="flex min-h-0 min-w-0 flex-[2] flex-col overflow-hidden rounded-lg border border-sheet-line bg-sheet" data-cv-doc-preview="">
+            <div className={cx("flex h-part-title shrink-0 items-center border-b border-hairline px-3", SECTION_LABEL_CLASS)}>Preview</div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5 allow-select">
               {draftContent.trim() ? (
                 <MarkdownRenderer content={draftContent} lineBreaks={keepsLineBreaks} />
               ) : (

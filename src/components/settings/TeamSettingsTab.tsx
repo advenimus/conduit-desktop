@@ -7,14 +7,22 @@ import TeamVaultsFailed, { useTeamVaultsFailed } from '../vault/TeamVaultsFailed
 import TeamAgentTrustSetting from './TeamAgentTrustSetting';
 import TeamAgentMemorySetting from './TeamAgentMemorySetting';
 import RecoveryPassphraseNotice from './RecoveryPassphraseNotice';
-import { ExternalLinkIcon, PlusIcon, UsersIcon } from "../../lib/icons";
-import { Button, EmptyState, SettingsRow, Tag } from "../ui";
+import { ExternalLinkIcon, PlusIcon, UsersIcon } from "@conduit/design-system/icons";
+import { Button, EmptyState, ReadOutCode, SettingsRow, Tag } from "@conduit/design-system";
 import { HINT } from "./settings-styles";
-import { SettingsEmpty, SettingsSection } from "./SettingsSection";
+import { SettingsEmpty, SettingsSection, SettingsSheet } from "./SettingsSection";
+import { titleWhenCut } from "../../lib/cutTitle";
 import { formatDate } from "../../lib/format";
 import { invoke } from "../../lib/electron";
 
-const LIST_ROW = "flex items-center gap-3 border-b border-divider py-3 last:border-0";
+/** A name from the server, on one line. */
+function CutName({ children }: { children: string }) {
+  return (
+    <span className="block truncate" onPointerEnter={titleWhenCut}>
+      {children}
+    </span>
+  );
+}
 
 /** Settings > Team: the team, its agent switches, members, your safety number and the team vaults. */
 export default function TeamSettingsTab() {
@@ -24,10 +32,10 @@ export default function TeamSettingsTab() {
 
 function SafetyNumberSection({ safetyNumber }: { safetyNumber: string | null }) {
   return (
-    <SettingsSection title="Your safety number">
+    <SettingsSection title="Your safety number" content="text">
       {safetyNumber ? (
-        <div className="py-3">
-          <p className="select-all font-mono text-heading font-semibold tabular-nums text-ink" data-testid="own-safety-number">{safetyNumber}</p>
+        <div className="space-y-2">
+          <ReadOutCode data-testid="own-safety-number">{safetyNumber}</ReadOutCode>
           <p className={HINT}>Teammates see this number when they add you to a team vault; read it to them so they can check it matches. A new device of yours asks about it too.</p>
         </div>
       ) : (
@@ -116,14 +124,16 @@ function TeamSettings() {
     <div className="space-y-6">
       <RecoveryPassphraseNotice />
 
-      <SettingsRow
-        title={team.name}
-        description={
-          <span className="tabular-nums">
-            {members.length} of {team.max_seats} seats{myRole ? `, you are ${myRole === 'admin' ? 'an admin' : `a ${myRole}`}` : ''}
-          </span>
-        }
-      />
+      <SettingsSheet>
+        <SettingsRow
+          title={<CutName>{team.name}</CutName>}
+          description={
+            <span className="tabular-nums">
+              {members.length} of {team.max_seats} seats{myRole ? `, you are ${myRole === 'admin' ? 'an admin' : `a ${myRole}`}` : ''}
+            </span>
+          }
+        />
+      </SettingsSheet>
 
       <SettingsSection title="Agents">
         <TeamAgentTrustSetting />
@@ -132,13 +142,12 @@ function TeamSettings() {
 
       <SettingsSection title="Members">
         {members.map((member) => (
-          <div key={member.id} className={LIST_ROW}>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-body text-ink">{member.user_display_name ?? member.user_email ?? 'Unknown'}</p>
-              <p className={HINT}>Joined {formatDate(member.joined_at)}</p>
-            </div>
-            <Tag tone="neutral" className="capitalize">{member.role}</Tag>
-          </div>
+          <SettingsRow
+            key={member.id}
+            title={<CutName>{member.user_display_name ?? member.user_email ?? 'Unknown'}</CutName>}
+            description={<span className="tabular-nums">Joined {formatDate(member.joined_at)}</span>}
+            control={<span className="text-meta text-ink-muted capitalize">{member.role}</span>}
+          />
         ))}
         {members.length === 0 && <SettingsEmpty title="No members loaded" />}
       </SettingsSection>
@@ -164,26 +173,27 @@ function TeamSettings() {
           teamVaults.map((vault) => {
             const isActive = vaultType === 'team' && teamVaultId === vault.id;
             return (
-              <div key={vault.id} className={LIST_ROW}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-body text-ink">{vault.name}</p>
-                  <p className={HINT}>
-                    {vault.member_count} {vault.member_count === 1 ? 'member' : 'members'}
+              <SettingsRow
+                key={vault.id}
+                title={<CutName>{vault.name}</CutName>}
+                description={
+                  <>
+                    <span className="tabular-nums">{vault.member_count}</span> {vault.member_count === 1 ? 'member' : 'members'}
                     {vault.description && <span> &middot; {vault.description}</span>}
-                  </p>
-                </div>
-                {isActive && <Tag tone="neutral">Active</Tag>}
-              </div>
+                  </>
+                }
+                control={isActive && <Tag tone="neutral">Active</Tag>}
+              />
             );
           })
         ) : teamVaultsFailed ? (
-          <TeamVaultsFailed />
+          <TeamVaultsFailed className="my-3" />
         ) : (
           <SettingsEmpty title={myRole !== 'admin' && adminNames ? `No team vaults yet. Ask ${adminNames} to create the first one.` : 'No team vaults yet'} />
         )}
       </SettingsSection>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {myRole === 'admin' && <Button onClick={() => setShowAuditLog(true)}>View audit log</Button>}
         <Button iconEnd={ExternalLinkIcon} onClick={() => void window.electron.invoke('auth_open_account')}>
           Manage team on conduitdesktop.com

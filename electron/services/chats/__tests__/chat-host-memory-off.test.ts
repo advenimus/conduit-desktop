@@ -51,7 +51,7 @@ function host(memoryOn?: () => boolean) {
 describe('a chat with memory off', () => {
   it('loads no memories and gets only the memory off line with its first message', async () => {
     const { h, made, events, loads } = host();
-    await h.send(h.start('claude', { memoryOff: true }), 'hi');
+    await h.send(h.start('claude', { memoryOff: true }), h.typed('hi'));
     expect(loads).toEqual([]);
     expect(made[0].sent[0]).toBe(`${MEMORY_OFF_LINE}\n\nhi`);
     expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
@@ -59,14 +59,14 @@ describe('a chat with memory off', () => {
 
   it('keeps the user\'s own words in the chat, without the line', async () => {
     const { h, events } = host();
-    await h.send(h.start('claude', { memoryOff: true }), 'hi');
+    await h.send(h.start('claude', { memoryOff: true }), h.typed('hi'));
     expect(events().filter((e) => e.type === 'user_message')).toEqual([{ type: 'user_message', id: 'msg-1', text: 'hi' }]);
   });
 
   it('still loads memories for a chat that did not choose memory off', async () => {
     const { h, made, loads } = host();
     const chatId = h.start('claude');
-    await h.send(chatId, 'hi');
+    await h.send(chatId, h.typed('hi'));
     expect(loads).toEqual([chatId]);
     expect(made[0].sent[0]).toContain('<memories>');
     expect(h.isMemoryOff(chatId)).toBe(false);
@@ -74,7 +74,7 @@ describe('a chat with memory off', () => {
 
   it('puts the line after nothing and before the other context', async () => {
     const { h, made } = host();
-    await h.send(h.start('claude', { memoryOff: true, context: { kind: 'scheduled', name: 'Nightly check' } }), 'go');
+    await h.send(h.start('claude', { memoryOff: true, context: { kind: 'scheduled', name: 'Nightly check' } }), h.typed('go'));
     const [first] = made[0].sent;
     expect(first.startsWith(MEMORY_OFF_LINE)).toBe(true);
     expect(first.indexOf('this chat is a run of the scheduled chat')).toBeGreaterThan(MEMORY_OFF_LINE.length);
@@ -83,16 +83,16 @@ describe('a chat with memory off', () => {
 
   it('is recorded with the chat\'s first event, so a saved chat holds the choice', async () => {
     const { h, events } = host();
-    await h.send(h.start('claude', { memoryOff: true }), 'hi');
+    await h.send(h.start('claude', { memoryOff: true }), h.typed('hi'));
     expect(events()[0]).toEqual({ type: 'memory_off' });
   });
 
   it('is told again after a rewind to before the first message', async () => {
     const { h, made, loads } = host();
     const chatId = h.start('claude', { memoryOff: true });
-    await h.send(chatId, 'one');
+    await h.send(chatId, h.typed('one'));
     await h.rewind(chatId, 'msg-1', { closeSessions: false });
-    await h.send(chatId, 'again');
+    await h.send(chatId, h.typed('again'));
     expect(made[0].sent[1]).toBe(`${MEMORY_OFF_LINE}\n\nagain`);
     expect(loads).toEqual([]);
     expect(h.isMemoryOff(chatId)).toBe(true);
@@ -104,7 +104,7 @@ describe('a chat with memory off', () => {
     const saved: ChatEvent[] = [{ type: 'memory_off' }, { type: 'user_message', text: 'one' }, { type: 'turn_ended', outcome: 'done' }];
     await h.resume(chatId, 'claude', { conversationId: 'c-1', model: null }, saved);
     expect(h.isMemoryOff(chatId)).toBe(true);
-    await h.send(chatId, 'two');
+    await h.send(chatId, h.typed('two'));
     expect(made[0].sent).toEqual(['two']);
     expect(loads).toEqual([]);
   });
@@ -122,7 +122,7 @@ describe('a chat while "Use memory" is off on this computer', () => {
     const { h, made, events, loads } = host(() => false);
     const chatId = h.start('claude');
     expect(h.isMemoryOff(chatId)).toBe(true);
-    await h.send(chatId, 'hi');
+    await h.send(chatId, h.typed('hi'));
     expect(loads).toEqual([]);
     expect(made[0].sent[0]).toBe(`${MEMORY_OFF_LINE}\n\nhi`);
     expect(events().some((e) => e.type === 'memories_loaded')).toBe(false);
@@ -141,14 +141,14 @@ describe('a chat while "Use memory" is off on this computer', () => {
     let on = true;
     const { h } = host(() => on);
     const chatId = h.start('claude');
-    await h.send(chatId, 'hi');
+    await h.send(chatId, h.typed('hi'));
     on = false;
     expect(h.isMemoryOff(chatId)).toBe(true);
   });
 
   it('is told the memories again when the switch is on', async () => {
     const { h, made } = host(() => true);
-    await h.send(h.start('claude'), 'hi');
+    await h.send(h.start('claude'), h.typed('hi'));
     expect(made[0].sent[0]).toContain('<memories>');
   });
 });

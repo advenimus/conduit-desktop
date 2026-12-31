@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
-import { IconSlot, InlineNote, Popover, Tag } from "../ui";
-import { composerControl } from "./composerControl";
+import { Button, InlineNote, Popover, Tag } from "@conduit/design-system";
+import { CONTROL_WORDS } from "./composerControl";
+import ControlArrow from "./ControlArrow";
 import type { ApprovalMode } from "../../lib/chatEvents";
 import { FULL_AUTO_NOTE, MODE_HINTS, MODE_LABELS, modeUnderLock } from "../../lib/approvalModes";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -26,9 +27,10 @@ export default function ChatModeControl({ mode: set, disabled, onChoose }: {
   const shown = open && !disabled;
   return (
     <span data-cv-chat-mode={mode} className="shrink-0" title={disabled ? ENDED : `Approval mode for this chat. ${MODE_HINTS[mode]}`}>
-      <button
+      <Button
         ref={anchor}
-        type="button"
+        variant="ghost"
+        size="sm"
         aria-label={`Approval mode: ${MODE_LABELS[mode]}`}
         aria-haspopup="menu"
         aria-expanded={shown}
@@ -40,11 +42,12 @@ export default function ChatModeControl({ mode: set, disabled, onChoose }: {
           e.preventDefault();
           setOpen(true);
         }}
-        className={composerControl({ on: shown, tone: fullAuto ? "text-warning" : undefined })}
       >
-        {mode === PLAIN_MODE ? <span>{MODE_LABELS[mode]}</span> : <Tag tone={fullAuto ? "warning" : "neutral"}>{MODE_LABELS[mode]}</Tag>}
-        <IconSlot icon="chevronDown" size={12} className="shrink-0 text-ink-muted" />
-      </button>
+        <span className={CONTROL_WORDS}>
+          {mode === PLAIN_MODE ? MODE_LABELS[mode] : <Tag tone={fullAuto ? "warning" : "neutral"}>{MODE_LABELS[mode]}</Tag>}
+          <ControlArrow />
+        </span>
+      </Button>
       <Popover anchorRef={anchor} open={shown} onClose={() => setOpen(false)} padding={false}>
         <ChatModeMenu
           mode={mode}
@@ -68,7 +71,7 @@ export function FullAutoNote() {
   const fullAutoAllowed = useSettingsStore((s) => s.fullAutoAllowed);
   if (!fullAutoAllowed) return null;
   return (
-    <InlineNote data-cv-chat-full-auto-note="" icon="alertTriangle" tone="warning" className="mb-1">
+    <InlineNote data-cv-chat-full-auto-note="" icon="alertTriangle" tone="warning" size="sm" className="mb-1.5">
       {FULL_AUTO_NOTE}
     </InlineNote>
   );

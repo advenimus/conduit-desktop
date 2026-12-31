@@ -1,9 +1,10 @@
 /**
  * The live pictures in session cards. Every card in view refreshes on one shared timer, which stops
- * when no card is in view or the window is hidden, so many open cards cost little.
+ * when no card is in view or the window is hidden, and waits while a dialog covers the page, so many open cards cost little.
  * A remote desktop's own view says here whether it can be seen; out of sight, only a card brings its picture.
  */
 
+import { isDialogOpen } from "./dialogPresence";
 import { invoke } from "./electron";
 import { isElementShown } from "./terminalDisplay";
 
@@ -13,7 +14,7 @@ const watchers = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
 
 function tick(): void {
-  if (document.hidden) return;
+  if (document.hidden || isDialogOpen()) return;
   for (const refresh of watchers) refresh();
 }
 
@@ -40,6 +41,14 @@ export function fitWithin(width: number, height: number, maxWidth: number, maxHe
   if (width <= 0 || height <= 0) return { width: 0, height: 0 };
   const scale = Math.min(1, maxWidth / width, maxHeight / height);
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+/** The middle part of a screen, in its own pixels, that fills the box when drawn to its size. Null while either has no size. */
+export function coverCrop(width: number, height: number, boxWidth: number, boxHeight: number): { x: number; y: number; width: number; height: number } | null {
+  if (width <= 0 || height <= 0 || boxWidth <= 0 || boxHeight <= 0) return null;
+  const scale = Math.max(boxWidth / width, boxHeight / height);
+  const [cropWidth, cropHeight] = [boxWidth / scale, boxHeight / scale];
+  return { x: (width - cropWidth) / 2, y: (height - cropHeight) / 2, width: cropWidth, height: cropHeight };
 }
 
 /** Tells the main process whether a remote desktop's own view can be seen, until the returned function is called. */

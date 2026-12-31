@@ -18,7 +18,7 @@ import {
   localNetworkAppName,
   localNetworkWarningsEnabled,
 } from './services/local-network.js';
-import { readAll, writeAll } from './ipc/ui-state.js';
+import { readAll, saveValue } from './ipc/ui-state.js';
 import { agentRulesKeyFile, checkAgentRules, readSettings } from './ipc/settings.js';
 import { readKeyStore } from './services/secure-store/key-store.js';
 import { fullAutoInChats } from './services/ai/full-auto-in-chats.js';
@@ -42,6 +42,7 @@ import { devServerUrl } from './services/env-config.js';
 import { installExternalLinkGuard } from './services/external-link-guard.js';
 import { systemResumed } from './services/relay/relay-resume.js';
 import { installPermissionPolicy } from './services/permission-policy.js';
+import { disableBlinkFeatures } from './services/web/disabled-blink-features.js';
 import { isAppUrl } from './services/app-url.js';
 import { describeDeepLink } from './services/deep-link-log.js';
 import { attachStartupWindow, initStartupVault, noteLaunchUrl, noteMainWindowShown, noteSecondInstance } from './ipc/startup-vault.js';
@@ -87,6 +88,7 @@ app.commandLine.appendSwitch('log-level', '3');
 // Every renderer runs in Chromium's sandbox, whatever its webPreferences say: the app's pages reach the
 // main process only through the preload's IPC bridge, and web sessions get nothing.
 app.enableSandbox();
+disableBlinkFeatures(app.commandLine);
 
 // Prevent uncaught errors from crashing the app
 process.on('uncaughtException', (err) => {
@@ -487,10 +489,20 @@ function devViewMenuItems(): Electron.MenuItemConstructorOptions[] {
   ];
 }
 
+interface SavedBounds { x?: number; y?: number; width?: number; height?: number; isMaximized?: boolean }
+
+function savedWindowBounds(): SavedBounds | undefined {
+  try {
+    return readAll()['window-bounds'] as SavedBounds | undefined;
+  } catch (err) {
+    console.error('[window] The saved window size could not be read:', err);
+    return undefined;
+  }
+}
+
 function createWindow(): BrowserWindow {
   // Restore saved window bounds from ui-state
-  const uiState = readAll();
-  const saved = uiState['window-bounds'] as { x?: number; y?: number; width?: number; height?: number; isMaximized?: boolean } | undefined;
+  const saved = savedWindowBounds();
 
   let windowOpts: { x?: number; y?: number; width: number; height: number; center?: boolean } = {
     width: 1280,
@@ -569,9 +581,11 @@ function createWindow(): BrowserWindow {
     // Always save window bounds
     const isMaximized = mainWindow.isMaximized();
     const bounds = mainWindow.getNormalBounds();
-    const all = readAll();
-    all['window-bounds'] = { ...bounds, isMaximized };
-    writeAll(all);
+    try {
+      saveValue('window-bounds', { ...bounds, isMaximized });
+    } catch (err) {
+      console.error('[window] The window size could not be saved:', err);
+    }
 
     if (!isQuitting()) {
       event.preventDefault();
@@ -749,7 +763,7 @@ app.whenReady().then(async () => {
     }
   });
 
-  // The window background follows the scheme when the OS or the chosen theme flips the mode (spec 7.2).
+  // The window background follows the scheme when the OS or the chosen theme flips the mode.
   nativeTheme.on('updated', () => {
     currentMainWindow()?.setBackgroundColor(windowBackground(readSettings(), nativeTheme.shouldUseDarkColors));
   });

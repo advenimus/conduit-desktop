@@ -1,4 +1,4 @@
-import { Select } from "../../ui";
+import { Select } from "@conduit/design-system";
 import type { SettingsVault } from "./settingsVault";
 
 interface Props {

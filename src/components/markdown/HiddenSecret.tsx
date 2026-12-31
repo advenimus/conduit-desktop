@@ -1,5 +1,4 @@
-import { LockIcon } from "../../lib/icons";
-import { Tag } from "../ui";
+import { SecretPill } from "./SecretChip";
 
 /**
  * A plain-text secret an older app left in notes. The main process keeps its value and shows the
@@ -7,8 +6,8 @@ import { Tag } from "../ui";
  */
 export default function HiddenSecret() {
   return (
-    <Tag data-cv-hidden-secret="" tone="warning" icon={LockIcon} className="align-baseline" title="Saved without encryption by an older app. Use Encrypt now to copy it.">
+    <SecretPill data-cv-hidden-secret="" tone="warning" title="Saved without encryption by an older app. Use Encrypt now to copy it.">
       Unencrypted secret
-    </Tag>
+    </SecretPill>
   );
 }

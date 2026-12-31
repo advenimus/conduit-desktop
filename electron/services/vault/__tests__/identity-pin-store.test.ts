@@ -46,6 +46,15 @@ describe("the teammates' identity keys this computer trusts", () => {
     expect(await pins.get('me', 'bob')).toEqual(pin('KEY-BOB'));
   });
 
+  it('refuse to answer, rather than trust anew, when the OS store gave no key at this start', async () => {
+    await make().set('me', 'bob', pin('KEY-BOB'));
+    store.noKeyThisStart = true;
+    await expect(make().get('me', 'bob')).rejects.toThrow();
+    await expect(make().set('me', 'bob', pin('KEY-OTHER'))).rejects.toThrow();
+    store.noKeyThisStart = false;
+    expect(await make().get('me', 'bob')).toEqual(pin('KEY-BOB'));
+  });
+
   it('refuse to answer, rather than trust anew, when the saved file does not open', async () => {
     await make().set('me', 'bob', pin('KEY-BOB'));
     store.decryptFails = true;

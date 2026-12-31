@@ -1,8 +1,9 @@
 /**
  * When this computer tells its paired phones something by push, through the server: an agent needs
  * you (each question as it starts waiting) and, once answered, that it was, so the phone takes the
- * notification away; the agent replied (when a turn ends after a message the phone sent); the agent
- * is done (once, when a scheduled run's own reply ends; later turns in its chat push like any chat's).
+ * notification away; the agent replied (when a turn ends after a message the phone sent, and no
+ * message goes out right after it); the agent is done (once, when a scheduled run's own reply ends;
+ * later turns in its chat push like any chat's).
  * The server only ever shows its three fixed texts. Each push carries how many questions wait here as
  * the phone's app icon count, so the icon is right while the app is closed; a phone paired to several
  * computers shows the count of the one that pushed last, and the sum again once the app is open.
@@ -65,6 +66,8 @@ export interface PhonePushDeps {
   /** True on success, the missed pairings on partial delivery, false on any other failure. */
   send(push: PhonePush): Promise<PushResult>;
   presence: Presence;
+  /** Another message goes out in this chat right after the reply that ends now. */
+  goesOn(chatId: string): boolean;
 }
 
 export interface PhonePushes {
@@ -372,7 +375,7 @@ export function phonePushes(deps: PhonePushDeps): PhonePushes {
     chatEvent(chatId, event) {
       if (event.type === 'scheduled_run') runs.add(chatId);
       if (event.type !== 'turn_ended') return;
-      const kind = runs.take(chatId) ? 'done' : wrote.take(chatId) ? 'replied' : null;
+      const kind = runs.take(chatId) ? 'done' : !deps.goesOn(chatId) && wrote.take(chatId) ? 'replied' : null;
       if (kind !== null && away()) send((hostId) => ({ hostId, kind, chatId }));
     },
   };

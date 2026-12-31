@@ -56,7 +56,8 @@ describe("a vault section's header", () => {
 
   it("gives the name its room at rest: members and Agents ask first show only on hover or focus, the vault menu still has members", () => {
     const { q } = draw(TEAM, { onSettings: () => {}, onTrust: () => {}, teamTrustAllowed: true });
-    expect(q("[data-cv-vault-title]")!.className).toContain("min-w-24");
+    // It never keeps a width of its own: in a narrow pane that pushed it under the tags.
+    expect(q("[data-cv-vault-title]")).toHaveClass("min-w-0", "truncate");
     // On a wrapper: the buttons' own inline-flex would win over a hidden class on them.
     for (const el of [q("[data-cv-vault-settings]")!, screen.getByRole("button", { name: "Agents ask first" })]) {
       expect(el.className.split(" ")).not.toContain("hidden");
@@ -156,7 +157,34 @@ describe("a vault section's header", () => {
   it("indents the note line to line up with the name", () => {
     const { notes } = draw(HOME, { note: "Changes not yet synced" });
     expect(notes()!.textContent).toBe("Changes not yet synced");
-    expect(notes()!.className).toMatch(/\bpl-8\b/);
+    expect(notes()!.className).toMatch(/\bpl-7\b/);
+  });
+
+  it("gives a note a line of its own under the name and the controls, so a button that appears there neither squeezes nor moves anything", () => {
+    for (const vault of [HOME, { ...HOME, vaultId: null, state: "locked" }, { ...HOME, state: "unavailable", lockedReason: "open_elsewhere" }] as PanelVault[]) {
+      const { q, notes, controls } = draw(vault, { note: "Changes not yet synced" });
+      expect([...q("[data-cv-vault-head]")!.children]).toEqual([q("[data-cv-vault-fit]"), notes(), controls()]);
+      expect(notes()).toHaveClass("row-start-2", "col-span-2");
+      expect(controls()).toHaveClass("row-start-1", "col-start-2");
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("takes no room for a note that turns out to say nothing", () => {
+    const { notes } = draw({ ...HOME, vaultId: null, state: "locked" }, { note: <></> });
+    expect(notes()).toBeEmptyDOMElement();
+    expect(notes()).toHaveClass("empty:hidden");
+  });
+
+  it("puts the counts under the name of an open vault, in the button that opens and closes it", () => {
+    const { q } = draw(HOME, { count: <span data-cv-vault-count="">19 entries</span> });
+    const count = q("[data-cv-vault-count]")!;
+    expect(count.closest("[data-cv-vault-toggle]")).not.toBeNull();
+    expect(q("[data-cv-vault-toggle]")!.parentElement).toHaveClass("min-h-11");
+    document.body.innerHTML = "";
+    const locked = draw({ ...HOME, vaultId: null, state: "locked" }, { count: <span data-cv-vault-count="">19 entries</span> });
+    expect(locked.q("[data-cv-vault-count]")).toBeNull();
+    expect(locked.q("[data-cv-vault-toggle]")!.parentElement).toHaveClass("min-h-7");
   });
 
   it("never nests a button in a button", () => {
@@ -176,13 +204,13 @@ describe("a vault section's header", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it("draws every tag as a Tag on the name's 20px line: meta regular, tint fill, no border, colour only on trust", () => {
+  it("draws every tag as a Tag on the name's 20px line: meta, tint fill, colour only on trust", () => {
     draw(TEAM, { startup: true, trusted: true });
     const trusted = screen.getByRole("button", { name: /^Trusted/ }).firstElementChild as HTMLElement;
     const startup = screen.getByTitle(/^Startup: opens when Conduit starts/);
     for (const el of [trusted, startup]) {
       for (const cls of ["min-h-5", "text-meta", "rounded"]) expect(el.className.split(" ")).toContain(cls);
-      expect(el.className).not.toMatch(/\bborder\b|font-semibold|font-medium/);
+      expect(el.className).not.toMatch(/font-semibold/);
       expect(el.querySelector("svg")!.getAttribute("width")).toBe("12");
     }
     expect(trusted.className).toContain("text-info");

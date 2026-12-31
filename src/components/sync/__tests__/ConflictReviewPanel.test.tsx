@@ -68,6 +68,15 @@ afterEach(() => {
 });
 
 describe("ConflictReviewPanel", () => {
+  it("warns in its title only while there is something to review", () => {
+    render(<ConflictReviewPanel initialRow={null} />);
+    const title = screen.getByRole("heading", { name: "Review changes" });
+    expect(title.parentElement!.querySelector(".text-warning")).not.toBeNull();
+    act(() => useSyncStore.setState({ conflicts: [] }));
+    expect(screen.getByText("Nothing to review")).toBeInTheDocument();
+    expect(title.parentElement!.querySelector(".text-warning")).toBeNull();
+  });
+
   it("lists items with snoozed ones last and shows the first item's versions", async () => {
     render(<ConflictReviewPanel initialRow={null} />);
     const items = screen.getAllByRole("button").map((b) => b.textContent ?? "");

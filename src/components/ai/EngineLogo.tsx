@@ -1,5 +1,5 @@
 import type { EngineType } from "../../lib/ai-harnesses";
-import { cx } from "../ui";
+import { cx } from "@conduit/design-system";
 
 function ClaudeLogo({ size, className }: { size: number; className?: string }) {
   return (

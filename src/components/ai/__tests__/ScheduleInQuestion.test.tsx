@@ -1,7 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { FactList } from "@conduit/design-system";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useSettingsStore } from "../../../stores/settingsStore";
-import { ScheduleRows, scheduleQuestionTitle, type ScheduleInQuestion } from "../ScheduleInQuestion";
+import { ScheduleFacts, scheduleQuestionTitle, type ScheduleInQuestion } from "../ScheduleInQuestion";
 
 const NEW: ScheduleInQuestion = {
   action: "create",
@@ -20,9 +21,9 @@ const NEW: ScheduleInQuestion = {
 
 function rows(schedule: ScheduleInQuestion) {
   render(
-    <dl>
-      <ScheduleRows schedule={schedule} />
-    </dl>,
+    <FactList>
+      <ScheduleFacts schedule={schedule} />
+    </FactList>,
   );
   const terms = screen.getAllByRole("term").map((t) => t.textContent);
   const values = screen.getAllByRole("definition").map((d) => d.textContent);
@@ -52,6 +53,14 @@ describe("a question about an agent's scheduled chat", () => {
     });
   });
 
+  it("shows letters an agent hid in its name, instructions or model", () => {
+    const hidden = String.fromCodePoint(0xe0072, 0xe006d);
+    const shown = rows({ ...NEW, name: "Backup\u200B check", instructions: `Check the backups.${hidden}\nThen stop.`, model: "gpt\u202E5" });
+    expect(shown.Name).toBe("Backup\\u200B check");
+    expect(shown["Each run"]).toBe("Check the backups.\\u{E0072}\\u{E006D}\nThen stop.");
+    expect(shown.Agent).toBe("Claude (gpt\\u202E5)");
+  });
+
   it("does not say that runs act without asking while Full auto is locked", () => {
     useSettingsStore.setState({ fullAutoAllowed: false });
     expect(rows(NEW).Mode).toBe("Full auto (locked)");
@@ -72,9 +81,9 @@ describe("a question about an agent's scheduled chat", () => {
 
   it("marks the parts a change changes, and whether it would be paused", () => {
     render(
-      <dl>
-        <ScheduleRows schedule={{ ...NEW, action: "change", current_name: "Backup check", paused: true, changes: ["approval_mode", "paused"] }} />
-      </dl>,
+      <FactList>
+        <ScheduleFacts schedule={{ ...NEW, action: "change", current_name: "Backup check", paused: true, changes: ["approval_mode", "paused"] }} />
+      </FactList>,
     );
     const changed = screen.getAllByTitle("Changed by this call").map((el) => el.closest("dd")?.previousElementSibling?.textContent);
     expect(changed).toEqual(["Mode", "State"]);
@@ -83,9 +92,9 @@ describe("a question about an agent's scheduled chat", () => {
 
   it("marks Full auto as a warning", () => {
     render(
-      <dl>
-        <ScheduleRows schedule={NEW} />
-      </dl>,
+      <FactList>
+        <ScheduleFacts schedule={NEW} />
+      </FactList>,
     );
     expect(screen.getByText("Full auto: runs act without asking").className).toContain("text-warning");
   });

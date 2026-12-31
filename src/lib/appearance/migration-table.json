@@ -1,13 +1,15 @@
 {
-  "version": 2,
+  "version": 3,
   "schemes": ["modern", "ocean", "ember", "forest", "amethyst", "rose", "midnight"],
   "iconPacks": ["lucide", "phosphor", "hugeicons", "material", "fluent", "tabler"],
   "themes": ["dark", "light", "system"],
   "defaults": {
     "color_scheme": "modern",
-    "icon_pack": "lucide",
+    "icon_pack": "phosphor",
     "theme": "system"
   },
+  "schemesSince": 2,
+  "packMove": { "since": 3, "from": "lucide", "to": "phosphor" },
   "legacy": {
     "platform_theme": "default",
     "color_scheme": "ocean"

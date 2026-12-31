@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { messagesThrough } from './open-saved-fake.js';
 import { FakeIpc } from './sync-fakes.js';
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }));
@@ -14,10 +15,11 @@ function setup(sendFails = false) {
   const takeBack = vi.fn();
   const sentFromHere = vi.fn((_chatId: string) => takeBack);
   const host = {
-    send: vi.fn(async () => {
+    submit: vi.fn(async () => {
       if (sendFails) throw new Error('the chat is closed');
+      return { outcome: 'sent' as const };
     }),
-    resume: vi.fn(async () => {}),
+    resumeWith: vi.fn(async () => {}),
   };
   const saved = {
     read: vi.fn(async () => ({
@@ -28,7 +30,7 @@ function setup(sendFails = false) {
     begin: vi.fn(),
   };
   const ipc = new FakeIpc();
-  registerChatHandlers({ host, saved, viewerId: () => null, sentFromHere } as never, ipc);
+  registerChatHandlers({ host: { ...host, ...messagesThrough(host) }, saved, viewerId: () => null, sentFromHere } as never, ipc);
   return { ipc, host, sentFromHere, takeBack };
 }
 
@@ -37,7 +39,7 @@ describe('a message written from the chat pane', () => {
     const { ipc, host, sentFromHere, takeBack } = setup();
     await ipc.invoke('chat_send', { chatId: CHAT, text: 'hello' });
     expect(sentFromHere).toHaveBeenCalledWith(CHAT);
-    expect(host.send).toHaveBeenCalledWith(CHAT, 'hello');
+    expect(host.submit).toHaveBeenCalledWith(CHAT, 'hello');
     expect(takeBack).not.toHaveBeenCalled();
   });
 

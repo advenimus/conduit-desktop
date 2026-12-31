@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The window background palette of the main process (spec 7.2) against the renderer's shell colors. Lives here
+// The window background palette of the main process against the renderer's shell colors. Lives here
 // because it reads from both trees.
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ const shellColors = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/lib/appearan
 >;
 const table = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/lib/appearance/migration-table.json'), 'utf8')) as { schemes: string[] };
 
-describe('appearance palette parity (spec 7.2)', () => {
+describe('appearance palette parity', () => {
   it('holds exactly the shell color of every scheme and mode in shell-colors.json', () => {
     const expected = Object.fromEntries(
       Object.entries(shellColors).map(([scheme, modes]) => [scheme, { dark: modes.dark.shell, light: modes.light.shell }]),
@@ -34,8 +34,8 @@ describe('windowBackground', () => {
   });
 
   it('follows the OS for the system theme', () => {
-    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, true)).toBe('#191A1B');
-    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, false)).toBe('#FAFAFD');
+    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, true)).toBe('#070707');
+    expect(windowBackground({ color_scheme: 'modern', theme: 'system' }, false)).toBe('#FBFBFB');
     expect(paletteMode(undefined, true)).toBe('dark');
     expect(paletteMode('bogus', false)).toBe('light');
   });

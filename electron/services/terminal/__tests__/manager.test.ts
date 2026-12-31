@@ -353,6 +353,21 @@ describe('TerminalManager session ends', () => {
     expect(ended).toEqual([shell, ssh]);
   });
 
+  it('closes an SSH session that connects after every session was closed', async () => {
+    let answer = () => {};
+    const slow = vi.spyOn(fakes.FakeSshSession.prototype, 'connect').mockImplementationOnce(() => new Promise<void>((resolve) => { answer = resolve; }));
+    const opening = manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
+    const close = vi.spyOn(fakes.FakeSshSession.last!, 'close');
+    manager.dispose();
+    answer();
+
+    await expect(opening).rejects.toThrow('closed while it was connecting');
+    slow.mockRestore();
+    expect(close).toHaveBeenCalledOnce();
+    expect(manager.countSessions()).toEqual({ connections: 0, agents: 0 });
+    expect(ended).toEqual([]);
+  });
+
   it('reports nothing for an SSH session that never connected', async () => {
     const failing = vi.spyOn(fakes.FakeSshSession.prototype, 'connect').mockRejectedValueOnce(new Error('refused'));
     await expect(manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } })).rejects.toThrow('refused');

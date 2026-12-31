@@ -40,6 +40,43 @@ describe("the jump button", () => {
     expect(scroll.hold).not.toHaveBeenCalled();
   });
 
+  it("is no larger than its button, and stands in the middle, off the column's edge where outcomes and answers are", () => {
+    render(<Chat questions={[{ request_id: "q1" } as Question]} />);
+    const box = document.querySelector("[data-cv-chat-jump]")!.parentElement!;
+    expect(box).toHaveClass("absolute", "w-fit", "mx-auto");
+    expect(box.parentElement).toBe(screen.getByTestId("scroller").parentElement);
+  });
+
+  it("steps aside while the words of a question's title pass under it, and not for the empty rest of that line", () => {
+    const at = (left: number, right: number, top: number) => ({ left, right, top, bottom: top + 28 }) as DOMRect;
+    const { container } = render(<Chat questions={[{ request_id: "q1" } as Question]} />);
+    const scroller = screen.getByTestId("scroller");
+    const title = scroller.appendChild(document.createElement("span"));
+    title.setAttribute("data-cv-chat-question-title", "");
+    const box = container.querySelector("[data-cv-chat-jump]")!.parentElement!;
+    box.getBoundingClientRect = () => at(200, 230, 500);
+    const words = vi.spyOn(title, "getClientRects");
+    const moveTo = (rect: DOMRect) => {
+      words.mockReturnValue([rect] as unknown as DOMRectList);
+      fireEvent.scroll(scroller);
+    };
+    moveTo(at(40, 300, 510));
+    expect(box).toHaveClass("invisible");
+    moveTo(at(40, 180, 510));
+    expect(box).not.toHaveClass("invisible");
+    moveTo(at(40, 300, 510));
+    moveTo(at(40, 300, 400));
+    expect(box).not.toHaveClass("invisible");
+  });
+
+  it("jumps at once when the system asks for less motion", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    render(<Chat questions={[{ request_id: "q1" } as Question]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Jump to the question waiting for your OK" }));
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: "auto", block: "center" });
+    vi.unstubAllGlobals();
+  });
+
   it("holds the chat before it scrolls to a waiting question", () => {
     render(<Chat questions={[{ request_id: "q1" } as Question]} />);
     fireEvent.click(screen.getByRole("button", { name: "Jump to the question waiting for your OK" }));

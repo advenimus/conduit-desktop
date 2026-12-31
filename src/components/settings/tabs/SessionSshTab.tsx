@@ -1,8 +1,8 @@
 import type { TabProps } from "../SettingsHelpers";
 import type { SshGlobalDefaults, SshAuthMethod } from "../../../types/entry";
 import { HARDCODED_SSH_DEFAULTS } from "../../../types/entry";
-import { SegmentedControl, SettingsRow, type SegmentOption } from "../../ui";
-import { HINT } from "../settings-styles";
+import { SegmentedControl, SettingsRow, type SegmentOption } from "@conduit/design-system";
+import { SettingsSheet } from "../SettingsSection";
 
 const AUTH_METHOD_OPTIONS: ReadonlyArray<SegmentOption<SshAuthMethod>> = [
   { value: "key", label: "SSH key" },
@@ -20,8 +20,7 @@ export default function SessionSshTab({ settings, setSettings }: TabProps) {
   };
 
   return (
-    <div>
-      <p className={`mb-1 ${HINT}`}>Defaults for SSH connections, which an entry or credential can override.</p>
+    <SettingsSheet>
       <SettingsRow
         title={<span id="ssh-auth-method-label">Sign in with</span>}
         description="For a credential that has both an SSH key and a password."
@@ -34,6 +33,6 @@ export default function SessionSshTab({ settings, setSettings }: TabProps) {
           />
         }
       />
-    </div>
+    </SettingsSheet>
   );
 }

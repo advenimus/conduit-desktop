@@ -4,7 +4,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { useTeamStore } from "../../stores/teamStore";
 import type { PanelVault } from "../vault-panel/panel-vaults";
 import { toast } from "../common/Toast";
-import { Button, Callout, Dialog, FormField, TextInput } from "../ui";
+import { Button, Dialog, FormField, TextInput } from "@conduit/design-system";
 import { errorText } from "../../lib/errorText";
 
 interface RenameVaultDialogProps {
@@ -82,7 +82,8 @@ export default function RenameVaultDialog({ vault, onClose }: RenameVaultDialogP
     >
       <FormField
         label="Vault name"
-        description={isTeamVault ? undefined : <>The file becomes <span className="font-mono">{newName.trim() || "..."}.conduit</span></>}
+        description={isTeamVault ? undefined : <>The file becomes <span className="text-ink-secondary">{newName.trim() || "..."}.conduit</span></>}
+        error={error ?? undefined}
       >
         <TextInput
           value={newName}
@@ -94,8 +95,6 @@ export default function RenameVaultDialog({ vault, onClose }: RenameVaultDialogP
           autoFocus
         />
       </FormField>
-
-      {error && <Callout tone="danger">{error}</Callout>}
     </Dialog>
   );
 }

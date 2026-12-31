@@ -12,7 +12,6 @@ import type { DisplacedEvent, SessionConflictEvent, SyncStateResponse } from "..
 import type { CloudSyncState, LocalBackupState, TeamSyncState } from "../../../stores/vaultStore";
 import { activeStatus } from "../../../stores/sync-reducers";
 import { DEFAULT_DEVICE_CAP, statusLabel } from "../../sync/sync-copy";
-import { formatRelativeTimeInSentence } from "../relativeTime";
 
 const DAY_MS = 86_400_000;
 
@@ -107,6 +106,13 @@ function staleDays(lastIso: string | null, input: AttentionInput): number | null
   return Math.floor(age / DAY_MS);
 }
 
+/** The day, because the title counts the days: "Last backup on March 4." It says the year when that is another one. */
+function lastBackupText(lastIso: string, now: number): string {
+  const last = new Date(lastIso);
+  const year = last.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
+  return `Last backup on ${last.toLocaleDateString(undefined, { month: "long", day: "numeric", year })}.`;
+}
+
 function backupItems(input: AttentionInput): AttentionItem[] {
   const out: AttentionItem[] = [];
   const local = input.localBackupState;
@@ -116,7 +122,7 @@ function backupItems(input: AttentionInput): AttentionItem[] {
     } else {
       const days = staleDays(local.lastBackedUpAt, input);
       if (days !== null) {
-        out.push(item("local-backup-stale", "warning", `No local backup in ${days} days`, `Last backup ${formatRelativeTimeInSentence(local.lastBackedUpAt!, input.now)}.`, "open-backup-settings"));
+        out.push(item("local-backup-stale", "warning", `No local backup in ${days} days`, lastBackupText(local.lastBackedUpAt!, input.now), "open-backup-settings"));
       }
     }
   }
@@ -127,7 +133,7 @@ function backupItems(input: AttentionInput): AttentionItem[] {
     } else {
       const days = staleDays(cloud.lastSyncedAt, input);
       if (days !== null) {
-        out.push(item("cloud-backup-stale", "warning", `No cloud backup in ${days} days`, `Last backup ${formatRelativeTimeInSentence(cloud.lastSyncedAt!, input.now)}.`, "open-backup-settings"));
+        out.push(item("cloud-backup-stale", "warning", `No cloud backup in ${days} days`, lastBackupText(cloud.lastSyncedAt!, input.now), "open-backup-settings"));
       }
     }
   }

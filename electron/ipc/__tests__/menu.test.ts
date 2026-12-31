@@ -1,4 +1,5 @@
 // @vitest-environment node
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +15,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom') as Jsd
 const electron = vi.hoisted(() => {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const windows: FakeWindow[] = [];
+  const pageScript = vi.fn((_code: string): Promise<unknown> => Promise.resolve(true));
   interface FakeWindow {
     options: Record<string, unknown>;
     url: string;
@@ -24,11 +26,14 @@ const electron = vi.hoisted(() => {
   }
   class BrowserWindow {
     private readonly state: FakeWindow;
-    readonly webContents: { on: (event: string, cb: (...args: unknown[]) => void) => void };
+    readonly webContents: { on: (event: string, cb: (...args: unknown[]) => void) => void; mainFrame: { executeJavaScript: (code: string) => Promise<unknown> } };
     constructor(options: Record<string, unknown>) {
       this.state = { options, url: '', closed: false, shown: false, events: new Map(), contentEvents: new Map() };
       windows.push(this.state);
-      this.webContents = { on: (event, cb) => void this.state.contentEvents.set(event, cb) };
+      this.webContents = {
+        on: (event, cb) => void this.state.contentEvents.set(event, cb),
+        mainFrame: { executeJavaScript: (code) => pageScript(code) },
+      };
     }
     on(event: string, cb: (...args: unknown[]) => void) {
       this.state.events.set(event, cb);
@@ -51,6 +56,7 @@ const electron = vi.hoisted(() => {
   return {
     handlers,
     windows,
+    pageScript,
     BrowserWindow,
     ipcMain: { handle: (channel: string, fn: (...args: unknown[]) => unknown) => void handlers.set(channel, fn) },
     screen: { getDisplayNearestPoint: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } })) },
@@ -62,16 +68,20 @@ const electron = vi.hoisted(() => {
 });
 
 vi.mock('electron', () => ({ ipcMain: electron.ipcMain, BrowserWindow: electron.BrowserWindow, screen: electron.screen }));
+const font = vi.hoisted(() => ({ script: null as string | null, load: vi.fn(() => Promise.resolve()) }));
+vi.mock('../menu-font.js', () => ({ loadMenuFont: font.load, menuFontScript: () => font.script }));
 vi.mock('../../services/state.js', () => ({
   AppState: { getInstance: () => ({ getMainWindow: () => electron.parent }) },
 }));
 
 import {
   MENU_METRICS,
+  MENU_SHADOWS,
   MODERN_MENU_COLORS,
   buildMenuHtml,
   buildMenuModel,
   escapeHtml,
+  estimateTextWidth,
   layoutMenu,
   menuColors,
   registerMenuHandlers,
@@ -80,7 +90,7 @@ import {
 } from '../menu.js';
 
 const WORK_AREA = { x: 0, y: 0, width: 1920, height: 1080 };
-const M = MENU_METRICS.shadowMargin;
+const { top: TOP, side: SIDE, bottom: BOTTOM } = MENU_METRICS.shadow;
 const W = MENU_METRICS.minWidth;
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M0 0h16v16H0z"></path></svg>';
 const CLEAN_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16"><path d="M0 0h16v16H0z"></path></svg>';
@@ -194,6 +204,7 @@ describe('menuColors', () => {
   const valid = {
     overlay: '#101112',
     overlayBorder: '#202122',
+    ink: '#212223',
     inkSecondary: '#303132',
     inkMuted: '#404142',
     hoverBg: '#505152',
@@ -223,27 +234,41 @@ describe('menuColors', () => {
     expect(menuColors('x', 'sepia')).toEqual(MODERN_MENU_COLORS.dark);
   });
 
-  it("falls back to Modern's overlay colors, with the neutral hover of design system v2", () => {
-    expect(MODERN_MENU_COLORS.dark).toEqual({
-      overlay: '#202122',
-      overlayBorder: '#2a2b2c',
-      inkSecondary: '#b4b4b4',
-      inkMuted: '#8c8c8c',
-      hoverBg: '#323334',
-      danger: '#f48771',
-      dangerHover: '#352b2a',
-      divider: '#2a2b2c',
+  /** One of the app's tokens as #rrggbb, its alpha flattened over the menu's surface, as the renderer sends it. */
+  const tokens = JSON.parse(fs.readFileSync(new URL('../../../design-system/tokens/tokens.json', import.meta.url), 'utf8')) as Record<'light' | 'dark', Record<string, string>>;
+  const channels = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  const flat = (mode: 'light' | 'dark', token: string) => {
+    const [color, under] = [tokens[mode][token], channels(tokens[mode]['--c-overlay'])];
+    const alpha = color.length === 9 ? Number.parseInt(color.slice(7), 16) / 255 : 1;
+    return `#${channels(color).map((c, i) => Math.round(c * alpha + under[i] * (1 - alpha)).toString(16).padStart(2, '0')).join('')}`;
+  };
+
+  it.each(['light', 'dark'] as const)("falls back to the design system's own colors and shadow in %s mode", (mode) => {
+    expect(MODERN_MENU_COLORS[mode]).toEqual({
+      overlay: flat(mode, '--c-overlay'),
+      overlayBorder: flat(mode, '--c-overlay-line'),
+      ink: flat(mode, '--c-ink'),
+      inkSecondary: flat(mode, '--c-ink-secondary'),
+      inkMuted: flat(mode, '--c-ink-muted'),
+      hoverBg: flat(mode, '--c-menu-hover-bg'),
+      danger: flat(mode, '--c-danger'),
+      dangerHover: flat(mode, '--c-menu-danger-hover-bg'),
+      divider: flat(mode, '--c-hairline'),
     });
-    expect(MODERN_MENU_COLORS.light).toEqual({
-      overlay: '#fafafd',
-      overlayBorder: '#e4e5e6',
-      inkSecondary: '#4a4a4a',
-      inkMuted: '#6b6b6b',
-      hoverBg: '#e6e6e9',
-      danger: '#ad0707',
-      dangerHover: '#f2e2e4',
-      divider: '#f0f1f2',
-    });
+    expect(MENU_SHADOWS[mode]).toBe(tokens[mode]['--c-shadow-overlay']);
+  });
+
+  it.each([
+    ['darwin', 'macos'],
+    ['win32', 'windows'],
+    ['linux', 'linux'],
+  ] as const)("writes a menu on %s in the design system's font stack for that system", (platform, system) => {
+    const { systems } = JSON.parse(fs.readFileSync(new URL('../../../design-system/tokens/tokens.json', import.meta.url), 'utf8')) as { systems: Record<string, Record<string, string>> };
+    const model = buildMenuModel(items(1));
+    const layout = layoutMenu(model, { x: 10, y: 10, anchorRight: false, workArea: WORK_AREA });
+    const html = buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.dark, shadow: MENU_SHADOWS.dark, chevronSvg: null, platform });
+    const families = (stack: string) => stack.split(',').map((name) => name.trim());
+    expect(families(/body\{[^}]*?font-family:([^;}]+)/.exec(html)![1])).toEqual(families(systems[system]['--c-font-ui']));
   });
 
   it('holds only #rrggbb values in the built-in sets', () => {
@@ -258,23 +283,23 @@ describe('layoutMenu', () => {
   const chrome = 2 * MENU_METRICS.border + 2 * MENU_METRICS.padding;
   const plain = buildMenuModel(items(4));
   const H = 4 * MENU_METRICS.row + chrome;
-  const grow = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x - M, y: r.y - M, width: r.width + 2 * M, height: r.height + 2 * M });
+  const grow = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x - SIDE, y: r.y - TOP, width: r.width + 2 * SIDE, height: r.height + TOP + BOTTOM });
 
-  it('measures rows, separators and headers at 28, 9 and 28 plus the container chrome', () => {
+  it('measures rows, separators and headers at 30, 9 and 28 plus the container chrome', () => {
     const model = buildMenuModel([
       { id: 'h', label: 'H', type: 'header' },
       { id: 'a', label: 'A' },
       { id: 's', label: '', type: 'separator' },
       { id: 'b', label: 'B' },
     ]);
-    expect(layoutMenu(model, { x: 10, y: 10, anchorRight: false, workArea: WORK_AREA }).main.height).toBe(28 + 28 + 9 + 28 + chrome);
+    expect(layoutMenu(model, { x: 10, y: 10, anchorRight: false, workArea: WORK_AREA }).main.height).toBe(28 + 30 + 9 + 30 + chrome);
     expect(chrome).toBe(10);
   });
 
-  it('keeps the visible menu at the click point and grows the window by 12 on each side', () => {
+  it('keeps the visible menu at the click point and grows the window by the room its shadow needs', () => {
     const layout = layoutMenu(plain, { x: 100, y: 200, anchorRight: false, workArea: WORK_AREA });
     expect(layout.main).toEqual({ x: 100, y: 200, width: W, height: H });
-    expect(layout.window).toEqual({ x: 88, y: 188, width: W + 24, height: H + 24 });
+    expect(layout.window).toEqual({ x: 88, y: 188, width: W + 24, height: H + 12 + 20 });
   });
 
   it('flips left and up using the visible rect', () => {
@@ -286,20 +311,20 @@ describe('layoutMenu', () => {
   it('does not flip when only the shadow margin crosses the edge', () => {
     const layout = layoutMenu(plain, { x: 1920 - W, y: 1080 - H, anchorRight: false, workArea: WORK_AREA });
     expect(layout.main).toEqual({ x: 1920 - W, y: 1080 - H, width: W, height: H });
-    expect(layout.window.x + layout.window.width).toBe(1920 + M);
+    expect(layout.window.x + layout.window.width).toBe(1920 + SIDE);
   });
 
   it('anchors the right edge at x in anchorRight mode', () => {
     const layout = layoutMenu(plain, { x: 500, y: 40, anchorRight: true, workArea: WORK_AREA });
     expect(layout.main.x).toBe(500 - W);
-    expect(layout.window.x).toBe(500 - W - M);
+    expect(layout.window.x).toBe(500 - W - SIDE);
   });
 
   it('clamps the visible rect into the work area of any display', () => {
     const secondary = { x: -1920, y: 0, width: 1920, height: 1080 };
     const layout = layoutMenu(plain, { x: -1900, y: 5, anchorRight: true, workArea: secondary });
     expect(layout.main.x).toBe(-1920);
-    expect(layout.window.x).toBe(-1920 - M);
+    expect(layout.window.x).toBe(-1920 - SIDE);
     const tall = buildMenuModel(items(60));
     const clamped = layoutMenu(tall, { x: 10, y: 900, anchorRight: false, workArea: WORK_AREA });
     expect(clamped.main.y).toBe(0);
@@ -315,7 +340,7 @@ describe('layoutMenu', () => {
     const subH = 2 * MENU_METRICS.row + chrome;
     const overlap = MENU_METRICS.submenuOverlap;
 
-    it('opens to the right, level with its parent row, and grows the union by 12', () => {
+    it('opens to the right, level with its parent row, and grows the union by the room its shadow needs', () => {
       const layout = layoutMenu(model, { x: 100, y: 100, anchorRight: false, workArea: WORK_AREA });
       expect(layout.main).toEqual({ x: 100, y: 100, width: W, height: mainH });
       expect(layout.submenus).toEqual([{ x: 100 + W - overlap, y: 100 + MENU_METRICS.row, width: W, height: subH }]);
@@ -327,8 +352,8 @@ describe('layoutMenu', () => {
       const layout = layoutMenu(model, { x: 1600, y: 100, anchorRight: false, workArea: WORK_AREA });
       expect(layout.main.x).toBe(1600);
       expect(layout.submenus[0].x).toBe(1600 - W + overlap);
-      expect(layout.window.x).toBe(1600 - W + overlap - M);
-      expect(layout.window.x + layout.window.width).toBe(1600 + W + M);
+      expect(layout.window.x).toBe(1600 - W + overlap - SIDE);
+      expect(layout.window.x + layout.window.width).toBe(1600 + W + SIDE);
     });
 
     it('keeps the submenu inside the bottom of the work area', () => {
@@ -351,12 +376,12 @@ describe('menu width', () => {
   });
 
   it('widens a menu whose longest label would be cut off at 220', () => {
-    // The label measures 177px at 13px in the macOS system font; the row adds 2 + 8 + 16 + 16 + 8 around it.
+    // The label measures 179px at 13px in Inter; the row adds 2 + 8 + 16 + 16 + 8 around it.
     const w = width([
       { id: 'hd', label: 'Local mode', type: 'header' },
       { id: 'signin', label: 'Sign in to start a free Pro trial', iconSvg: ICON },
     ]);
-    expect(w).toBeGreaterThanOrEqual(177 + 50);
+    expect(w).toBeGreaterThanOrEqual(179 + 50);
     expect(w).toBeLessThanOrEqual(260);
   });
 
@@ -364,6 +389,33 @@ describe('menu width', () => {
     expect(width([{ id: 'hd', label: 'chris.vautour.long.address@example-company.com (Offline)', type: 'header' }, ...items(1)])).toBe(320);
     expect(width([{ id: 'w', label: 'WWWWWWWWWWWWWWWW' }])).toBeGreaterThan(220);
     expect(width([{ id: 'cjk', label: '连接到远程桌面服务器并打开会话窗口' }])).toBeGreaterThan(220);
+  });
+
+  // Measured in Chrome at 13px: in Inter, and in the macOS system font that stands in for it.
+  it.each([
+    ['Open session', 84, 82],
+    ['Sign in to start a free Pro trial', 179, 177],
+    ['Copy the connection string to the clipboard', 266, 263],
+    ['WWWWWWWW MMMM', 155, 149],
+    ['10.0.10.144:44444', 111, 113],
+    ['Größe ändern Ü', 98, 96],
+    ['Подключиться к удалённому рабочему столу', 292, 288],
+    ['Щёлкните мышью', 116, 114],
+    ['Ελληνικά γράμματα', 125, 118],
+    ['连接到远程桌面服务器', 133, 129],
+    ['新しいフォルダー', 103, 102],
+    ['새 폴더 만들기', 75, 75],
+    ['👨‍👩‍👧 Family 🖥️ 🇨🇦', 99, 97],
+  ])('gives "%s" the room it needs and little more', (label, inter, system) => {
+    const estimate = estimateTextWidth(label, 13);
+    expect(estimate).toBeGreaterThanOrEqual(Math.max(inter, system));
+    expect(estimate).toBeLessThanOrEqual(inter * 1.25);
+  });
+
+  it('keeps room for the chevron and the space before it', () => {
+    const label = 'Copy the connection string to';
+    const plain = width([{ id: 'a', label }]);
+    expect(width([{ id: 'a', label, children: items(1) }])).toBe(plain + 8 + 16 + 12);
   });
 
   it('places a wider submenu beside its parent by its own width', () => {
@@ -380,7 +432,7 @@ describe('buildMenuHtml', () => {
   const render = (input: unknown[], chevronSvg: string | null = null) => {
     const model = buildMenuModel(input);
     const layout = layoutMenu(model, { x: 100, y: 100, anchorRight: false, workArea: WORK_AREA });
-    return buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.dark, chevronSvg, platform: 'linux' });
+    return buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.dark, shadow: MENU_SHADOWS.dark, chevronSvg, platform: 'linux' });
   };
 
   it('escapes labels and never writes ids into the page', () => {
@@ -396,28 +448,50 @@ describe('buildMenuHtml', () => {
     expect(html).toContain('data-i="0"');
   });
 
-  it('uses the spec sizes, font and colors', () => {
+  it("draws the design system's Menu: its sizes, corners, font and colors", () => {
     const c = MODERN_MENU_COLORS.dark;
     const html = render(items(2));
     expect(html).toContain(`width:${W}px`);
     expect(html).not.toMatch(/\.m,\.sm\{[^}]*width:/);
-    expect(html).toMatch(/\.i\{[^}]*height:28px;margin:0 4px;padding:0 8px;border-radius:6px;gap:8px;font-size:13px;line-height:28px/);
-    expect(html).toMatch(/\.sep\{height:1px;margin:4px 0;background:#2a2b2c\}/i);
-    expect(html).toMatch(/\.hd\{[^}]*height:28px;[^}]*font-size:12px;font-weight:600;[^}]*color:#8c8c8c/i);
+    expect(html).toMatch(/\.i\{[^}]*height:30px;margin:0 4px;padding:0 8px;border-radius:8px;gap:8px;font-size:13px;line-height:20px/);
+    expect(html).toContain(`.sep{height:1px;margin:4px 0;background:${c.divider}}`);
+    expect(html).toMatch(new RegExp(`\\.hd\\{height:28px;[^}]*font-size:12px;font-weight:600;[^}]*color:${c.inkMuted}`));
     expect(html).not.toMatch(/uppercase/);
-    expect(html).toContain('-apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", system-ui, Ubuntu, sans-serif');
-    expect(html).toContain('box-shadow:0 0 12px rgba(0,0,0,.14)');
+    expect(html).toContain(`border-radius:10px;box-shadow:${MENU_SHADOWS.dark}`);
     expect(html).toContain(`background:${c.overlay};border:1px solid ${c.overlayBorder};border-radius:10px`);
-    expect(html).toContain(`color:${c.inkSecondary}`);
+    expect(html).toMatch(new RegExp(`\\.i\\{[^}]*color:${c.ink};`));
     expect(html).toContain(`.i.o,.i.a{background:${c.hoverBg}}`);
-    expect(html).not.toContain('outline');
     expect(html).toContain(`.i.d{color:${c.danger}}`);
     expect(html).toContain(`.i.d.a{background:${c.dangerHover}}`);
     expect(html).toContain(`.ic{display:flex;flex-shrink:0;width:16px;height:16px;color:${c.inkMuted}}`);
   });
 
+  it('lights a row by its fill alone, and by a line only where the system takes fills away', () => {
+    const [plain, contrast] = render(items(2)).split('@media (forced-colors:active)');
+    expect(plain).not.toContain('outline');
+    expect(contrast).toContain('.i.a{outline:2px solid Highlight');
+    expect(contrast).toContain('.sep{background:CanvasText}');
+  });
+
+  it.each([
+    ['darwin', '"Inter",-apple-system, BlinkMacSystemFont, sans-serif'],
+    ['win32', '"Inter","Segoe UI Variable", "Segoe UI", sans-serif'],
+    ['linux', '"Inter",system-ui, "Ubuntu", "Droid Sans", sans-serif'],
+  ] as const)("puts %s's own fonts behind Inter", (platform, stack) => {
+    const model = buildMenuModel(items(1));
+    const layout = layoutMenu(model, { x: 0, y: 0, anchorRight: false, workArea: WORK_AREA });
+    const html = buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.light, shadow: MENU_SHADOWS.light, chevronSvg: null, platform });
+    expect(html).toContain(`font-family:${stack};`);
+    // As the app's own pages do it on macOS (tokens/base.css).
+    expect(html.includes('-webkit-font-smoothing:antialiased')).toBe(platform === 'darwin');
+  });
+
+  it('loads nothing from anywhere', () => {
+    expect(render(items(1))).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"`);
+  });
+
   it('places the main menu at the shadow margin inside the window, at its own width', () => {
-    expect(render(items(1))).toContain(`class="m" role="menu" style="left:${M}px;top:${M}px;width:${W}px"`);
+    expect(render(items(1))).toContain(`class="m" role="menu" style="left:${SIDE}px;top:${TOP}px;width:${W}px"`);
   });
 
   it('gives a submenu its own width', () => {
@@ -438,21 +512,13 @@ describe('buildMenuHtml', () => {
     expect(html).toContain(`<span class="ch">${CLEAN_ICON}</span>`);
     expect(html).not.toContain('aria-hidden');
   });
-
-  it('adds the macOS corner smoothing only on darwin', () => {
-    const model = buildMenuModel(items(1));
-    const layout = layoutMenu(model, { x: 0, y: 0, anchorRight: false, workArea: WORK_AREA });
-    const colors = MODERN_MENU_COLORS.light;
-    expect(buildMenuHtml({ model, layout, colors, chevronSvg: null, platform: 'darwin' })).toContain('-electron-corner-smoothing:system-ui');
-    expect(buildMenuHtml({ model, layout, colors, chevronSvg: null, platform: 'win32' })).not.toContain('corner-smoothing');
-  });
 });
 
 describe('the menu page', () => {
   function openPage(input: unknown[]) {
     const model = buildMenuModel(input);
     const layout = layoutMenu(model, { x: 100, y: 100, anchorRight: false, workArea: WORK_AREA });
-    const html = buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.dark, chevronSvg: null, platform: 'linux' });
+    const html = buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.dark, shadow: MENU_SHADOWS.dark, chevronSvg: null, platform: 'linux' });
     const logs: string[] = [];
     const virtualConsole = new VirtualConsole();
     virtualConsole.on('log', (message: unknown) => logs.push(String(message)));
@@ -476,6 +542,17 @@ describe('the menu page', () => {
     { id: 's2', label: '', type: 'separator' },
     { id: 'last', label: 'Last', variant: 'danger' },
   ];
+
+  it('shows the whole of a label that is cut off as a tooltip, and none for one that fits', () => {
+    const page = openPage([{ id: 'a', label: 'Short' }, { id: 'b', label: 'A label that does not fit' }]);
+    const [short, long] = [...page.document.querySelectorAll('.l')] as HTMLElement[];
+    Object.defineProperty(long, 'scrollWidth', { value: 400 });
+    page.mouse('mouseover', short);
+    page.mouse('mouseover', long);
+    expect(short.title).toBe('');
+    expect(long.title).toBe('A label that does not fit');
+    page.close();
+  });
 
   it('dismisses on a mousedown in the transparent margin', () => {
     const page = openPage(MIXED);
@@ -593,6 +670,127 @@ describe('the menu page', () => {
   });
 });
 
+describe("the menu's opening motion", () => {
+  const read = (file: string) => fs.readFileSync(new URL(`../../../design-system/tokens/${file}`, import.meta.url), 'utf8');
+  const token = (name: string) => new RegExp(`${name}: ([^;]+);`).exec(read('core.css'))![1];
+  const render = (at = { x: 100, y: 100, anchorRight: false }, input: unknown[] = items(2)) => {
+    const model = buildMenuModel(input);
+    const layout = layoutMenu(model, { ...at, workArea: WORK_AREA });
+    return buildMenuHtml({ model, layout, colors: MODERN_MENU_COLORS.dark, shadow: MENU_SHADOWS.dark, chevronSvg: null, platform: 'linux' });
+  };
+  const load = (html: string) => new JSDOM(html, { runScripts: 'dangerously', virtualConsole: new VirtualConsole() }).window;
+  const cornerOf = (html: string, panel: string) => load(html).document.querySelector(panel)!.getAttribute('data-from');
+  /** The rules that only apply to someone who has not asked for less motion, and everything else. */
+  const split = (html: string) => {
+    const moving = html.split('\n').filter((line) => line.startsWith('@media (prefers-reduced-motion:no-preference)'));
+    return { moving: moving.join('\n'), still: html.split('\n').filter((line) => !moving.includes(line) && !line.startsWith('@keyframes')).join('\n') };
+  };
+
+  it("opens as the app's own menu does: its keyframes, time and easing, on opacity and size alone", () => {
+    const popIn = /@keyframes cv-pop-in \{\s*from \{\s*opacity: 0;\s*transform: (scale\([\d.]+\));/.exec(read('parts.css'))![1];
+    const html = render();
+    expect(html).toContain(`@keyframes pop{from{opacity:0;transform:${popIn}}}`);
+    expect(split(html).moving).toContain(`.m,.sm{animation:pop ${token('--c-motion-open')} ${token('--c-ease-out')} backwards}`);
+  });
+
+  it('is held at its first frame until the page is told that its window is up', () => {
+    expect(split(render()).moving).toContain('body:not(.play) .m{animation-play-state:paused}');
+  });
+
+  it('moves nothing for someone who asked for less motion, and never hides the menu from them', () => {
+    const { still } = split(render());
+    expect(still).not.toMatch(/animation|transition|opacity:/);
+  });
+
+  it.each([
+    ['below and right of the pointer', { x: 100, y: 100, anchorRight: false }, 'top left'],
+    ['hung from its right edge', { x: 900, y: 100, anchorRight: true }, 'top right'],
+    ['flipped left and up at the screen corner', { x: 1900, y: 1070, anchorRight: false }, 'bottom right'],
+    ['flipped up at the bottom edge', { x: 100, y: 1070, anchorRight: false }, 'bottom left'],
+  ])('grows from the pointer when it opens %s', (_case, at, corner) => {
+    const html = render(at);
+    expect(cornerOf(html, '.m')).toBe(corner);
+    expect(html).toContain(`[data-from="${corner}"]{transform-origin:${corner}}`);
+  });
+
+  it('grows a side menu from the side its parent is on', () => {
+    const withSide = [{ id: 'p', label: 'P', children: items(2) }];
+    expect(cornerOf(render({ x: 100, y: 100, anchorRight: false }, withSide), '.sm')).toBe('top left');
+    expect(cornerOf(render({ x: 1600, y: 100, anchorRight: false }, withSide), '.sm')).toBe('top right');
+  });
+
+  it('starts itself if the app never says the window is up, so a menu is never left unseen', async () => {
+    const page = load(render());
+    expect(page.document.body.classList.contains('play')).toBe(false);
+    await vi.waitFor(() => expect(page.document.body.classList.contains('play')).toBe(true), { timeout: 2000 });
+    page.close();
+  });
+
+  it('takes keys and clicks before the motion starts', () => {
+    const logs: string[] = [];
+    const virtualConsole = new VirtualConsole();
+    virtualConsole.on('log', (message: unknown) => logs.push(String(message)));
+    const { document, KeyboardEvent, MouseEvent, close } = new JSDOM(render(), { runScripts: 'dangerously', virtualConsole }).window;
+    expect(document.body.classList.contains('play')).toBe(false);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    document.querySelectorAll('.i')[1].dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(logs).toEqual(['__MENU__:0', '__MENU__:1']);
+    close();
+  });
+
+  describe('in its window', () => {
+    registerMenuHandlers();
+    const handler = electron.handlers.get('show_context_menu_popup')!;
+    const open = () => {
+      electron.windows.length = 0;
+      electron.pageScript.mockClear();
+      const pending = handler({}, { items: items(1), x: 0, y: 0 }) as Promise<string | null>;
+      const win = electron.windows[0];
+      const close = async () => {
+        win.events.get('blur')!();
+        await pending;
+      };
+      return { win, close };
+    };
+    /** What the scripts sent to the window do to its page. */
+    const played = (win: { url: string }) => {
+      const page = load(decodeURIComponent(win.url.replace('data:text/html;charset=utf-8,', '')));
+      for (const [code] of electron.pageScript.mock.calls) (page as unknown as { eval(code: string): void }).eval(code);
+      const playing = page.document.body.classList.contains('play');
+      page.close();
+      return playing;
+    };
+
+    it('starts the motion when the window shows, not while it is still hidden', async () => {
+      font.script = null;
+      const { win, close } = open();
+      expect(electron.pageScript).not.toHaveBeenCalled();
+      win.contentEvents.get('did-finish-load')!();
+      expect(win.shown).toBe(true);
+      expect(played(win)).toBe(true);
+      await close();
+    });
+
+    it('does not wait for the motion to start before showing', async () => {
+      font.script = null;
+      electron.pageScript.mockReturnValueOnce(new Promise(() => undefined));
+      const { win, close } = open();
+      win.contentEvents.get('did-finish-load')!();
+      expect(win.shown).toBe(true);
+      await close();
+    });
+
+    it('closes the moment an item is chosen', async () => {
+      font.script = null;
+      const { win } = open();
+      win.contentEvents.get('did-finish-load')!();
+      win.contentEvents.get('console-message')!({ message: '__MENU__:0' });
+      expect(win.closed).toBe(true);
+    });
+  });
+});
+
 describe('show_context_menu_popup', () => {
   registerMenuHandlers();
   const handler = electron.handlers.get('show_context_menu_popup')!;
@@ -602,14 +800,71 @@ describe('show_context_menu_popup', () => {
 
   beforeEach(() => {
     electron.windows.length = 0;
+    electron.pageScript.mockClear();
+    font.load.mockClear();
+    font.script = null;
   });
 
-  it('sizes the window as the visible menu grown by 12, at the zoomed click point', async () => {
+  describe('its font', () => {
+    const open = () => {
+      const pending = show({ items: items(1), x: 0, y: 0 });
+      const win = lastWindow();
+      win.contentEvents.get('did-navigate')!();
+      win.contentEvents.get('did-finish-load')!();
+      const close = async () => {
+        win.events.get('blur')!();
+        await pending;
+      };
+      return { win, close };
+    };
+
+    it('shows right away in the system font, and asks for the font again, while it has not arrived', async () => {
+      const { win, close } = open();
+      expect(win.shown).toBe(true);
+      expect(electron.pageScript.mock.calls.flat().filter((code) => code.includes('FontFace') || code === 'add the font')).toEqual([]);
+      expect(font.load).toHaveBeenCalledTimes(1);
+      await close();
+    });
+
+    it('hands the font to the page and shows the menu once text can use it', async () => {
+      font.script = 'add the font';
+      let arrived: (value: unknown) => void = () => undefined;
+      electron.pageScript.mockReturnValueOnce(new Promise((resolve) => (arrived = resolve)));
+      const { win, close } = open();
+      expect(electron.pageScript).toHaveBeenCalledWith('add the font');
+      expect(win.shown).toBe(false);
+      arrived(true);
+      await vi.waitFor(() => expect(win.shown).toBe(true));
+      expect(font.load).not.toHaveBeenCalled();
+      await close();
+    });
+
+    it('shows the menu when the font fails, and when it takes too long', async () => {
+      font.script = 'add the font';
+      electron.pageScript.mockRejectedValueOnce(new Error('bad font'));
+      const failed = open();
+      await vi.waitFor(() => expect(failed.win.shown).toBe(true));
+      expect(warn).toHaveBeenCalled();
+      await failed.close();
+
+      vi.useFakeTimers();
+      electron.pageScript.mockReturnValueOnce(new Promise(() => undefined));
+      const slow = open();
+      await vi.advanceTimersByTimeAsync(149);
+      expect(slow.win.shown).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(slow.win.shown).toBe(true);
+      vi.useRealTimers();
+      await slow.close();
+    });
+  });
+
+  it('sizes the window as the visible menu and its shadow, at the zoomed click point', async () => {
     const pending = show({ items: items(3), x: 100, y: 40, theme: 'dark' });
     const win = lastWindow();
     const H = 3 * MENU_METRICS.row + 10;
     // content origin (50, 60) + CSS point x zoom 1.25
-    expect(win.options).toMatchObject({ x: 175 - M, y: 110 - M, width: W + 2 * M, height: H + 2 * M, transparent: true, frame: false, hasShadow: false });
+    expect(win.options).toMatchObject({ x: 175 - SIDE, y: 110 - TOP, width: W + 2 * SIDE, height: H + TOP + BOTTOM, transparent: true, frame: false, hasShadow: false });
     expect(electron.screen.getDisplayNearestPoint).toHaveBeenCalledWith({ x: 175, y: 110 });
     win.contentEvents.get('did-finish-load')!();
     expect(win.shown).toBe(true);

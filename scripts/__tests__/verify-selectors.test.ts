@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 // hooks). `next` is the restyled markup with the data-cv-* hooks plus decoys: [data-decoy] elements
 // and [data-decoy-class] class tokens that keep an old styling class next to (earlier than, or nearer
 // than) the hooked element. The "clean" variant strips the decoys; "decoys" keeps them. The harness
-// reads hooks only (Appendix B, "Final"), so both variants resolve to the hooked elements and the old
+// reads hooks only, so both variants resolve to the hooked elements and the old
 // markup to nothing. [data-expect~=<key>] marks what a selector must resolve to, [data-from~=<key>]
 // where a closest() lookup starts, [data-root] the scope.
 
@@ -412,7 +412,7 @@ const same = (a: (Element | null)[], b: (Element | null)[]) => a.length === b.le
 // Attributes the markup carried before the restyle, which the old fixtures therefore still match.
 const KEPT_ATTRIBUTES = new Set(['sidebarOpen']);
 
-describe('hooks (Appendix B, "Final")', () => {
+describe('hooks', () => {
   it('has fixtures for every hook and reads only hooks', () => {
     expect(Object.keys(CASES).sort()).toEqual(Object.keys(S).sort());
     for (const p of Object.values(S)) {
@@ -468,7 +468,7 @@ describe('page helpers', () => {
   });
 });
 
-describe('dialog detection (8.3)', () => {
+describe('dialog detection', () => {
   it('openDialogs and dialogDetails list only visible dialogs with an aria-label', async () => {
     document.body.innerHTML = `<div data-dialog-content role="dialog" aria-labelledby="t"><h2 id="t">Unlock Vault</h2></div>
       <div role="dialog" aria-label="Vault open on another device">Use here instead</div><div hidden role="dialog" aria-label="Gone">x</div>`;

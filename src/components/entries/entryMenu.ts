@@ -106,7 +106,7 @@ export function folderMenuItems(f: FolderMenuFacts): PopupMenuItem[] {
 /** The menu of a multi-item selection. */
 export function multiSelectMenuItems(count: number): PopupMenuItem[] {
   return [
-    { id: "header", label: `${count} items selected`, type: "separator" },
+    { id: "header", label: `${count} items selected`, type: "header" },
     { id: "delete_multi", label: `Delete ${count} items`, variant: "danger", icon: "trash" },
   ];
 }

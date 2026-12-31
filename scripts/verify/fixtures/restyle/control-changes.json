@@ -1,0 +1,4 @@
+{
+  "about": "Changes to the control lists that the new design makes on purpose. The restyle suite expects them, and fails when one of them is not on the screen. Each delta names a screen (a list in controls/<area>.json), or several that change the same way, with the reason, and its changes: `remove` a run of listed controls and put `insert` in its place, or `insert` before the control `insertBefore`.",
+  "deltas": []
+}
