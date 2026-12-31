@@ -177,6 +177,7 @@ export interface DeletedItem {
   readonly row: RowKey;
   readonly title: string;
   readonly entryType: string | null;
+  readonly credentialType: string | null;
   readonly diedMs: number;
   readonly diedDev: Dev;
   readonly redacted: boolean;

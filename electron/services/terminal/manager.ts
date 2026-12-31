@@ -33,6 +33,7 @@ import type { ChatProvider } from '../chats/chat-events.js';
 import { agentTerminalActive, TerminalChats, type TerminalChatInfo } from './terminal-chats.js';
 import { RawOutput } from './raw-output.js';
 import { ScreenMirror, type ScreenSnapshot } from './screen-mirror.js';
+import { serverEndedReason } from './server-ended-reason.js';
 import {
   detectShellKind,
   newMarkerId,
@@ -43,6 +44,12 @@ import {
 } from './shell-wrapper.js';
 
 // ── Types ────────────────────────────────────────────────────────────
+
+/** How a session's shell or connection ended, as the window hears it. `ended`: on purpose, so its tab can close. */
+interface SessionEnd {
+  error: string | null;
+  ended: boolean;
+}
 
 interface SessionState {
   rawOutput: RawOutput;
@@ -60,6 +67,10 @@ interface SessionState {
   shellKind: ShellKind;
   exec: CommandExecution | null;
   closed: boolean;
+  /** Set once the shell or connection is gone; kept for a window that has not started reading yet. */
+  end: SessionEnd | null;
+  /** Closed by id: the caller sees to the tab, which may already hold the next connection. */
+  closedByCaller: boolean;
 }
 
 interface LocalShellEntry extends SessionState {
@@ -71,6 +82,9 @@ interface SshEntry extends SessionState {
   kind: 'ssh';
   session: SshSession;
   lastError: string | null;
+  personTyped: boolean;
+  /** The end of what was shown to the person, without the wrappers typed around an agent's commands. */
+  shownTail: string;
 }
 
 type SessionEntry = LocalShellEntry | SshEntry;
@@ -108,6 +122,8 @@ const POLL_MS = 50;
 const DEFAULT_IDLE_MS = 400;
 const SEND_KEYS_OUTPUT_CHARS = 16_000;
 const SCREEN_TAIL_LINES = 15;
+/** Room for the server's last lines, the blank ones and escape sequences among them. */
+const SHOWN_TAIL_CHARS = 4_096;
 const CTRL_C = 0x03;
 const COMMAND_GOING_OUT =
   'Nothing was sent. A command was sent to this session and has not started yet. Send the keys again when its ' +
@@ -115,9 +131,21 @@ const COMMAND_GOING_OUT =
 
 // xterm sends these when the terminal gains or loses focus (if the app asked for focus events).
 const FOCUS_REPORTS: ReadonlySet<string> = new Set(['\x1b[I', '\x1b[O']);
+// What else xterm sends on its own, answering the program: device, status, position, mode, size, colour and setting reports.
+const QUERY_REPLY = /^(?:\x1b\[[?>]?[\d;]*(?:c|n|R|t|\$y)|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)+$/;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * A shell that exits is taken as ended on purpose only when the person typed something. One that exits before that (a
+ * nologin account, a login script turning people away) stays up, saying what the server said, whatever its code.
+ */
+function sshEnd(entry: SshEntry, exitCode: number | null): SessionEnd {
+  if (entry.lastError !== null || exitCode === null) return { error: entry.lastError, ended: false };
+  if (entry.personTyped) return { error: null, ended: true };
+  return { error: serverEndedReason(exitCode, entry.shownTail), ended: false };
 }
 
 // ── TerminalManager ──────────────────────────────────────────────────
@@ -238,7 +266,10 @@ export class TerminalManager implements EndsSessions {
       this.ingest(entry, data);
       this.terminalChatList.printed(id);
     });
-    pty.pty.onExit(() => this.ended(id, entry));
+    pty.pty.onExit(({ exitCode }) => {
+      const error = exitCode !== 0 ? `Process exited with code ${exitCode}` : null;
+      this.ended(id, entry, { error, ended: false });
+    });
     this.answerQueries(id, entry);
     this.sessions.set(id, entry);
     return entry;
@@ -256,8 +287,13 @@ export class TerminalManager implements EndsSessions {
       kind: 'ssh',
       session,
       lastError: null,
+      personTyped: false,
+      shownTail: '',
       ...this.newState('posix'),
-      display: new DisplayFilter((text) => this.show(id, entry, text)),
+      display: new DisplayFilter((text) => {
+        entry.shownTail = (entry.shownTail + text).slice(-SHOWN_TAIL_CHARS);
+        this.show(id, entry, text);
+      }),
     };
 
     // Log SSH errors and capture for disconnect reporting
@@ -269,7 +305,7 @@ export class TerminalManager implements EndsSessions {
     // Attached BEFORE connect() so MOTD/banner data is never lost. The decoder
     // keeps multi-byte characters intact across chunk boundaries.
     session.on('data', (data: Buffer) => this.ingest(entry, decoder.write(data)));
-    session.on('close', () => this.ended(id, entry));
+    session.on('close', (exitCode: number | null) => this.ended(id, entry, sshEnd(entry, exitCode)));
     this.answerQueries(id, entry);
 
     this.connecting.add(session);
@@ -303,28 +339,25 @@ export class TerminalManager implements EndsSessions {
     if (entry.started) return; // idempotent
     entry.started = true;
 
-    if (entry.kind === 'local') {
-      entry.pty.pty.onExit(({ exitCode }) => {
-        this.removeSession(sessionId, entry);
-        this.sendStatus(sessionId, exitCode !== 0 ? `Process exited with code ${exitCode}` : null);
-      });
-    } else {
-      entry.session.on('close', () => {
-        this.removeSession(sessionId, entry);
-        this.sendStatus(sessionId, entry.lastError);
-      });
-    }
-
     // Replay display output produced before the renderer was listening
     for (const chunk of entry.preStartDisplay) {
       this.emitRaw(sessionId, chunk);
     }
     entry.preStartDisplay.length = 0;
+    if (entry.end) this.announceEnd(sessionId, entry, entry.end);
   }
 
   // ── Write / Resize / ReadBuffer / Close ──────────────────────────
 
+  /** The person's input, from the window or typed for them; an agent's goes through sendKeys. */
   write(sessionId: string, data: Uint8Array): void {
+    const entry = this.sessions.get(sessionId);
+    const text = Buffer.from(data).toString('utf-8');
+    if (entry?.kind === 'ssh' && !FOCUS_REPORTS.has(text) && !QUERY_REPLY.test(text)) entry.personTyped = true;
+    this.send(sessionId, data);
+  }
+
+  private send(sessionId: string, data: Uint8Array): void {
     const entry = this.sessions.get(sessionId);
     if (!entry) throw new Error(`Session ${sessionId} not found`);
 
@@ -378,10 +411,15 @@ export class TerminalManager implements EndsSessions {
     return this.requireSession(sessionId).mirror.snapshot(lines);
   }
 
+  /** Closes one session for a caller that takes its tab down or reuses it, so the window is told nothing more of it. */
   close(sessionId: string): void {
     const entry = this.sessions.get(sessionId);
     if (!entry) return; // already gone
+    entry.closedByCaller = true;
+    this.shut(sessionId, entry);
+  }
 
+  private shut(sessionId: string, entry: SessionEntry): void {
     if (entry.kind === 'local') {
       entry.pty.kill();
     } else {
@@ -450,7 +488,7 @@ export class TerminalManager implements EndsSessions {
     const entry = this.requireSession(sessionId);
     if (entry.exec?.goingOut && data.some((byte) => byte !== CTRL_C)) throw new TerminalError('SESSION_BUSY', COMMAND_GOING_OUT);
     if (opts.waitMs <= 0) {
-      this.write(sessionId, data);
+      this.send(sessionId, data);
       return { bytes_sent: data.length };
     }
 
@@ -469,7 +507,7 @@ export class TerminalManager implements EndsSessions {
     entry.closeListeners.add(onClose);
 
     try {
-      this.write(sessionId, data);
+      this.send(sessionId, data);
       const deadline = Date.now() + opts.waitMs;
       while (!closed && Date.now() < deadline) {
         if (lastOutputAt > 0 && Date.now() - lastOutputAt >= idleMs) break;
@@ -517,7 +555,9 @@ export class TerminalManager implements EndsSessions {
    */
   closeAgentTerminals(): void {
     this.agentEpoch += 1;
-    for (const id of [...this.agentSessionIds]) this.close(id);
+    for (const [id, entry] of [...this.sessions]) {
+      if (this.agentSessionIds.has(id)) this.shut(id, entry);
+    }
   }
 
   /** Changes each time every agent terminal is closed; see createAgentTerminal's `startedIn`. */
@@ -561,6 +601,8 @@ export class TerminalManager implements EndsSessions {
       shellKind,
       exec: null,
       closed: false,
+      end: null,
+      closedByCaller: false,
     };
   }
 
@@ -651,9 +693,16 @@ export class TerminalManager implements EndsSessions {
   }
 
   /** The shell or connection is gone, whether or not the window started reading it. */
-  private ended(sessionId: string, entry: SessionEntry): void {
+  private ended(sessionId: string, entry: SessionEntry, end: SessionEnd): void {
     this.notifyClosed(entry);
     if (this.sessions.get(sessionId) === entry) this.ends.report(sessionId, entry);
+    entry.end = end;
+    if (entry.started) this.announceEnd(sessionId, entry, end);
+  }
+
+  private announceEnd(sessionId: string, entry: SessionEntry, end: SessionEnd): void {
+    this.removeSession(sessionId, entry);
+    if (!entry.closedByCaller) this.sendStatus(sessionId, end);
   }
 
   private removeSession(sessionId: string, entry: SessionEntry): void {
@@ -674,13 +723,13 @@ export class TerminalManager implements EndsSessions {
     entry.mirror.dispose();
   }
 
-  private sendStatus(sessionId: string, error: string | null): void {
+  private sendStatus(sessionId: string, end: SessionEnd): void {
     const win = this.getMainWindow();
     if (win && !win.isDestroyed()) {
       win.webContents.send('terminal:status', {
         sessionId,
         status: 'disconnected',
-        error,
+        ...end,
       });
     }
   }
@@ -695,8 +744,8 @@ export class TerminalManager implements EndsSessions {
   /** Closes every session, also one that is still connecting (the last vault locked, or the app quits). */
   dispose(): void {
     this.connecting.clear();
-    for (const [id] of this.sessions) {
-      this.close(id);
+    for (const [id, entry] of this.sessions) {
+      this.shut(id, entry);
     }
   }
 }

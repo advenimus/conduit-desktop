@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import { deletedDto } from '../app-sync-dto-map.js';
 import { applyLocalWrites } from '../capture-local.js';
 import { regKey } from '../catalog.js';
 import { deriveEpochKeys, vhashOfValue } from '../hashing.js';
@@ -68,6 +69,16 @@ describe('listRecentlyDeleted (4.7)', () => {
     const erased = deletePermanently(state, [{ tbl: 1, rowId: 'Graved' }]);
     const item = listRecentlyDeleted(erased, NOW, false).find((i) => i.row.rowId === 'Graved');
     expect(item).toMatchObject({ title: '', entryType: null, redacted: true });
+  });
+  it('hands the window the credential type of a dead entry', () => {
+    const gw = buildState([killed(entry('GW', { entry_type: 'credential', credential_type: 'rd_gateway' }), NOW - DAY)]);
+    expect(deletedDto(gw, listRecentlyDeleted(gw, NOW, false))[0]).toMatchObject({ entryType: 'credential', credentialType: 'rd_gateway' });
+  });
+  it('carries the credential type of a dead entry until Delete permanently erases it', () => {
+    const gw = buildState([killed(entry('GW', { entry_type: 'credential', credential_type: 'rd_gateway' }), NOW - DAY)]);
+    expect(listRecentlyDeleted(gw, NOW, false)[0]).toMatchObject({ entryType: 'credential', credentialType: 'rd_gateway' });
+    const erased = deletePermanently(gw, [{ tbl: 1, rowId: 'GW' }]);
+    expect(listRecentlyDeleted(erased, NOW, false)[0]).toMatchObject({ entryType: null, credentialType: null, redacted: true });
   });
 });
 

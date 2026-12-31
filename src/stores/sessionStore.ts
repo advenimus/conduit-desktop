@@ -3,6 +3,7 @@ import { invoke } from "../lib/electron";
 import { disposeTerminalEntry } from "../components/sessions/TerminalView";
 import { disposeCommandEntry } from "../components/sessions/CommandView";
 import { isPinnedTab } from "../lib/dashboardSessions";
+import { closesTab, type SessionStop } from "../lib/sessionEnd";
 import { keepSame } from "./keepSame";
 
 export type SessionType = "local_shell" | "ssh" | "rdp" | "vnc" | "web" | "document" | "command" | "dashboard" | "chat";
@@ -202,28 +203,38 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   closeSession: async (id) => {
     if (isPinnedTab(id)) return;
     const session = get().sessions.find((s) => s.id === id);
-    try {
-      if (session?.type === "document" || session?.type === "dashboard") {
-        // No IPC cleanup needed
-      } else if (session?.type === "command") {
-        await invoke("command_cancel", { sessionId: id }).catch(() => {});
-        disposeCommandEntry(id);
-      } else if (session?.type === "web") {
-        await invoke("web_session_close", { sessionId: id });
-      } else if (session?.type === "rdp") {
-        await invoke("rdp_disconnect", { sessionId: id });
-      } else if (session?.type === "vnc") {
-        await invoke("vnc_disconnect", { sessionId: id });
-      } else {
-        await invoke("terminal_close", { sessionId: id });
-        disposeTerminalEntry(id);
-      }
-    } catch (error) {
-      console.error("Failed to close session:", error);
+    const type = session?.type;
+    // A pending SSH or web connection can replace this id while cleanup is waiting.
+    if (session?.status === "connecting" && (type === "ssh" || type === "web")) {
+      get().removeSession(id);
+      return releaseSession(id, type);
     }
+    // These hold nothing to end, so their tab goes at once.
+    if (type !== "document" && type !== "dashboard") await releaseSession(id, type);
     get().removeSession(id);
   },
 }));
+
+/** Ends what a connection, command or terminal holds, in the main process and in the window. Its tab is the caller's to remove. */
+export async function releaseSession(id: string, type: SessionType | undefined): Promise<void> {
+  try {
+    if (type === "command") {
+      await invoke("command_cancel", { sessionId: id }).catch(() => {});
+      disposeCommandEntry(id);
+    } else if (type === "web") {
+      await invoke("web_session_close", { sessionId: id });
+    } else if (type === "rdp") {
+      await invoke("rdp_disconnect", { sessionId: id });
+    } else if (type === "vnc") {
+      await invoke("vnc_disconnect", { sessionId: id });
+    } else {
+      await invoke("terminal_close", { sessionId: id });
+      disposeTerminalEntry(id);
+    }
+  } catch (error) {
+    console.error("Failed to close session:", error);
+  }
+}
 
 /** The main process closed a session (an agent's connection_close, a chat ending, a lock); its tab goes too. */
 export const SESSION_CLOSED_EVENT = "session:closed";
@@ -238,6 +249,27 @@ export function watchClosedSessions(): () => void {
     disposeOutput(session);
     useSessionStore.getState().removeSession(sessionId);
   });
+}
+
+/** A terminal's or a remote desktop's shell or connection stopped, whether or not anyone meant it to. */
+const SESSION_STATUS_EVENTS = ["terminal:status", "rdp:status"] as const;
+
+/**
+ * Closes the tab of a session that was ended on purpose and marks any other as disconnected. A reconnect ends the old
+ * connection itself, which is neither. Returns the unsubscribe function.
+ */
+export function watchStoppedSessions(): () => void {
+  const stopped = (payload: unknown) => {
+    const data = payload as SessionStop & { sessionId: string; status: string };
+    if (data.status !== "disconnected") return;
+    const store = useSessionStore.getState();
+    const session = store.sessions.find((s) => s.id === data.sessionId);
+    if (!session || session.metadata?.reconnecting) return;
+    if (closesTab(session, data)) void store.closeSession(session.id);
+    else store.updateSessionStatus(session.id, "disconnected", data.error);
+  };
+  const unwatch = SESSION_STATUS_EVENTS.map((event) => window.electron.on(event, stopped));
+  return () => unwatch.forEach((stop) => stop());
 }
 
 /** The main process opened a session for an agent (a chat's or an outside one's). */

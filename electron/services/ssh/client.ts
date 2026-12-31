@@ -71,7 +71,7 @@ export const SSH_KEX_ORDER: AlgorithmList<KexAlgorithm> = {
  *
  * Events:
  *  - 'data'  (data: Buffer)   — data received from the remote shell
- *  - 'close' ()               — session closed
+ *  - 'close' (exitCode: number | null) — session closed, reported once
  *  - 'error' (err: Error)     — non-fatal error
  */
 export class SshSession extends EventEmitter {
@@ -80,6 +80,9 @@ export class SshSession extends EventEmitter {
   private _connected = false;
   /** The host key this connection trusted; a re-key must show the same one. */
   private trustedFingerprint: string | null = null;
+  /** The shell's exit status; stays null when a signal killed it or the connection dropped first. */
+  private exitCode: number | null = null;
+  private closeReported = false;
 
   constructor(private config: SshConfig) {
     super();
@@ -144,11 +147,7 @@ export class SshSession extends EventEmitter {
       this.client.once('error', onError);
 
       // Listen for close after connection
-      this.client.on('close', () => {
-        this._connected = false;
-        this.channel = null;
-        this.emit('close');
-      });
+      this.client.on('close', () => this.reportClose());
 
       this.client.on('error', (err) => {
         this.emit('error', err);
@@ -258,16 +257,28 @@ export class SshSession extends EventEmitter {
             this.emit('data', data);
           });
 
+          channel.on('exit', (code: number | null) => {
+            this.exitCode = code;
+          });
+
           channel.on('close', () => {
-            this._connected = false;
-            this.channel = null;
-            this.emit('close');
+            this.reportClose();
+            this.client.end();
           });
 
           resolve();
         },
       );
     });
+  }
+
+  /** The connection can close before its channel does, so whichever comes first reports, once. */
+  private reportClose(): void {
+    this._connected = false;
+    this.channel = null;
+    if (this.closeReported) return;
+    this.closeReported = true;
+    this.emit('close', this.exitCode);
   }
 
   /** Write data to the remote shell. */

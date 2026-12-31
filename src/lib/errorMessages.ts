@@ -28,8 +28,14 @@ const POSSIBLE_LOCAL_NETWORK_BLOCK =
 
 /** Whether a connection error is worth checking the macOS permission for. */
 export function mayBeLocalNetworkBlock(raw: string): boolean {
-  return POSSIBLE_LOCAL_NETWORK_BLOCK.test(raw);
+  return !SERVER_ENDED.test(raw) && POSSIBLE_LOCAL_NETWORK_BLOCK.test(raw);
 }
+
+/**
+ * How the main process words a shell that exited before the person typed (server-ended-reason.ts): its own first line,
+ * then what the server printed. Those are the server's words, so none of the tables below may read them as an error.
+ */
+const SERVER_ENDED = /^(The server ended the session \(exit code \d+\)\.)(?:\n([\s\S]+))?$/;
 
 const patterns: [RegExp, string][] = [
   [/All configured authentication methods failed/i, "Authentication failed. Check your username, password, or SSH key."],
@@ -172,6 +178,8 @@ function rdpTablesFor(info: RdpConnectErrorInfo, gateway: boolean): [RegExp, str
 
 /** The error text without the code and hop marker the main process adds to RDP connect errors. */
 export function connectionErrorText(raw: string): string {
+  const serverEnded = SERVER_ENDED.exec(raw);
+  if (serverEnded) return serverEnded[2] ?? serverEnded[1];
   return parseRdpConnectError(raw).message;
 }
 
@@ -187,6 +195,8 @@ export interface FriendlyErrorOptions {
  * pattern matches.
  */
 export function friendlyConnectionError(raw: string, type?: SessionType, options?: FriendlyErrorOptions): string {
+  const serverEnded = SERVER_ENDED.exec(raw);
+  if (serverEnded) return serverEnded[1];
   if (LOCAL_NETWORK_BLOCKED.test(raw)) return LOCAL_NETWORK_MESSAGE;
 
   const info = parseRdpConnectError(raw);

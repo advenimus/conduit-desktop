@@ -1,4 +1,4 @@
-/** A command session the main process closes frees its terminal, as closing it from the window does. */
+/** A command session frees its terminal when it closes, from the main process or from the window. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const pushed = new Map<string, (payload: unknown) => void>();
@@ -44,5 +44,15 @@ describe("a command session the main process closed", () => {
     pushed.get(SESSION_CLOSED_EVENT)?.({ sessionId: VNC.id });
     expect(disposeCommandEntry).not.toHaveBeenCalled();
     stop();
+  });
+});
+
+describe("a command tab the person closes", () => {
+  it("cancels the command and frees its terminal", async () => {
+    await useSessionStore.getState().closeSession(COMMAND.id);
+
+    expect(vi.mocked(window.electron.invoke).mock.calls).toEqual([["command_cancel", { sessionId: COMMAND.id }]]);
+    expect(disposeCommandEntry).toHaveBeenCalledWith(COMMAND.id);
+    expect(useSessionStore.getState().sessions.map((s) => s.id)).toEqual([VNC.id]);
   });
 });

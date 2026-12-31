@@ -25,6 +25,7 @@ vi.mock("../../common/Toast", () => ({ toast: { success: vi.fn(), error: vi.fn()
 
 const PANE = "pane-1";
 const menu = vi.mocked(showContextMenu);
+const { addSession: realAddSession } = useSessionStore.getState();
 
 const SESSIONS: Session[] = [
   { id: "s-term", type: "local_shell", title: "Terminal", status: "connected" },
@@ -711,6 +712,52 @@ describe("PaneTabBar menus", () => {
       "rename", "reconnect", "view_info", "send_cad", "sep1", "copy_username", "copy_password",
       "sep2", "split_right", "split_down", "sep3", "close",
     ]);
+  });
+
+  it("offers no Reconnect while a tab's connect is still going, and offers it again once it is over", async () => {
+    let answer!: (id: string) => void;
+    vi.stubGlobal("electron", {
+      invoke: async (channel: string) => (channel === "ssh_session_create" ? new Promise((resolve) => (answer = resolve)) : null),
+      on: () => () => undefined,
+    });
+    useSessionStore.setState({ addSession: realAddSession });
+    const { container } = setup({ sessions: [], active: "" });
+    const tab = (id: string) => container.querySelector<HTMLElement>(`[data-cv-tab="${id}"]`)!;
+    let opening!: Promise<void>;
+    act(() => {
+      useEntryStore.setState({ entries: [{ id: "e-new", name: "nas-01", entry_type: "ssh", config: {} } as never] });
+      opening = useEntryStore.getState().openEntry("e-new");
+    });
+    await waitFor(() => expect(answer).toBeDefined());
+    const pendingId = useSessionStore.getState().sessions[0].id;
+    await waitFor(() => expect(tab(pendingId)).not.toBeNull());
+
+    expect((await openTabMenu(tab(pendingId))).map((i) => i.id)).not.toContain("reconnect");
+
+    await act(async () => {
+      answer("new-1");
+      await opening;
+    });
+    menu.mockClear();
+    expect((await openTabMenu(tab("new-1"))).map((i) => i.id)).toContain("reconnect");
+    vi.unstubAllGlobals();
+  });
+
+  it("says Reconnecting in the menu while a reconnect's connect is under way", async () => {
+    vi.stubGlobal("electron", {
+      invoke: async (channel: string) => (channel === "ssh_session_create" ? new Promise(() => undefined) : null),
+      on: () => () => undefined,
+    });
+    const { tab } = setup();
+    act(() => {
+      useEntryStore.setState({ entries: [{ id: "e-web", name: "web-01", entry_type: "ssh", config: {} } as never] });
+      void useEntryStore.getState().reconnectSession("s-web");
+    });
+    await waitFor(() => expect(useSessionStore.getState().sessions.find((s) => s.id === "s-web")?.status).toBe("connecting"));
+    await act(async () => undefined);
+
+    expect((await openTabMenu(tab("s-web"))).find((i) => i.id === "reconnect")?.label).toBe("Reconnecting...");
+    vi.unstubAllGlobals();
   });
 
   it("offers Move back to chat only on a chat's session popped out to a tab, and moves it back", async () => {

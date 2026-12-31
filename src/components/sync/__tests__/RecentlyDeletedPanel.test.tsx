@@ -6,7 +6,7 @@ import type { RecentlyDeletedItem } from "../../../types/sync";
 const invoke = vi.fn<(channel: string, args?: unknown) => Promise<unknown>>();
 
 function item(id: string, redacted: boolean): RecentlyDeletedItem {
-  return { row: { tbl: 1, rowId: id }, title: `item ${id}`, entryType: "ssh", diedMs: Date.now() - 60_000, deviceName: null, redacted };
+  return { row: { tbl: 1, rowId: id }, title: `item ${id}`, entryType: "ssh", credentialType: null, diedMs: Date.now() - 60_000, deviceName: null, redacted };
 }
 
 function showList(items: readonly RecentlyDeletedItem[]): void {
@@ -36,6 +36,30 @@ describe("RecentlyDeletedPanel", () => {
     showList([item("a", true), item("b", false)]);
     expect(await screen.findByText("item b")).toBeInTheDocument();
     expect(eraseAll()).toBeEnabled();
+  });
+
+  it("calls a deleted gateway RD Gateway, not Credential", async () => {
+    showList([{ ...item("gw", false), entryType: "credential", credentialType: "rd_gateway" }]);
+    expect(await screen.findByText(/· RD Gateway$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Credential/)).not.toBeInTheDocument();
+  });
+
+  it("draws a deleted gateway's chip in the gateway color, not the credential color", async () => {
+    showList([{ ...item("gw", false), entryType: "credential", credentialType: "rd_gateway" }]);
+    await screen.findByText("item gw");
+    expect(document.querySelector(".text-entry-rdp")).not.toBeNull();
+    expect(document.querySelector(".text-entry-credential")).toBeNull();
+  });
+
+  it.each([
+    ["a folder", { row: { tbl: 2 as const, rowId: "f" }, entryType: null }, /^Deleted 1 minute ago$/],
+    ["an erased entry", { entryType: null, redacted: true }, /^Erased permanently$/],
+  ])("names no type for %s, and draws it plain", async (_, fields, detail) => {
+    showList([{ ...item("a", false), ...fields }]);
+    await screen.findByText("item a");
+    expect(document.querySelector("[data-cv-row-detail]")?.textContent).toMatch(detail);
+    expect(document.querySelector("[class*='text-entry-']")).toBeNull();
+    expect(document.querySelector(".size-chip.text-ink-muted svg")).not.toBeNull();
   });
 
   it("disables it for an empty list", async () => {

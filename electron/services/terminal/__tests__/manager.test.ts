@@ -378,6 +378,260 @@ describe('TerminalManager session ends', () => {
   });
 });
 
+describe('TerminalManager tells the window how a session ended', () => {
+  interface Status { sessionId: string; status: string; error: string | null; ended: boolean }
+  let statuses: Status[];
+  let manager: Manager;
+
+  beforeEach(() => {
+    statuses = [];
+    const win = {
+      isDestroyed: () => false,
+      webContents: { send: (channel: string, payload: Status) => { if (channel === 'terminal:status') statuses.push(payload); } },
+    };
+    manager = new TerminalManager(() => win as never);
+  });
+
+  afterEach(() => manager.dispose());
+
+  async function openSsh() {
+    const id = await manager.createSshSession({ host: 'h', auth: { type: 'password', username: 'u', password: 'p' } });
+    return { id, ssh: fakes.FakeSshSession.last! };
+  }
+
+  const type = (id: string, text: string) => manager.write(id, new TextEncoder().encode(text));
+
+  it('says an SSH session whose shell exited by itself was ended on purpose', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, 'exit\r');
+
+    ssh.emit('close', 0);
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: null, ended: true }]);
+  });
+
+  it('says so for a non-zero exit too, which is the last command\'s status', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, 'exit\r');
+
+    ssh.emit('close', 130);
+
+    expect(statuses).toMatchObject([{ error: null, ended: true }]);
+  });
+
+  it('does not say so for a shell that exits before the person typed anything, whatever its code, so its message can be read', async () => {
+    const refused = await openSsh();
+    manager.startReading(refused.id);
+    refused.ssh.emit('close', 1);
+    const quiet = await openSsh();
+    manager.startReading(quiet.id);
+    quiet.ssh.emit('data', Buffer.from('Access closed for maintenance.\r\n'));
+    quiet.ssh.emit('close', 0);
+
+    expect(statuses).toMatchObject([
+      { ended: false },
+      { ended: false, error: 'The server ended the session (exit code 0).\nAccess closed for maintenance.' },
+    ]);
+  });
+
+  it.each([
+    ['device attributes', '\x1b[?1;2c'],
+    ['secondary device attributes', '\x1b[>0;276;0c'],
+    ['cursor position', '\x1b[24;80R'],
+    ['status', '\x1b[0n'],
+    ['a mode', '\x1b[?2004;2$y'],
+    ['a colour', '\x1b]11;rgb:0000/0000/0000\x1b\\'],
+    ['a setting', '\x1bP1$r0m\x1b\\'],
+    ['focus', '\x1b[I'],
+    ['two replies sent as one', '\x1b[?1;2c\x1b[24;80R'],
+  ])('does not take the terminal\'s own %s reply for typing', async (_, reply) => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, reply);
+
+    ssh.emit('close', 1);
+
+    expect(statuses).toMatchObject([{ ended: false }]);
+  });
+
+  it.each([['an arrow key', '\x1b[A'], ['a paste', '\x1b[200~exit 1\x1b[201~'], ['Ctrl+D', '\x04']])('takes %s for typing', async (_, keys) => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, keys);
+
+    ssh.emit('close', 1);
+
+    expect(statuses).toMatchObject([{ ended: true }]);
+  });
+
+  it.each([['before', 'ls\x1b[0n'], ['after', '\x1b[0nls']])('takes text typed %s a reply in the same write for typing', async (_, keys) => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    type(id, keys);
+
+    ssh.emit('close', 1);
+
+    expect(statuses).toMatchObject([{ ended: true }]);
+  });
+
+  it('says a write to a session that is gone did not find it', () => {
+    expect(() => type('gone', 'ls\r')).toThrow('Session gone not found');
+  });
+
+  it('gives no error for a local shell that exits cleanly, so its tab can close', () => {
+    const id = manager.createLocalShell(null, null);
+    manager.startReading(id);
+
+    fakes.state.lastPty!.exit(0);
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: null, ended: false }]);
+  });
+
+  it('does not take an agent\'s keys for the person\'s typing', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    await manager.sendKeys(id, new TextEncoder().encode('ls\r'), { waitMs: 0 });
+
+    ssh.emit('close', 1);
+
+    expect(ssh.written.map(String)).toEqual(['ls\r']);
+    expect(statuses).toMatchObject([{ ended: false }]);
+  });
+
+  it('tells the window of a session that ended before the window started reading it, once it does', async () => {
+    const { id, ssh } = await openSsh();
+    ssh.emit('data', Buffer.from('This account is currently not available.\r\n'));
+    ssh.emit('close', 1);
+    expect(statuses).toEqual([]);
+
+    manager.startReading(id);
+
+    expect(statuses).toMatchObject([{ sessionId: id, ended: false }]);
+    expect(manager.listSessions()).toEqual([]);
+  });
+
+  it('does the same for a local shell, which keeps its own rule for a clean exit', () => {
+    const id = manager.createLocalShell(null, null);
+    fakes.state.lastPty!.exit(1);
+
+    manager.startReading(id);
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: 'Process exited with code 1', ended: false }]);
+  });
+
+  describe('the reason on the screen of a shell that exited before the person typed', () => {
+    async function fails(output: string, exitCode = 1): Promise<string | null> {
+      const { id, ssh } = await openSsh();
+      manager.startReading(id);
+      if (output) ssh.emit('data', Buffer.from(output));
+      ssh.emit('close', exitCode);
+      return statuses.at(-1)!.error;
+    }
+
+    it('is what the server printed, after how the session ended', async () => {
+      expect(await fails('This account is currently not available.\r\n')).toBe(
+        'The server ended the session (exit code 1).\nThis account is currently not available.',
+      );
+    });
+
+    it('is only how it ended when the server printed nothing', async () => {
+      expect(await fails('', 127)).toBe('The server ended the session (exit code 127).');
+    });
+
+    it('keeps the last three lines as plain text', async () => {
+      expect(await fails('Welcome\r\n\x1b[1mone\x1b[0m\r\n\r\ntwo\r\n\x1b]0;title\x07three\r\n\r\n')).toBe(
+        'The server ended the session (exit code 1).\none\ntwo\nthree',
+      );
+    });
+
+    it('holds what a person would see of an agent\'s command, without the wrapper typed around it', async () => {
+      const { id, ssh } = await openSsh();
+      manager.startReading(id);
+      ssh.emit('data', Buffer.from('$ '));
+      await sleep(350);
+      const running = manager.execute(id, { command: 'logout-now', timeoutMs: 5_000, shell: 'auto' });
+      const typed = await waitFor(() => ssh.written.map(String).find((w) => w.includes('START')));
+      const marker = /__CONDUIT_%s_([a-f0-9]{12})__/.exec(typed)![1];
+      ssh.emit('data', Buffer.from(`${typed}\r\n__CONDUIT_START_${marker}__\r\nGoodbye.\r\n`));
+      ssh.emit('close', 3);
+      await running;
+
+      expect(statuses.at(-1)!.error).toBe('The server ended the session (exit code 3).\n$ logout-now\nGoodbye.');
+    });
+
+    it('drops the space around each line, and lines that are only space', async () => {
+      expect(await fails('one\r\n   two   \r\n   \r\n\t\r\nthree\r\n  \r\n')).toBe(
+        'The server ended the session (exit code 1).\none\ntwo\nthree',
+      );
+    });
+
+    it('keeps one of exactly 300 characters whole', async () => {
+      expect(await fails('y'.repeat(300))).toBe(`The server ended the session (exit code 1).\n${'y'.repeat(300)}`);
+    });
+
+    it('cuts a long one to its end', async () => {
+      const reason = await fails(`${'x'.repeat(5_000)} goodbye`);
+
+      expect(reason).toBe(`The server ended the session (exit code 1).\n...${'x'.repeat(289)} goodbye`);
+    });
+  });
+
+  it('says nothing more of a session closed by id, whose shell or connection closes only later', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    const shell = manager.createLocalShell(null, null);
+    manager.startReading(shell);
+    const pty = fakes.state.lastPty!;
+    const slow = vi.spyOn(ssh, 'close').mockImplementation(() => {});
+    fakes.state.ignoresHangup = false;
+
+    manager.close(id);
+    manager.close(shell);
+    ssh.emit('close', null);
+    pty.exit(1);
+
+    slow.mockRestore();
+    expect(statuses).toEqual([]);
+  });
+
+  it('still tells the window of the agent terminals closed all at once, when their programs exit later', () => {
+    fakes.state.ignoresHangup = true;
+    const agent = manager.createAgentTerminal({ command: 'claude', chatProvider: 'claude' });
+    const program = fakes.state.lastPty!;
+    manager.startReading(agent);
+
+    manager.closeAgentTerminals();
+    program.exit(0);
+
+    expect(statuses).toEqual([{ sessionId: agent, status: 'disconnected', error: null, ended: false }]);
+  });
+
+  it('still tells the window of the sessions closed all at once, which nobody else takes off the screen', async () => {
+    const { id, ssh } = await openSsh();
+    manager.startReading(id);
+    vi.spyOn(ssh, 'close').mockImplementationOnce(() => { queueMicrotask(() => ssh.emit('close', null)); });
+
+    manager.dispose();
+    await Promise.resolve();
+
+    expect(statuses).toEqual([{ sessionId: id, status: 'disconnected', error: null, ended: false }]);
+  });
+
+  it('does not say so for a shell that was killed or a link that dropped', async () => {
+    const killed = await openSsh();
+    manager.startReading(killed.id);
+    killed.ssh.emit('close', null);
+    const dropped = await openSsh();
+    manager.startReading(dropped.id);
+    dropped.ssh.emit('error', new Error('read ECONNRESET'));
+    dropped.ssh.emit('close', 0);
+
+    expect(statuses).toMatchObject([{ error: null, ended: false }, { error: 'read ECONNRESET', ended: false }]);
+  });
+});
+
 describe('TerminalManager session counts', () => {
   const typed = (manager: Manager, id: string, text: string) => manager.write(id, new TextEncoder().encode(text));
 

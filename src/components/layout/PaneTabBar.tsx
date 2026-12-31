@@ -15,7 +15,7 @@ import {
 } from "@conduit/design-system/icons";
 import { useSessionStore, type Session, type SessionType } from "../../stores/sessionStore";
 import { useLayoutStore, findLeaf } from "../../stores/layoutStore";
-import { useEntryStore } from "../../stores/entryStore";
+import { isConnectInFlight, useEntryStore } from "../../stores/entryStore";
 import { vaultEntriesOf, type VaultEntriesShape } from "../../stores/vault-entries";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useChatTitles } from "../../stores/chatListStore";
@@ -84,7 +84,10 @@ function tabMenuItems(session: Session | undefined, entry: EntryMeta | undefined
   const items: PopupMenuItem[] = [{ id: "rename", label: "Rename", icon: "textCursor" }];
   if (entryId && session?.type !== "dashboard" && session?.type !== "document") {
     const isReconnecting = session?.metadata?.reconnecting === true;
-    items.push({ id: "reconnect", label: isReconnecting ? "Reconnecting..." : "Reconnect", icon: "refresh" });
+    // While the first connect goes on there is nothing to reconnect yet; Close is what ends it.
+    if (isReconnecting || !isConnectInFlight(session.id)) {
+      items.push({ id: "reconnect", label: isReconnecting ? "Reconnecting..." : "Reconnect", icon: "refresh" });
+    }
   }
   if (entryId && session?.type !== "dashboard") {
     items.push({ id: "view_info", label: "View info", icon: "infoCircle" });

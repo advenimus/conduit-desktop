@@ -11,9 +11,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LAUNCHER_MAIN = `import fs from 'node:fs';
 import cp from 'node:child_process';
 import os from 'node:os';
-import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { createRequire, registerHooks, syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { BrowserWindow, Notification, Tray, app, globalShortcut, ipcMain, powerMonitor } from 'electron';
+import { BrowserWindow, Notification, Tray as NativeTray, app, globalShortcut, ipcMain, powerMonitor } from 'electron';
 import { clockFromLaunchEnv } from './movable-clock.mjs';
 import { installProviderRedirect } from './provider-redirect.mjs';
 import { installRealProviderHome } from './real-provider-home.mjs';
@@ -128,6 +128,22 @@ globalThis.__cvReleaseIpc = (channel) => heldChannels.get(channel)?.release();
 // Without it Date is left alone. This file is the harness's own app, never part of a packaged build.
 globalThis.__cvClock = clockFromLaunchEnv(globalThis, process.env);
 
+// The native constructor registers a status item before any recorder can intercept its methods.
+// Substitute the entry point's named Tray import even when mainJs belongs to a cached release.
+let Tray = NativeTray;
+if (process.env.CV_NATIVE_TRAY !== '1') {
+  const entry = pathToFileURL(fs.realpathSync(mainJs)).href;
+  const substitute = new URL('./private-tray.mjs', import.meta.url).href;
+  Tray = (await import(substitute)).Tray;
+  const hook = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier !== 'electron' || context.parentURL !== entry) return nextResolve(specifier, context);
+      hook.deregister();
+      return { url: substitute, shortCircuit: true };
+    },
+  });
+}
+
 // The tray the app made, its menu and tooltip, so the harness can read it and click its items.
 globalThis.__cvTray = { tray: null, menu: null, toolTip: null, title: null };
 for (const [method, key] of [['setContextMenu', 'menu'], ['popUpContextMenu', 'menu'], ['setToolTip', 'toolTip'], ['setTitle', 'title']]) {
@@ -224,6 +240,7 @@ export function writeLauncher(root, { version }) {
   fs.copyFileSync(path.join(HERE, 'real-provider-home.mjs'), path.join(dir, 'real-provider-home.mjs'));
   fs.copyFileSync(path.join(HERE, 'fake-touch-id.mjs'), path.join(dir, 'fake-touch-id.mjs'));
   fs.copyFileSync(path.join(HERE, 'fixed-idle.mjs'), path.join(dir, 'fixed-idle.mjs'));
+  fs.copyFileSync(path.join(HERE, 'private-tray.mjs'), path.join(dir, 'private-tray.mjs'));
   fs.copyFileSync(path.join(HERE, 'private-clipboard.mjs'), path.join(dir, 'private-clipboard.mjs'));
   // app.getAppPath() is this directory; the app registers <appPath>/mcp/dist/index.js with agents.
   linkIfMissing(path.join(REPO, 'mcp'), path.join(dir, 'mcp'));

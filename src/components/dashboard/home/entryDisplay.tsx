@@ -1,29 +1,14 @@
 import { useCallback, type PointerEvent, type ReactNode } from "react";
 import { cx, IconButton, isNumeric } from "@conduit/design-system";
-import type { EntryMeta, EntryType } from "../../../types/entry";
+import type { EntryMeta } from "../../../types/entry";
 import { titleWhenCut } from "../../../lib/cutTitle";
 import { copyEntryPassword } from "../../../lib/entryLogin";
 import { openDashboardForEntry } from "../../../lib/openDashboard";
 import { bringVaultToFront } from "../../../lib/vaultFront";
-import { useEntryStore } from "../../../stores/entryStore";
+import { openOrShowEntry } from "../../../lib/entrySessions";
 import { useTierStore } from "../../../stores/tierStore";
 import { entryAddress } from "../../entries/entryAddress";
 import { useAddressOnRight } from "../../vault-panel/panelSettings";
-
-export const TYPE_LABELS: Readonly<Record<EntryType | "folder", string>> = {
-  ssh: "SSH",
-  rdp: "RDP",
-  vnc: "VNC",
-  web: "Web",
-  command: "Command",
-  document: "Document",
-  credential: "Credential",
-  folder: "Folder",
-};
-
-export function typeLabel(type: string): string {
-  return TYPE_LABELS[type as EntryType] ?? type;
-}
 
 /** An entry's address, or null for a person who hides addresses beside entries. The choice is the vault panel's. */
 export function useHomeAddress(): (entry: Parameters<typeof entryAddress>[0]) => string | null {
@@ -135,14 +120,14 @@ export function countConnections(entries: readonly EntryMeta[]): number {
   return entries.filter((e) => e.entry_type !== "credential" && e.entry_type !== "document").length;
 }
 
-/** The Home open rule: a credential shows its info tab, anything else opens (locked entries toast in openEntry). */
+/** The Home open rule: a credential shows its info tab, anything else goes to its session or opens (locked entries toast in openEntry). */
 export async function openHomeEntry(entry: Pick<EntryMeta, "id" | "entry_type">, vaultId?: string): Promise<void> {
   await bringVaultToFront(vaultId);
   if (entry.entry_type === "credential") {
     openDashboardForEntry(entry.id);
     return;
   }
-  await useEntryStore.getState().openEntry(entry.id, vaultId);
+  await openOrShowEntry(entry.id, vaultId);
 }
 
 /** Copy password (not for entries the plan locks) and View info, the actions of Home entry rows and cards. */

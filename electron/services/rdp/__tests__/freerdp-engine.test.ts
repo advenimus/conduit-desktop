@@ -44,10 +44,14 @@ const connected = json(CONNECTED, { width: 4, height: 2 });
 async function open() {
   const pictures: RdpBitmapUpdate[] = [];
   const closed: (string | null)[] = [];
+  const onPurpose: boolean[] = [];
   const engine = new FreeRdpEngine();
-  const connecting = engine.connect(CONFIG, (update) => pictures.push(update), (error) => closed.push(error));
+  const connecting = engine.connect(CONFIG, (update) => pictures.push(update), (error, ended) => {
+    closed.push(error);
+    onPurpose.push(ended);
+  });
   await once(helper.stdin, 'data');
-  return { engine, pictures, closed, connecting };
+  return { engine, pictures, closed, onPurpose, connecting };
 }
 
 /** A pipe hands its bytes on in the next turn. */
@@ -87,9 +91,10 @@ describe('a message longer than the helper ever sends', () => {
   const UNREADABLE = 'The remote desktop helper sent something Conduit could not read.';
 
   it('ends the session with a plain reason, once, and stops the helper', async () => {
-    const { closed } = await open();
+    const { closed, onPurpose } = await open();
     await sends(connected, tooLong);
     expect(closed).toEqual([UNREADABLE]);
+    expect(onPurpose).toEqual([false]);
     expect(helper.kill).toHaveBeenCalledWith('SIGKILL');
 
     helper.emit('exit', null, 'SIGKILL');
@@ -173,5 +178,40 @@ describe('the helper process', () => {
     await sends(connected);
     helper.emit('exit', 1, null);
     expect(closed).toEqual(['Process exited with code 1']);
+  });
+});
+
+describe('a session the server ends', () => {
+  it.each([
+    ['an administrator signed it out', 0x2],
+    ['its user disconnected it', 0xb],
+    ['its user signed out', 0xc],
+  ])('was ended on purpose when %s', async (_, errorInfo) => {
+    const { closed, onPurpose } = await open();
+    await sends(connected, json(DISCONNECTED, { error: null, errorInfo }));
+    helper.emit('exit', null, 'SIGKILL');
+
+    expect(closed).toEqual([null]);
+    expect(onPurpose).toEqual([true]);
+  });
+
+  it.each([
+    ['the server disconnects it and may have given no reason', { error: null, errorInfo: 0x1 }],
+    ['the server gives another code, such as an idle limit', { error: null, errorInfo: 0x3 }],
+    ['a dropped link or an older helper gives none', { error: null }],
+    ['it also names a failure', { error: 'The link failed', errorInfo: 0xc }],
+  ])('was not ended on purpose when %s', async (_, disconnected) => {
+    const { onPurpose } = await open();
+    await sends(connected, json(DISCONNECTED, disconnected));
+
+    expect(onPurpose).toEqual([false]);
+  });
+
+  it('was not ended on purpose when the helper leaves without a word', async () => {
+    const { closed, onPurpose } = await open();
+    await sends(connected);
+    helper.emit('exit', 0, null);
+
+    expect([closed, onPurpose]).toEqual([[null], [false]]);
   });
 });

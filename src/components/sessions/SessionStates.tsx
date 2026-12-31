@@ -74,7 +74,7 @@ export function SessionError({ sessionId, title = "Connection error", message, r
     <SessionPage sessionId={sessionId} className={className} surface={surface}>
       <SessionPageTitle tone="danger" icon="circleX">{title}</SessionPageTitle>
       <div className="allow-select max-w-md text-body text-balance text-ink-secondary wrap-anywhere">{message}</div>
-      {raw && <div className="allow-select mt-2 max-w-md font-mono text-meta text-ink-muted wrap-anywhere">{raw}</div>}
+      {raw && <div className="allow-select mt-2 max-w-md whitespace-pre-line font-mono text-meta text-ink-muted wrap-anywhere">{raw}</div>}
       {notice && <div className="mt-5 w-full max-w-md text-left">{notice}</div>}
       {actions && <div className="mt-5 flex flex-wrap justify-center gap-2">{actions}</div>}
     </SessionPage>

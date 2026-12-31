@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useSessionStore, type Session } from "../sessionStore";
 import { HOME_SESSION_ID } from "../../lib/dashboardSessions";
 
@@ -34,6 +34,21 @@ describe("sessionStore and the pinned Home tab", () => {
   it("does not give Home a new id", () => {
     useSessionStore.getState().replaceSessionId(HOME_SESSION_ID, "other", { title: "Other" });
     expect(useSessionStore.getState().sessions[0]).toEqual(HOME);
+  });
+
+  it.each([
+    { id: "doc-1", type: "document" as const, title: "Runbook", status: "connected" as const },
+    { id: "dashboard::e1", type: "dashboard" as const, title: "web-01", status: "connected" as const },
+  ])("closes a $type tab at once, with no IPC", async (tab) => {
+    useSessionStore.setState({ sessions: [HOME, tab], activeSessionId: tab.id });
+    const invoke = vi.spyOn(window.electron, "invoke");
+    onTestFinished(() => invoke.mockRestore());
+
+    const closing = useSessionStore.getState().closeSession(tab.id);
+
+    expect(ids()).toEqual([HOME_SESSION_ID]);
+    await closing;
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("still closes and removes other tabs", async () => {
