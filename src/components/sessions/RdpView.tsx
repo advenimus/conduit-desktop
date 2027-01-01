@@ -712,6 +712,11 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
     }
   };
 
+  // A key held as the view loses focus sends its release elsewhere, so let it go here
+  const handleBlur = () => {
+    invoke("rdp_keys_release", { sessionId }).catch((err) => console.error("Key release error:", err));
+  };
+
   // Prevent context menu
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -761,6 +766,7 @@ export default function RdpView({ sessionId, entryId, isActive = true, width: in
       onClick={handleContainerClick}
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
+      onBlur={handleBlur}
     >
       <canvas
         ref={canvasRef}
