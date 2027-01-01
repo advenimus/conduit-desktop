@@ -1,3 +1,4 @@
+import { useQuestionActions } from "../common/QuestionActions";
 import { cx, ToastCard, type ToastCardAction, type ToastCardProgress } from "@conduit/design-system";
 import type { SerializedToast } from "../../types/toast";
 import { TOAST_SLIDE } from "./useStackSlide";
@@ -20,6 +21,7 @@ function toCardProgress(progress: NonNullable<SerializedToast["progress"]>): Toa
 }
 
 export default function OverlayToast({ toast: t, onDismiss, onAction }: OverlayToastProps) {
+  const guard = useQuestionActions(t.type === "waiting" ? t.id : undefined);
   const actions: ReadonlyArray<ToastCardAction> | undefined = t.actions?.map((action) => ({
     id: action.id,
     label: action.label,
@@ -29,6 +31,7 @@ export default function OverlayToast({ toast: t, onDismiss, onAction }: OverlayT
 
   return (
     <ToastCard
+      {...guard}
       type={t.type}
       toastId={t.id}
       title={t.title}

@@ -98,3 +98,33 @@ describe("OverlayApp", () => {
     expect(send).toHaveBeenLastCalledWith("overlay:set-mouse-ignore", { ignore: true, forward: true });
   });
 });
+
+it("ignores clicks meant for the notice underneath while another slides into its place", () => {
+  const notice = (id: string) => ({ id, type: "waiting" as const, title: id, actions: [{ id: id + ":0", label: "Allow once" }] });
+  const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+  let top = 450;
+  const places = vi.spyOn(HTMLButtonElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(20, this.closest('[data-toast="a"]') ? top : 550, 100, 26);
+  });
+  try {
+    render(<OverlayApp />);
+    push({ update: null, toasts: [notice("a"), notice("b")] });
+    const [a, b] = screen.getAllByText("Allow once");
+    fireEvent.click(b, { detail: 1 });
+    expect(send).toHaveBeenCalledWith("overlay:action-clicked", { actionId: "b:0" });
+    now.mockReturnValue(1120);
+    push({ update: null, toasts: [notice("a")] });
+    top = 550;
+    now.mockReturnValue(1300);
+    fireEvent.transitionEnd(a.closest("[data-toast]")!, { propertyName: "translate" });
+    now.mockReturnValue(1500);
+    fireEvent.click(a, { detail: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(1850);
+    fireEvent.click(a, { detail: 1 });
+    expect(send).toHaveBeenLastCalledWith("overlay:action-clicked", { actionId: "a:0" });
+  } finally {
+    places.mockRestore();
+    now.mockRestore();
+  }
+});

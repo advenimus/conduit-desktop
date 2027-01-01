@@ -1,3 +1,4 @@
+import { QuestionActions } from "../common/QuestionActions";
 import { useEffect, useId, useState } from "react";
 import { invoke } from "../../lib/electron";
 import { followQuestions } from "./questionFeed";
@@ -69,7 +70,7 @@ export default function ApprovalDialog() {
       onClose={() => void respond("deny")}
       harnessLabel="Agent question"
       footer={
-        <>
+        <QuestionActions key={current.request_id} id={current.request_id}>
           {allowChoices.map((choice) => (
             <Button
               key={choice}
@@ -85,7 +86,7 @@ export default function ApprovalDialog() {
           <Button variant={variants.deny} onClick={() => void respond("deny")} disabled={busy}>
             {DENY_LABEL}
           </Button>
-        </>
+        </QuestionActions>
       }
     >
       <div className="flex flex-col gap-3">

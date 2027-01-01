@@ -1,3 +1,4 @@
+import { QuestionActions } from "../common/QuestionActions";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { invoke } from "../../lib/electron";
 import { errorText } from "../../lib/errorText";
@@ -120,5 +121,5 @@ export function useQuestionAnswers(question: Question): { actions: ReactNode; er
   ) : (
     <Answers question={question} busy={busy} back={back} onReply={allow} onPress={keepFocus} onDeny={() => setNoting(true)} />
   );
-  return { actions, error };
+  return { actions: <QuestionActions id={question.request_id}>{actions}</QuestionActions>, error };
 }

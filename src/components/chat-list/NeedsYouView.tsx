@@ -1,3 +1,4 @@
+import { QuestionActions } from "../common/QuestionActions";
 import { useState } from "react";
 import { ApprovalCard, Tag, Button, CountBadge, EmptyState, ScrollArea, Tabs } from "@conduit/design-system";
 import { invoke } from "../../lib/electron";
@@ -73,7 +74,7 @@ function WaitingQuestion({ question }: { question: Question }) {
         meta={always && <Tag tone="warning">{isNewServer(question.detail) ? "New server" : "Always asks"}</Tag>}
         facts={[{ label: "Vault", value: question.vault.name }]}
         reason={note}
-        actions={actions}
+        actions={actions && <QuestionActions id={question.request_id}>{actions}</QuestionActions>}
         error={error}
       >
         <p className="truncate text-meta text-ink-muted" title={askerLabel(question)}>
