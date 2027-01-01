@@ -99,3 +99,20 @@ describe("HostTrustDialog", () => {
     expect(screen.queryByText("Trust this host key?")).toBeNull();
   });
 });
+
+it("a timeout cannot redirect a click to the next host, which can still be answered by keyboard", async () => {
+  const place = vi.spyOn(HTMLButtonElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(30, 300, 100, 32));
+  try {
+    render(<HostTrustDialog />);
+    ask(NEW_SSH);
+    ask({ ...NEW_SSH, request_id: "next", host: "web-02.example" });
+    act(() => listeners.get(TRUST_PROMPT_RESOLVED_EVENT)!({ payload: { request_id: "q1" } }));
+    const trust = screen.getByRole("button", { name: "Always trust" });
+    fireEvent.click(trust, { detail: 1 });
+    expect(invoke).not.toHaveBeenCalledWith("host_trust_respond", expect.anything());
+    await act(async () => void fireEvent.click(trust, { detail: 0 }));
+    expect(invoke).toHaveBeenCalledWith("host_trust_respond", { request_id: "next", answer: "always" });
+  } finally {
+    place.mockRestore();
+  }
+});

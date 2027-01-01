@@ -1,3 +1,4 @@
+import { QuestionActions } from "../common/QuestionActions";
 import { useEffect, useState } from "react";
 import { invoke } from "../../lib/electron";
 import { followPending } from "../../lib/pendingFeed";
@@ -81,7 +82,7 @@ export default function HostTrustDialog() {
       onClose={() => void respond("cancel")}
       harnessLabel="Server trust"
       footer={
-        <>
+        <QuestionActions key={current.request_id} id={current.request_id}>
           <Button onClick={() => void respond("cancel")} disabled={busy}>
             Cancel
           </Button>
@@ -91,7 +92,7 @@ export default function HostTrustDialog() {
           <Button variant={previous ? "danger" : "primary"} onClick={() => void respond("always")} loading={busy}>
             {previous ? "Trust the new one" : "Always trust"}
           </Button>
-        </>
+        </QuestionActions>
       }
     >
       <div className="space-y-4">

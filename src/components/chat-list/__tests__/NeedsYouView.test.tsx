@@ -222,3 +222,27 @@ describe("Working now", () => {
     expect(document.querySelector("[data-cv-chat-group='working']")).toBeNull();
   });
 });
+
+it("protects a question moving up into a resolved one's place but leaves a stationary question clickable", async () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(5000);
+  const places = vi.spyOn(HTMLButtonElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const index = waiting().findIndex((item) => item.contains(this));
+    return new DOMRect(50, 100 + index * 130, 100, 26);
+  });
+  try {
+    pending = [RUN, { ...RUN, request_id: "middle" }, { ...RUN, request_id: "last" }];
+    await shown();
+    await waitFor(() => expect(needsTab()).toHaveTextContent("Needs you3"));
+    fireEvent.click(needsTab());
+    answered("middle");
+    now.mockReturnValue(5400);
+    const click = (id: string) => fireEvent.click(within(itemFor(id)).getByText("Deny"), { detail: 1 });
+    click("last");
+    expect(invoke).not.toHaveBeenCalledWith("approval_respond", expect.anything());
+    await act(async () => void click("q-run"));
+    expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q-run", choice: "deny", note: null });
+  } finally {
+    places.mockRestore();
+    now.mockRestore();
+  }
+});

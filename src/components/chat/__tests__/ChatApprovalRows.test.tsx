@@ -253,3 +253,29 @@ describe("jump to latest", () => {
     }
   });
 });
+
+it.each([true, false])("protects an arriving question at another question's position (on tool row: %s)", async (onRow) => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(4000);
+  let firstTop = 500;
+  const places = vi.spyOn(HTMLButtonElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(50, this.closest('[data-cv-chat-question="q1"]') ? firstTop : 500, 100, 26);
+  });
+  try {
+    show(opened);
+    render(<ChatView />);
+    ask({ ...RUN, tool_call_id: onRow ? undefined : "toolu_2" });
+    firstTop = 250;
+    ask({ ...RUN, request_id: "q2", tool_call_id: onRow ? "toolu_2" : undefined });
+    const second = document.querySelector<HTMLElement>('[data-cv-chat-question="q2"]')!;
+    expect(second.hasAttribute("data-cv-chat-tool")).toBe(onRow);
+    const allow = within(second).getByText("This asset");
+    fireEvent.click(allow, { detail: 1 });
+    expect(invoke).not.toHaveBeenCalledWith("approval_respond", expect.anything());
+    now.mockReturnValue(4600);
+    await act(async () => void fireEvent.click(allow, { detail: 1 }));
+    expect(invoke).toHaveBeenCalledWith("approval_respond", { request_id: "q2", choice: "asset_in_chat" });
+  } finally {
+    places.mockRestore();
+    now.mockRestore();
+  }
+});

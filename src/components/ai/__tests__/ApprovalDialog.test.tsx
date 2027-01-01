@@ -331,3 +331,35 @@ describe("ApprovalDialog", () => {
     vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "approval_list_pending" ? [] : true));
   });
 });
+
+it("ignores the second click on the next question, even if the first answer came from elsewhere", async () => {
+  const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+  const place = vi.spyOn(HTMLButtonElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(80, 100, 100, 30));
+  try {
+    render(<ApprovalDialog />);
+    ask();
+    ask({ ...REVEAL, request_id: "r2" });
+    ask({ ...REVEAL, request_id: "r3" });
+    const allow = () => screen.getByRole("button", { name: "Allow once" });
+    const answers = () => vi.mocked(invoke).mock.calls.filter(([channel]) => channel === "approval_respond");
+    await act(async () => void fireEvent.click(allow(), { detail: 1 }));
+    expect(answers()).toEqual([["approval_respond", { request_id: "r1", choice: "once" }]]);
+    now.mockReturnValue(1150);
+    fireEvent.click(allow(), { detail: 1 });
+    expect(answers()).toHaveLength(1);
+    now.mockReturnValue(2000);
+    fireEvent.pointerDown(allow());
+    act(() => listeners.get(QUESTION_ANSWERED_EVENT)!({ payload: { request_id: "r2" } }));
+    now.mockReturnValue(2400);
+    fireEvent.pointerDown(allow());
+    now.mockReturnValue(2600);
+    fireEvent.click(allow(), { detail: 1 });
+    expect(answers()).toHaveLength(1);
+    fireEvent.pointerDown(allow());
+    await act(async () => void fireEvent.click(allow(), { detail: 1 }));
+    expect(answers()[1]).toEqual(["approval_respond", { request_id: "r3", choice: "once" }]);
+  } finally {
+    now.mockRestore();
+    place.mockRestore();
+  }
+});
